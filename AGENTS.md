@@ -43,6 +43,49 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 - **Sin recompensas aleatorias ni dopamina fácil**: el personaje solo progresa con progreso real.
 - Respetar el estilo visual: nada de colores, nada de esquinas redondeadas.
 
+## Colaboración entre agentes: Codex como partner técnico y de producto
+
+El equipo trabaja con **Claude Code** y **Codex CLI**. Codex no solo ejecuta tareas: actúa como **partner técnico que también sabe de producto**. Hay que tenerlo en cuenta en estos casos:
+
+- **Auditoría de arquitectura**: revisar código, capas (`domain`, `data`, `ui`), tests, seguridad y deuda técnica, sobre todo antes de cerrar una fase o de integrar algo grande (por ejemplo, Supabase o el duelo semanal).
+- **Balance de producto**: opinar sobre XP, niveles, racha, escudo y duelo para que el progreso sea justo, motivador y sin dopamina fácil; también sobre el alcance de features, las prioridades del roadmap y la experiencia de usuario.
+- **Edge cases**: buscar casos límite antes de implementar o cerrar una feature (cambios de día y zona horaria, semanas que cruzan meses, misiones editadas o borradas, días sin misiones, datos vacíos).
+- **Mejora del proyecto**: proponer refactors, simplificaciones y mejoras de calidad o rendimiento.
+- **Assets visuales (opcional)**: generar imágenes solo cuando el equipo lo pida (por ejemplo, la referencia del personaje o ilustraciones), siempre con el estilo visual: blanco y negro, sin colores, formas rectas.
+
+### Qué modelo de Codex usar para cada tarea
+
+Codex tiene varios modelos y hay que elegir el adecuado según la tarea. La regla se basa en el **nivel** del modelo y no en su nombre, porque los nombres cambian a menudo.
+
+| Nivel | Para qué usarlo en Isiteki | Esfuerzo de razonamiento |
+| --- | --- | --- |
+| **Más capaz** | Auditorías completas, revisión de arquitectura, seguridad, decisiones de producto con impacto (duelo semanal, integración con Supabase, reglas de XP/racha), bugs difíciles | Alto |
+| **Por defecto** | Trabajo diario: implementar features, refactors, escribir tests, revisar un PR normal | Medio |
+| **Eficiente** | Tareas pequeñas y repetitivas: renombrados, cambios de texto, formato, dudas rápidas, generar datos de prueba | Bajo |
+| **Generación de imágenes** | Assets visuales (referencia del personaje, ilustraciones, iconos), siempre en blanco y negro y con formas rectas | — |
+
+Referencia a diciembre de 2026, **sin verificar en la documentación oficial**: según guías de terceros, el modelo más capaz es `gpt-6.2-astra`, el por defecto `gpt-6.2-sol` y el eficiente `gpt-6-luna`. Antes de usar un nombre, compruébalo en el selector de modelos de Codex (`/model` en la CLI) o en la documentación oficial de OpenAI, y actualiza esta línea si ha cambiado.
+
+Criterios:
+
+- Ante la duda, usa el **por defecto**. Sube al **más capaz** solo cuando la tarea lo justifique, porque es más lento y caro.
+- Cualquier cambio en `domain/rules` (XP, niveles, racha, escudo) se revisa con el **más capaz**, porque es el núcleo del producto.
+- No uses el **eficiente** para auditorías ni para decisiones de producto.
+
+Cómo aplicarlo:
+
+- En decisiones importantes o features nuevas, el agente que trabaja (Claude o Codex) debe **sugerir pedir el punto de vista del otro** antes de cerrar la decisión.
+- Las opiniones de Codex son **aportes, no órdenes**: la decisión final es del equipo humano y debe cumplir las reglas de este archivo.
+- Las decisiones tomadas se registran en `docs/DECISIONS.md`. Si cambian una regla del proyecto, se actualiza también este archivo o el roadmap, para que todos los desarrolladores y agentes trabajen con el mismo contexto.
+
+## Protocolo del buzón de ideas (`docs/IDEAS_INBOX.md`)
+
+- Las ideas nuevas de cualquiera (personas, Claude o Codex) se apuntan en `docs/IDEAS_INBOX.md` con estado **PROPUESTA**.
+- **Ninguna idea del buzón se implementa automáticamente.** Un agente no puede tomar una idea del buzón y programarla por su cuenta, aunque parezca encajar con la tarea en curso.
+- Para pasar a implementación, una idea necesita la **aprobación explícita del equipo humano**. Opcionalmente, antes se puede pedir a Codex una revisión de balance de producto y edge cases.
+- Al aprobarla, se registra la decisión en `docs/DECISIONS.md`, se añade al roadmap y su estado en el buzón pasa a **APROBADA** (con enlace a la decisión). Si se descarta, pasa a **DESCARTADA** con una línea explicando el motivo.
+- Los estados posibles son PROPUESTA, EN EVALUACIÓN, APROBADA y DESCARTADA.
+
 ## Roadmap
 
 - **v0.1 (ahora)**: configuración en 60 s, pantalla Hoy, personaje animado, XP y niveles, racha con escudo, notificaciones locales.
