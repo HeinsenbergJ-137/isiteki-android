@@ -5,9 +5,6 @@ import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.isiteki.app.domain.model.Area
-import com.isiteki.app.domain.model.Completion
-import com.isiteki.app.domain.model.Difficulty
-import com.isiteki.app.domain.model.Mission
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -17,7 +14,7 @@ data class MissionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
     val area: Area,
-    val difficulty: Difficulty,
+    val difficulty: String, // Esquema v1 heredado: se sustituye en el Hito 2.
     val daysOfWeek: Set<DayOfWeek>,
     val time: LocalTime?,
 )
@@ -41,25 +38,3 @@ data class CompletionEntity(
     val date: LocalDate,
     val xp: Int,
 )
-
-fun MissionEntity.toDomain() = Mission(
-    id = id,
-    title = title,
-    area = area,
-    difficulty = difficulty,
-    daysOfWeek = daysOfWeek,
-    time = time,
-)
-
-fun Mission.toEntity() = MissionEntity(
-    id = id,
-    title = title,
-    area = area,
-    difficulty = difficulty,
-    daysOfWeek = daysOfWeek,
-    time = time,
-)
-
-fun CompletionEntity.toDomain() = Completion(missionId = missionId, date = date, xp = xp)
-
-fun Completion.toEntity() = CompletionEntity(missionId = missionId, date = date, xp = xp)

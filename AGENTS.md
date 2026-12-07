@@ -12,25 +12,33 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 - **Formas rectas** (radio 0 a 2 dp), bordes de 1 dp en `Line`, espaciado en múltiplos de 4 dp (`Spacing`).
 - Las pantallas llevan título en Space Grotesk, la etiqueta `// SISTEMA ISITEKI v0.1` en mono gris y una línea fina (`ui/components/ScreenHeader.kt`).
 
-## Reglas de dominio (`domain/rules/XpRules.kt`)
+## Reglas de dominio (`domain/rules/`)
 
-- Modelos (`domain/model/Models.kt`): `Area` (`TIME` "Tiempo", `HEALTH` "Salud", `STUDY_WORK` "Estudio y trabajo", `HOBBIES` "Hobbies"), `Difficulty` (`EASY`, `MEDIUM`, `HARD`), `Mission`, `Completion`, `Profile`.
-- **XP por misión**: fácil 10, media 20, difícil 30.
-- **Niveles**: se empieza en el nivel 1; pasar del nivel n al n+1 cuesta `100 * n` XP. `levelFromXp(totalXp)` devuelve `LevelInfo(level, xpIntoLevel, xpForNext)`. Hay nivel global y nivel por área, con la misma fórmula.
-- **Racha**: un día cuenta si se completa **al menos 1 misión**. Hay **1 escudo por semana** (lunes a domingo) que salva automáticamente un día fallado si hay racha activa (el día salvado no suma, pero no rompe). Los días sin misiones programadas son neutros. El día de hoy, mientras no termine, no rompe la racha. `computeStreak(completionDates, today)` devuelve `StreakInfo(current, best, shieldUsedThisWeek)`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-009).
+
+- Modelos (`domain/model/Models.kt`): `Area` (`TIME` "Tiempo", `HEALTH` "Salud", `STUDY_WORK` "Estudio y trabajo", `HOBBIES` "Hobbies"), `HabitType` (`NON_NEGOTIABLE`, `ASPIRATIONAL`, `AVOID`), `Habit`, `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile`.
+- **XP por hábito** (`XpRules.kt`): no negociable 20, aspiracional 15, negativo evitado 15. **La revisión matutina no da XP.** La XP y el área se congelan en cada registro.
+- **Niveles**: se empieza en el nivel 1; pasar del nivel n al n+1 cuesta `100 * n` XP. `levelFromXp(totalXp)` devuelve `LevelInfo(level, xpIntoLevel, xpForNext)`. Hay nivel global y nivel por área (atributo), con la misma fórmula.
+- **Programación versionada** (`ScheduleRules.kt`): los días programados viven en versiones con `effectiveFrom`; editar o archivar nunca reescribe el pasado.
+- **Ventana de 2 días calendario** (`ReviewRules.kt`): el día D se edita durante D y D+1. En Hoy solo se edita hoy; ayer, solo desde la revisión matutina, que fija su fecha al abrirse y se confirma en una transacción atómica. Confirmar la revisión cierra ayer.
+- **Racha**: un día cuenta si tiene **al menos 1 registro** (aunque siga abierto). Un día abierto y programado sin registros es **pendiente**, no fallado. Hay **1 escudo por semana** (lunes a domingo) que salva un día fallado si hay racha activa, imputado a la **semana del día fallado**. Los días sin nada programado son neutros. `computeStreak(...)` devuelve `StreakInfo(current, best, shieldUsedThisWeek, statuses)`.
 
 ## Stack
 
 - Kotlin + Jetpack Compose (Material 3), un solo módulo `app`, Gradle Kotlin DSL y version catalog (`gradle/libs.versions.toml`).
 - AGP 9 con Kotlin integrado (no se aplica `org.jetbrains.kotlin.android`).
-- Room (con KSP) para misiones y registros; DataStore Preferences para perfil y ajustes; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
-- Sin framework de DI: `AppContainer` en `IsitekiApp`.
+- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001); DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
+- Sin framework de DI: `AppContainer` en `IsitekiApp`; los ViewModels se crean con `ui/AppViewModelProvider`.
 - Más adelante: **Supabase** con `supabase-kt`.
 - Tests: JUnit 4, `kotlinx-coroutines-test`, Truth.
 
 ## Comandos (Windows, PowerShell)
 
+Gradle necesita JDK 17+. Si `java -version` da 1.8, usa la JBR de Android Studio en la sesión:
+`$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"`.
+
 ```powershell
+.\gradlew.bat testDebugUnitTest assembleDebug   # tests + APK (verificación de cada hito)
 .\gradlew.bat assembleDebug   # compilar APK debug
 .\gradlew.bat test            # tests unitarios
 .\gradlew.bat installDebug    # instalar en el móvil conectado por USB
@@ -88,11 +96,12 @@ Cómo aplicarlo:
 
 ## Roadmap
 
-- **v0.1 (ahora)**: configuración en 60 s, pantalla Hoy, personaje animado, XP y niveles, racha con escudo, notificaciones locales.
+- **v0.1 (ahora)**: onboarding de 1 pantalla (< 30 s), pestañas **HOY · MES · PERSONAJE**, revisión matutina, personaje animado, XP y niveles, racha con escudo, notificaciones locales.
 - Después: cuentas con Supabase, duelo semanal entre los 2 usuarios y APK firmado.
 - **Backlog**: servidor MCP para que asistentes de IA (Claude, Codex) lean y gestionen misiones y progreso.
 
 ## Estado
 
 - **Fase 1 (hecha)**: proyecto base, tema, dominio con tests, pantallas placeholder.
+- **Fase 2 · Bloque 1 (en curso)**: plan en `docs/plans/fase2-bloque1.md`, auditado por Codex.
 - `res/drawable/referencia_personaje.png` es una silueta provisional; se sustituye por la referencia real con el mismo nombre.

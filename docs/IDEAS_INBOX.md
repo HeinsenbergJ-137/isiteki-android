@@ -17,7 +17,7 @@ Estados: PROPUESTA · EN EVALUACIÓN · APROBADA · DESCARTADA
 
 ### 2. Eje X sincronizado: cuadrícula + sueño
 
-- **Estado**: PROPUESTA
+- **Estado**: APROBADA (2026-12-07) → [D-008](DECISIONS.md). El sueño se registra a mano en la revisión matutina (D-007).
 - **Idea**: la cuadrícula de hábitos y el registro de sueño comparten el mismo eje X (los días del mes), alineados columna a columna como en el tracker analógico, para ver de un vistazo cómo influye el descanso en el cumplimiento.
 - **Preguntas abiertas**: hoy no se registra el sueño. ¿Entrada manual u otra fuente? ¿Cómo se ve en una pantalla de móvil estrecha?
 
@@ -35,6 +35,6 @@ Estados: PROPUESTA · EN EVALUACIÓN · APROBADA · DESCARTADA
 
 ### 5. Log de Momentos Memorables al tocar un día
 
-- **Estado**: PROPUESTA
+- **Estado**: APROBADA (2026-12-07) → [D-008](DECISIONS.md). Texto de 1 línea, privado, capturado en la revisión matutina.
 - **Idea**: al tocar un día de la cuadrícula se abre un registro breve de lo memorable de ese día, como las anotaciones al margen de un tracker en papel.
 - **Preguntas abiertas**: ¿texto libre corto o también fotos? ¿Se comparte con el otro usuario o es privado?

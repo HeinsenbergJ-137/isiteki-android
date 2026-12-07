@@ -21,3 +21,104 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 ---
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
+
+### D-009 · Pestañas HOY / MES / PERSONAJE, perfil en Room y migración destructiva temporal
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada
+- **Contexto**: el plan del Bloque 1 (§0) proponía reorganizar pestañas y almacenamiento.
+- **Decisión**: pestañas **HOY · MES · PERSONAJE** (desaparece PROGRESO). El perfil pasa de DataStore a la tabla Room `profiles` (sincronizable); DataStore queda solo para ajustes locales. La base de datos sube a la versión 2 con `fallbackToDestructiveMigration` **solo hasta el primer APK firmado**; desde ahí, migraciones reales obligatorias.
+- **Alternativas descartadas**: migración manual v1 → v2 (la app no se ha distribuido y v1 no tenía datos reales).
+- **Consecuencias**: quien tenga instalada la build de la Fase 1 pierde sus datos de prueba al actualizar.
+- **Revisado por**: equipo + Claude (Opus 5.5).
+
+### D-008 · Mes: cuadrícula hábitos × días con sueño y momento memorable
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada
+- **Contexto**: ideas 2 y 5 del buzón; el equipo pidió implementarlas en el Bloque 2.
+- **Decisión**: la pestaña MES muestra una cuadrícula hábitos × días (1..31) con estados dibujados solo con formas B/N (cumplido, fallado, pendiente/sin registro, no programado, futuro) y el % de cumplimiento por hábito = cumplidos / (cumplidos + fallados) del mes; debajo, la línea de horas de sueño en el **mismo eje de días**. Las horas de la revisión del día D (noche de D a D+1) se dibujan en D+1. Al tocar un día se muestra su momento memorable en un pie estilo HUD.
+- **Alternativas descartadas**: fotos en el momento memorable; compartirlo con el otro usuario (queda privado hasta que exista Supabase).
+- **Consecuencias**: el sueño y el momento se capturan en la revisión matutina (D-007).
+- **Revisado por**: equipo + Claude (Opus 5.5).
+- **Origen**: `IDEAS_INBOX.md`, ideas 2 y 5.
+
+### D-007 · Revisión matutina en 1 pantalla: corrección + sueño + momento memorable
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 5 (sesiones < 30 s).
+- **Decisión**: la revisión de ayer es una sola pantalla con los registros existentes de ayer (corregibles en 1 toque), un selector rápido de horas de sueño (pasos de 0,5 h, 0-16 h, opcional) y un momento memorable opcional de 1 línea (máx. 80 caracteres). Un único botón confirma todo (D-003).
+- **Consecuencias**: la revisión también tiene sentido en días sin hábitos programados (registra sueño y momento), salvo antes del alta del perfil.
+- **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
+
+### D-006 · Onboarding de 1 pantalla (< 30 s)
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada (sustituye al onboarding de 5 pasos / 60 s del borrador)
+- **Contexto**: auditoría de Codex, Obs. 5.
+- **Decisión**: una pantalla con nombre (1-24 caracteres), hora de la revisión matutina (pasos de 30 min, 07:30 por defecto), **1 hábito propio obligatorio** (título + área + tipo, No negociable por defecto) y plantillas opcionales activables en 1 toque, sin preselección. Máximo 5 hábitos, sin títulos repetidos. El catálogo incluye hábitos accionables de Tiempo: «Definir las 3 prioridades del día» y «Sin redes sociales la 1.ª hora despierto». Todos los hábitos empiezan diarios.
+- **Alternativas descartadas**: preseleccionar plantillas (el usuario no elige de verdad; invita a aceptar sin pensar).
+- **Consecuencias**: elegir días concretos y editar hábitos queda para un bloque posterior (el dominio ya lo soporta, D-002).
+- **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
+
+### D-005 · XP por tipo de hábito y cero XP vacía
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada (sustituye a la XP por dificultad de la Fase 1)
+- **Contexto**: auditoría de Codex, Obs. 5: los 10 XP por confirmar la revisión premiaban días con 0 hábitos cumplidos.
+- **Decisión**: No negociable **20 XP**, Aspiracional **15 XP**, Negativo evitado **15 XP**. **La revisión matutina no da XP.** Se elimina `Difficulty`; `Mission` pasa a `Habit` en código (en la UI puede seguir diciéndose "misión"). La XP y el área se congelan en cada registro. La fórmula de nivel (`100 * n`) no cambia.
+- **Consecuencias**: máximo diario con 5 hábitos entre 75 y 100 XP; el personaje solo sube con hábitos reales.
+- **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
+
+### D-004 · Racha: escudo imputado al día fallado y días pendientes
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 4.
+- **Decisión**: (1) un día con ≥ 1 registro cuenta **en cuanto se registra**, aunque siga abierto, y se recalcula si se desmarca el último; (2) un día abierto (hoy, o ayer sin revisión confirmada) y programado sin registros es **pendiente**: ni suma, ni rompe, ni gasta escudo; (3) un día cerrado, programado y sin registros es un fallo: si hay racha activa gasta el escudo **de la semana del día fallado** (lunes a domingo), nunca el de la semana en la que se cierra; un domingo fallado cerrado el lunes consume el escudo de la semana anterior; (4) días sin nada programado son neutros.
+- **Consecuencias**: la UI distingue PENDIENTE de FALLADO. Cubierto en `CodexEdgeCasesTest`.
+- **Revisado por**: equipo + Codex (Obs. 4) + Claude (Opus 5.5).
+
+### D-003 · Ventana de 2 días calendario y cierre atómico de la revisión
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada (sustituye a la "ventana de 48 h" del borrador)
+- **Contexto**: auditoría de Codex, Obs. 3: carreras con la medianoche y pantallas abiertas durante días.
+- **Decisión**: el día D se edita durante D y D+1 (hora local); a las 00:00 de D+2 queda cerrado. En HOY solo se edita hoy; ayer solo desde la revisión. La revisión **fija su fecha objetivo al abrirse**. Al confirmar, en **una transacción de Room** se revalidan ventana, alta del perfil y revisión ya hecha, y se aplican correcciones + sueño + momento + confirmación; si algo falla no se escribe nada. Si la ventana expiró (p. ej., abierta el lunes para el domingo y guardada el martes), la pantalla muestra **EXPIRADA**. Confirmar cierra ayer. La fecha de un toque en HOY se fija al tocar y se revalida al escribir.
+- **Consecuencias**: el día local del dispositivo manda; un cambio manual de hora o de zona se acepta (riesgo asumido con 2 usuarios de confianza).
+- **Revisado por**: equipo + Codex (Obs. 3) + Claude (Opus 5.5).
+
+### D-002 · Programación versionada por fecha efectiva
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 2: editar días o archivar reescribía la historia (rachas pasadas).
+- **Decisión**: tabla `habit_schedules` (`habit_id`, `effective_from`, `days_of_week`, única por hábito y fecha). Cambiar días crea (o sustituye, si es del mismo día) una versión desde hoy. Archivar fija `archived_on` = hoy: desde ese día deja de estar programado, los días anteriores conservan historia y XP. Se puede registrar ayer un hábito archivado hoy si estaba programado y la revisión sigue abierta.
+- **Consecuencias**: `isScheduled(habit, date)` usa la versión vigente en `date`.
+- **Revisado por**: equipo + Codex (Obs. 2) + Claude (Opus 5.5).
+
+### D-001 · Room preparado para sync offline-first (sin red hasta la Fase 3)
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 1: llegar a Supabase sin rehacer el esquema.
+- **Decisión**: todas las tablas sincronizables llevan `id` TEXT (UUID generado en cliente: v4 para perfiles y hábitos; v5 determinista para registros, revisiones y versiones de programación), fechas de día como `local_date` TEXT `YYYY-MM-DD`, `created_at` y `updated_at` (epoch ms UTC, **solo auditoría**, nunca para decidir el día), `server_revision` INTEGER nullable, `sync_status` (`PENDING`/`SYNCED`) e `is_deleted` (tombstone). **No** se implementa el cliente de red ni la sincronización.
+- **Contrato de sync para la Fase 3** (resumen):
+  1. **Offline-first**: Room es la fuente de verdad local; toda escritura local pone `sync_status = PENDING` y `updated_at = now`. Nunca se borra físicamente una fila sincronizable.
+  2. **Vinculación de perfil**: el perfil local nace sin cuenta (`remote_user_id = NULL`). Al iniciar sesión por primera vez, si la cuenta no tiene datos en el servidor, se sube el perfil local tal cual (mismos UUID) y se rellena `remote_user_id`. Si la cuenta ya tiene datos y el dispositivo también, se pide al usuario elegir cuál conservar (no se mezclan perfiles). Un perfil vinculado no se desvincula sin borrar los datos locales.
+  3. **Subida (push)**: se envían las filas `PENDING` en orden de dependencia (perfil → hábitos → programación → registros → revisiones) con su `server_revision` conocida. El servidor acepta si coincide con la suya (o es NULL en una fila nueva), asigna una revisión nueva y el cliente marca `SYNCED`.
+  4. **Bajada (pull)**: se piden filas con `server_revision` mayor que la última vista; se aplican si la fila local está `SYNCED`.
+  5. **Conflictos**: misma fila cambiada en ambos lados → para `habit_logs` gana el estado "cumplido" (un registro real no se pierde) salvo tombstone más reciente por `updated_at`; para `morning_reviews` gana la ya confirmada y se conservan sueño y momento no vacíos; para `habits` y `habit_schedules`, *last-write-wins* por `updated_at` con desempate por id. Los ids deterministas (v5) hacen que dos dispositivos que marcan lo mismo produzcan la misma fila.
+  6. Las reglas de dominio (ventana, escudo, XP) se recalculan siempre en el cliente a partir de los datos; el servidor no guarda nivel ni racha.
+- **Alternativas descartadas**: ids autoincrementales (chocan entre dispositivos); timestamps UTC para el día (rompen con zonas horarias).
+- **Revisado por**: equipo + Codex (Obs. 1) + Claude (Opus 5.5).
