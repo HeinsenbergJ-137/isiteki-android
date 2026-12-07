@@ -1,5 +1,6 @@
 package com.isiteki.app.ui
 
+import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.data.FakeDatabase
 import com.isiteki.app.data.FakeDateProvider
@@ -50,7 +51,8 @@ class ViewModelTest {
     }
 
     private fun today() = TodayViewModel(dates, repos.profile, repos.habit, repos.log, repos.review)
-    private fun review() = MorningReviewViewModel(dates, repos.profile, repos.habit, repos.log, repos.review)
+    private fun review(handle: SavedStateHandle = SavedStateHandle()) =
+        MorningReviewViewModel(handle, dates, repos.profile, repos.habit, repos.log, repos.review)
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
     private fun TestScope.collect(flow: kotlinx.coroutines.flow.Flow<*>) {
@@ -140,6 +142,71 @@ class ViewModelTest {
         advanceUntilIdle()
         assertThat(db.logs.value).isEmpty()
         assertThat(db.reviews.value).isEmpty()
+    }
+
+    @Test
+    fun `toque a las 00 00 05 con la pantalla de ayer no escribe en ayer`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.date).isEqualTo(dec(6))
+
+        dates.advanceClockOnly(dec(7)) // medianoche, antes del refresco de la pantalla
+        vm.toggle(id)
+        advanceUntilIdle()
+
+        assertThat(db.logs.value).isEmpty() // ni ayer ni hoy: el toque se descarta
+        assertThat(vm.state.value.date).isEqualTo(dec(7)) // la lista se actualizó
+        assertThat(vm.state.value.notice).contains("NUEVO DÍA")
+        vm.toggle(id) // segundo toque, ya sobre el día correcto
+        advanceUntilIdle()
+        assertThat(db.activeLogs().single().localDate).isEqualTo(dec(7))
+    }
+
+    @Test
+    fun `la revision se abre para ayer segun el reloj actual`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        dates.advanceClockOnly(dec(8))
+        assertThat(vm.reviewTarget()).isEqualTo(dec(7))
+    }
+
+    @Test
+    fun `restaurar el martes una revision abierta para el domingo la marca expirada`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(8)) // martes: el proceso se recrea con la ruta guardada
+        val vm = review(SavedStateHandle(mapOf(MorningReviewViewModel.TARGET_ARG to dec(6).toString())))
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.target).isEqualTo(dec(6))
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EXPIRED)
+    }
+
+    @Test
+    fun `doble toque en confirmar guarda una sola vez y termina en guardada`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.confirm()
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
+        assertThat(db.reviews.value).hasSize(1)
+    }
+
+    @Test
+    fun `la revision muestra un registro de un habito archivado ese dia`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.log.setDone(id, dec(6), done = true)
+        repos.habit.archive(id)
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.state.value.items.single().done).isTrue()
     }
 
     @Test

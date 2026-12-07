@@ -18,11 +18,12 @@ fun isWithinEditWindow(date: LocalDate, today: LocalDate): Boolean =
     date == today || date == today.previousDay()
 
 /**
- * Si [date] sigue abierto: hoy siempre; ayer mientras su revisión no esté confirmada.
- * Un día abierto sin registros es "pendiente", no "fallado".
+ * Si [date] sigue abierto: hoy o ayer, salvo que su revisión ya se haya confirmado. El cierre
+ * persistido manda siempre: si un cambio de zona horaria devuelve el reloj a un día ya revisado,
+ * ese día sigue cerrado. Un día abierto sin registros es "pendiente", no "fallado".
  */
 fun isDayOpen(date: LocalDate, today: LocalDate, reviewedDates: Set<LocalDate>): Boolean =
-    date == today || (date == today.previousDay() && date !in reviewedDates)
+    date !in reviewedDates && isWithinEditWindow(date, today)
 
 /** Resultado de comprobar si se puede registrar (o desmarcar) un hábito en un día. */
 enum class LogCheck {
@@ -109,22 +110,16 @@ fun normalizeSleepHours(hours: Float?): Float? =
 fun sleepByWakeDate(reviews: Collection<MorningReview>): Map<LocalDate, Float> =
     reviews.mapNotNull { r -> r.sleepHours?.let { r.reviewedDate.nextDay() to it } }.toMap()
 
-/** Cambios que hay que aplicar a los registros de un día para dejarlo como pide la revisión. */
+/** Correcciones explícitas que el usuario hizo en la revisión. */
 data class ReviewChanges(
     val toAdd: Set<String>,
     val toRemove: Set<String>,
 )
 
 /**
- * Diferencia entre los hábitos registrados ([currentlyDone]) y los que el usuario deja marcados
- * en la revisión ([desiredDone]). Solo se aceptan hábitos programados ese día: el resto se ignora.
+ * Correcciones respecto al estado que el usuario **vio** al abrir la revisión ([initiallyDone]),
+ * no respecto al estado actual de la base de datos: así una marca que llegue después de cargar
+ * el formulario (y que el usuario no tocó) nunca se borra.
  */
-fun planReviewChanges(
-    scheduledHabitIds: Set<String>,
-    currentlyDone: Set<String>,
-    desiredDone: Set<String>,
-): ReviewChanges {
-    val desired = desiredDone intersect scheduledHabitIds
-    val current = currentlyDone intersect scheduledHabitIds
-    return ReviewChanges(toAdd = desired - current, toRemove = current - desired)
-}
+fun reviewCorrections(initiallyDone: Set<String>, desiredDone: Set<String>): ReviewChanges =
+    ReviewChanges(toAdd = desiredDone - initiallyDone, toRemove = initiallyDone - desiredDone)

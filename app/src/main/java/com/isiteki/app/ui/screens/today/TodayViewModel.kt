@@ -112,22 +112,35 @@ class TodayViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
-    /** Marca o desmarca en 1 toque. La fecha se fija aquí, al tocar; el repositorio la revalida. */
+    /**
+     * Marca o desmarca en 1 toque. El día se lee del reloj **en el momento del toque**: si ya no
+     * coincide con el día que muestra la pantalla (p. ej., 00:00:05 antes del siguiente refresco),
+     * el toque se descarta y la lista se actualiza; nunca se escribe en otro día del que se ve.
+     * Un toque real a las 23:59:59 cuya escritura termina tras la medianoche sigue siendo válido:
+     * el repositorio revalida con la ventana de 2 días.
+     */
     fun toggle(habitId: String) {
         val current = state.value
-        val date = current.date ?: return
+        val shownDate = current.date ?: return
         val done = current.habits.firstOrNull { it.id == habitId }?.done ?: return
+        if (dates.currentDate() != shownDate) {
+            notice.value = "// NUEVO DÍA: LISTA ACTUALIZADA. VUELVE A TOCAR."
+            return
+        }
         // Un toque mientras se escribe el anterior partiría de un estado viejo: se ignora.
         if (!inFlight.add(habitId)) return
         viewModelScope.launch {
             try {
-                val result = logs.setDone(habitId, date, !done)
+                val result = logs.setDone(habitId, shownDate, !done)
                 if (result is LogResult.Rejected) notice.value = noticeFor(result.reason)
             } finally {
                 inFlight.remove(habitId)
             }
         }
     }
+
+    /** Día que revisará la revisión matutina si se abre ahora: ayer según el reloj actual. */
+    fun reviewTarget(): LocalDate = dates.currentDate().previousDay()
 
     private val inFlight = mutableSetOf<String>()
 

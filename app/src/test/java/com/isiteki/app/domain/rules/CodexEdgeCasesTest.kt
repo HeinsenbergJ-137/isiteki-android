@@ -128,6 +128,15 @@ class CodexEdgeCasesTest {
         assertThat(reviewed.streak.shieldUsedThisWeek).isTrue()
     }
 
+    @Test
+    fun `cambio de zona horaria hacia atras - el cierre persistido manda`() {
+        // Se revisó el lunes 7 desde el martes; el reloj vuelve al lunes 7 por un cambio de zona.
+        val h = habit()
+        assertThat(isDayOpen(dec(7), today = dec(7), reviewedDates = setOf(dec(7)))).isFalse()
+        assertThat(checkLog(h, dec(7), today = dec(7), reviewedDates = setOf(dec(7))))
+            .isEqualTo(LogCheck.DAY_CLOSED_BY_REVIEW)
+    }
+
     // ---- Obs. 4 · Escudo imputado al día fallado ----
 
     @Test

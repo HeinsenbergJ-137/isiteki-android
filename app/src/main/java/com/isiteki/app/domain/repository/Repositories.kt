@@ -81,10 +81,13 @@ interface HabitLogRepository {
  * Lo que el usuario deja en la pantalla de revisión.
  *
  * @param target día revisado, fijado al abrir la revisión.
- * @param doneHabitIds hábitos que quedan marcados como cumplidos ese día.
+ * @param initiallyDoneHabitIds hábitos marcados cuando el usuario abrió la revisión (lo que vio).
+ * @param doneHabitIds hábitos que el usuario deja marcados. Solo se aplican las diferencias con
+ * [initiallyDoneHabitIds]: una marca llegada después de abrir y que el usuario no tocó se conserva.
  */
 data class ReviewDraft(
     val target: LocalDate,
+    val initiallyDoneHabitIds: Set<String>,
     val doneHabitIds: Set<String>,
     val sleepHours: Float?,
     val memorableMoment: String?,

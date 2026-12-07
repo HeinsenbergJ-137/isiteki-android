@@ -35,6 +35,7 @@ import com.isiteki.app.ui.screens.character.CharacterScreen
 import com.isiteki.app.ui.screens.month.MonthScreen
 import com.isiteki.app.ui.screens.onboarding.OnboardingScreen
 import com.isiteki.app.ui.screens.review.MorningReviewScreen
+import com.isiteki.app.ui.screens.review.MorningReviewViewModel
 import com.isiteki.app.ui.screens.today.TodayScreen
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
@@ -44,7 +45,9 @@ private object Routes {
     const val TODAY = "today"
     const val MONTH = "month"
     const val CHARACTER = "character"
-    const val REVIEW = "review"
+    const val REVIEW = "review/{${MorningReviewViewModel.TARGET_ARG}}"
+
+    fun review(target: kotlinx.datetime.LocalDate) = "review/$target"
 }
 
 private enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int) {
@@ -106,7 +109,7 @@ private fun IsitekiScaffold(startDestination: String, navController: NavHostCont
                 )
             }
             composable(Routes.TODAY) {
-                TodayScreen(onOpenReview = { navController.navigate(Routes.REVIEW) { launchSingleTop = true } })
+                TodayScreen(onOpenReview = { target -> navController.navigate(Routes.review(target)) { launchSingleTop = true } })
             }
             composable(Routes.MONTH) { MonthScreen() }
             composable(Routes.CHARACTER) { CharacterScreen() }

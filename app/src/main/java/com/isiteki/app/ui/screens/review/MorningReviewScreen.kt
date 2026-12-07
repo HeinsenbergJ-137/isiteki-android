@@ -65,11 +65,15 @@ fun MorningReviewScreen(
         modifier
             .fillMaxSize()
             .background(IsitekiColors.Black)
-            .imePadding()
-            .verticalScroll(rememberScrollState()),
+            .imePadding(),
     ) {
         ScreenHeader(title = "Revisión")
-        Column(Modifier.padding(horizontal = Spacing.xl)) {
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.xl),
+        ) {
             Spacer(Modifier.height(Spacing.m))
             SectionLabel("// AYER · ${state.targetLabel}")
             when (state.phase) {
@@ -87,6 +91,28 @@ fun MorningReviewScreen(
                 ReviewPhase.NOT_APPLICABLE -> Closed("SIN REVISIÓN", "// NO HAY NADA QUE REVISAR DE ESE DÍA", onClose)
             }
         }
+        if (state.phase == ReviewPhase.EDITING || state.phase == ReviewPhase.SAVING) {
+            ConfirmBar(state, viewModel::confirm)
+        }
+    }
+}
+
+/** Confirmación fija abajo: a 1 toque aunque haya 5 misiones, sueño y momento (< 30 s). */
+@Composable
+private fun ConfirmBar(state: ReviewUiState, onConfirm: () -> Unit) {
+    HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
+    Column(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.m)) {
+        state.error?.let {
+            Text(it, style = MaterialTheme.typography.labelMedium, color = IsitekiColors.White)
+            Spacer(Modifier.height(Spacing.s))
+        }
+        PrimaryButton(
+            text = if (state.phase == ReviewPhase.SAVING) "GUARDANDO…" else "CONFIRMAR REVISIÓN",
+            onClick = onConfirm,
+            enabled = state.canConfirm,
+        )
+        Spacer(Modifier.height(Spacing.xs))
+        SectionLabel("// SIN XP: SOLO CUENTAN LOS HÁBITOS. AL CONFIRMAR, AYER SE CIERRA.")
     }
 }
 
@@ -146,18 +172,6 @@ private fun Editor(state: ReviewUiState, viewModel: MorningReviewViewModel, onTo
     Spacer(Modifier.height(Spacing.s))
     IsitekiTextField(value = state.moment, onValueChange = viewModel::setMoment, placeholder = "Lo mejor de ayer")
 
-    state.error?.let {
-        Spacer(Modifier.height(Spacing.m))
-        Text(it, style = MaterialTheme.typography.labelMedium, color = IsitekiColors.White)
-    }
-    Spacer(Modifier.height(Spacing.xl))
-    PrimaryButton(
-        text = if (state.phase == ReviewPhase.SAVING) "GUARDANDO…" else "CONFIRMAR REVISIÓN",
-        onClick = viewModel::confirm,
-        enabled = state.canConfirm,
-    )
-    Spacer(Modifier.height(Spacing.s))
-    SectionLabel("// SIN XP: SOLO CUENTAN LOS HÁBITOS. AL CONFIRMAR, AYER SE CIERRA.")
     Spacer(Modifier.height(Spacing.xl))
 }
 

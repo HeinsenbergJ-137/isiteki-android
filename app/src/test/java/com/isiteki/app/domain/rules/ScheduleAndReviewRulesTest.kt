@@ -102,14 +102,12 @@ class ScheduleAndReviewRulesTest {
     }
 
     @Test
-    fun `cambios de la revision solo sobre habitos programados`() {
-        val changes = planReviewChanges(
-            scheduledHabitIds = setOf("a", "b", "c"),
-            currentlyDone = setOf("a", "b"),
-            desiredDone = setOf("b", "c", "intruso"),
-        )
+    fun `correcciones relativas a lo que el usuario vio`() {
+        val changes = reviewCorrections(initiallyDone = setOf("a", "b"), desiredDone = setOf("b", "c"))
         assertThat(changes.toAdd).containsExactly("c")
         assertThat(changes.toRemove).containsExactly("a")
+        // Sin tocar nada no hay correcciones, aunque la base de datos haya cambiado mientras tanto.
+        assertThat(reviewCorrections(setOf("a"), setOf("a"))).isEqualTo(ReviewChanges(emptySet(), emptySet()))
     }
 
     // ---- Onboarding ----

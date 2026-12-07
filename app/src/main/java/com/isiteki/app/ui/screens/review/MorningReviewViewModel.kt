@@ -1,5 +1,6 @@
 package com.isiteki.app.ui.screens.review
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.HabitType
@@ -68,16 +69,20 @@ data class ReviewUiState(
 private data class Draft(
     val loaded: Boolean = false,
     val items: List<ReviewItem> = emptyList(),
+    /** Lo que el usuario vio al abrir: base de las correcciones. */
+    val initialDone: Set<String> = emptySet(),
     val done: Set<String> = emptySet(),
     val sleep: Float? = null,
     val moment: String = "",
 )
 
 /**
- * Revisión matutina de ayer en 1 pantalla (D-003, D-007). La fecha objetivo se fija al abrir;
- * si la pantalla sigue abierta cuando la ventana se cierra, pasa a [ReviewPhase.EXPIRED].
+ * Revisión matutina de ayer en 1 pantalla (D-003, D-007). La fecha objetivo se fija al abrir y
+ * viaja en la ruta ([TARGET_ARG]), así que sobrevive a la muerte del proceso; si la ventana se
+ * cierra con la pantalla abierta (o al restaurarla otro día), pasa a [ReviewPhase.EXPIRED].
  */
 class MorningReviewViewModel(
+    savedState: SavedStateHandle,
     dates: DateProvider,
     profiles: ProfileRepository,
     habits: HabitRepository,
@@ -86,7 +91,8 @@ class MorningReviewViewModel(
 ) : ViewModel() {
 
     /** Día revisado, fijado al abrir la pantalla. */
-    val target: LocalDate = dates.currentDate().previousDay()
+    val target: LocalDate = savedState.get<String>(TARGET_ARG)?.let(LocalDate::parse)
+        ?: dates.currentDate().previousDay().also { savedState[TARGET_ARG] = it.toString() }
 
     private val draft = MutableStateFlow(Draft())
     private val outcome = MutableStateFlow<ReviewPhase?>(null)
@@ -94,14 +100,22 @@ class MorningReviewViewModel(
 
     init {
         viewModelScope.launch {
-            val scheduled = scheduledOn(habits.observeHabits().first(), target)
-            val doneYesterday = logs.observeLogs().first().filter { it.localDate == target }.map { it.habitId }.toSet()
+            val allHabits = habits.observeHabits().first()
+            val doneOnTarget = logs.observeLogs().first().filter { it.localDate == target }.map { it.habitId }.toSet()
+            // Programados ese día + cualquiera con registro activo (aunque se archivara después):
+            // un registro que cuenta XP nunca desaparece del editor.
+            val scheduledIds = scheduledOn(allHabits, target).map { it.habit.id }.toSet()
+            val shown = allHabits
+                .filter { it.habit.id in scheduledIds || it.habit.id in doneOnTarget }
+                .sortedWith(compareBy({ it.habit.sortOrder }, { it.habit.title }))
+            val initial = doneOnTarget intersect shown.map { it.habit.id }.toSet()
             draft.value = Draft(
                 loaded = true,
-                items = scheduled.map {
+                items = shown.map {
                     ReviewItem(it.habit.id, it.habit.title, it.habit.type, it.habit.area.label(), done = false)
                 },
-                done = doneYesterday intersect scheduled.map { it.habit.id }.toSet(),
+                initialDone = initial,
+                done = initial,
             )
         }
     }
@@ -151,13 +165,15 @@ class MorningReviewViewModel(
     fun setMoment(text: String) = editDraft { d -> d.copy(moment = text.replace('\n', ' ').take(MEMORABLE_MOMENT_MAX)) }
 
     fun confirm() {
-        if (!state.value.canConfirm) return
+        // Guarda síncrona: `outcome` cambia antes de lanzar la corrutina, así un doble toque
+        // no lanza dos confirmaciones aunque la UI aún no haya publicado SAVING.
+        if (outcome.value != null || !state.value.canConfirm) return
         val d = draft.value
         outcome.value = ReviewPhase.SAVING
         error.value = null
         viewModelScope.launch {
             val result = try {
-                reviews.confirm(ReviewDraft(target, d.done, d.sleep, d.moment))
+                reviews.confirm(ReviewDraft(target, d.initialDone, d.done, d.sleep, d.moment))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -183,7 +199,9 @@ class MorningReviewViewModel(
         draft.update(change)
     }
 
-    private companion object {
-        const val DEFAULT_SLEEP = 7f
+    companion object {
+        /** Argumento de navegación con el día revisado, en ISO `YYYY-MM-DD`. */
+        const val TARGET_ARG = "date"
+        private const val DEFAULT_SLEEP = 7f
     }
 }

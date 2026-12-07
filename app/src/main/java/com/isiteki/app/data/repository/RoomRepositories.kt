@@ -35,12 +35,11 @@ import com.isiteki.app.domain.rules.habitsToCreate
 import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.domain.rules.normalizeMoment
 import com.isiteki.app.domain.rules.normalizeSleepHours
-import com.isiteki.app.domain.rules.planReviewChanges
+import com.isiteki.app.domain.rules.reviewCorrections
 import com.isiteki.app.domain.rules.randomId
 import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.reviewId
 import com.isiteki.app.domain.rules.scheduleId
-import com.isiteki.app.domain.rules.scheduledOn
 import com.isiteki.app.domain.rules.validateOnboarding
 import com.isiteki.app.domain.rules.xpFor
 import kotlinx.coroutines.flow.Flow
@@ -248,17 +247,23 @@ class RoomMorningReviewRepository(
             return@inTransaction ReviewResult.Rejected(availability)
         }
 
-        val habits = combineHabits(habitDao.getAll(), scheduleDao.getAll())
-        val scheduled = scheduledOn(habits, draft.target).associateBy { it.habit.id }
-        val currentlyDone = logDao.getActiveOn(draft.target).map { it.habitId }.toSet()
-        val changes = planReviewChanges(scheduled.keys, currentlyDone, draft.doneHabitIds)
+        val habits = combineHabits(habitDao.getAll(), scheduleDao.getAll()).associateBy { it.habit.id }
+        val activeLogs = logDao.getActiveOn(draft.target).map { it.habitId }.toSet()
+        val changes = reviewCorrections(draft.initiallyDoneHabitIds, draft.doneHabitIds)
         val now = dates.nowMillis()
 
-        for (id in changes.toAdd + changes.toRemove) {
-            val item = scheduled.getValue(id)
-            // Defensa en profundidad: cada corrección pasa también por la regla de registro.
-            check(checkLog(item, draft.target, today, reviewedDates = emptySet()) == LogCheck.OK)
-            writeLog(logDao, item, draft.target, done = id in changes.toAdd, fromReview = true, now = now)
+        // Altas: solo hábitos programados ese día (misma regla que en Hoy).
+        for (id in changes.toAdd) {
+            val item = habits[id] ?: continue
+            if (checkLog(item, draft.target, today, reviewedDates = emptySet()) != LogCheck.OK) continue
+            writeLog(logDao, item, draft.target, done = true, fromReview = true, now = now)
+        }
+        // Bajas: cualquier registro activo de ese día, aunque el hábito se archivara después
+        // (el usuario lo vio en la revisión y puede retirarlo; la ventana ya se validó arriba).
+        for (id in changes.toRemove) {
+            val item = habits[id] ?: continue
+            if (id !in activeLogs) continue
+            writeLog(logDao, item, draft.target, done = false, fromReview = true, now = now)
         }
 
         reviewDao.upsert(

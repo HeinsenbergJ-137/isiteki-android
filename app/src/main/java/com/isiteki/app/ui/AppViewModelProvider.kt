@@ -1,6 +1,7 @@
 package com.isiteki.app.ui
 
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -21,7 +22,7 @@ object AppViewModelProvider {
         }
         initializer {
             val c = app().container
-            MorningReviewViewModel(c.dateProvider, c.profileRepository, c.habitRepository, c.habitLogRepository, c.morningReviewRepository)
+            MorningReviewViewModel(createSavedStateHandle(), c.dateProvider, c.profileRepository, c.habitRepository, c.habitLogRepository, c.morningReviewRepository)
         }
     }
 }

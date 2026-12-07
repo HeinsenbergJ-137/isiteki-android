@@ -58,79 +58,87 @@ fun OnboardingScreen(
         modifier
             .fillMaxSize()
             .background(IsitekiColors.Black)
-            .imePadding()
-            .verticalScroll(rememberScrollState())
-            .padding(Spacing.xl),
+            .imePadding(),
     ) {
-        Spacer(Modifier.height(Spacing.l))
-        Text("ISITEKI", style = MaterialTheme.typography.displayMedium, color = IsitekiColors.White)
-        Spacer(Modifier.height(Spacing.xs))
-        SectionLabel(SYSTEM_TAG)
-        Spacer(Modifier.height(Spacing.l))
-        HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
+        Column(
+            Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.xl),
+        ) {
+            Spacer(Modifier.height(Spacing.xl))
+            Text("ISITEKI", style = MaterialTheme.typography.displayMedium, color = IsitekiColors.White)
+            Spacer(Modifier.height(Spacing.xs))
+            SectionLabel(SYSTEM_TAG)
+            Spacer(Modifier.height(Spacing.l))
+            HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
 
-        Block("// 01 OPERADOR") {
-            IsitekiTextField(
-                value = state.name,
-                onValueChange = viewModel::setName,
-                placeholder = "Tu nombre",
-                capitalization = KeyboardCapitalization.Words,
-            )
-        }
-
-        Block("// 02 REVISIÓN MATUTINA") {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SelectChip("−", selected = false, onClick = { viewModel.shiftReviewTime(-1) })
-                Spacer(Modifier.width(Spacing.l))
-                Text(state.reviewTimeLabel, style = MaterialTheme.typography.headlineMedium, color = IsitekiColors.White)
-                Spacer(Modifier.width(Spacing.l))
-                SelectChip("+", selected = false, onClick = { viewModel.shiftReviewTime(1) })
+            Block("// 01 OPERADOR") {
+                IsitekiTextField(
+                    value = state.name,
+                    onValueChange = viewModel::setName,
+                    placeholder = "Tu nombre",
+                    capitalization = KeyboardCapitalization.Words,
+                )
             }
-        }
 
-        Block("// 03 TU HÁBITO PRINCIPAL (OBLIGATORIO)") {
-            IsitekiTextField(value = state.habitTitle, onValueChange = viewModel::setHabitTitle, placeholder = "Ej.: Entrenar 20 min")
-            Spacer(Modifier.height(Spacing.m))
-            ChipRow(Area.entries, { it.label() }, { it == state.habitArea }, viewModel::setArea)
-            Spacer(Modifier.height(Spacing.s))
-            ChipRow(HabitType.entries, { it.label() }, { it == state.habitType }, viewModel::setType)
-        }
-
-        Block("// 04 PLANTILLAS OPCIONALES · 1 TOQUE") {
-            state.templates.forEach { t ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = t.enabled, role = Role.Checkbox) { viewModel.toggleTemplate(t.key) }
-                        .padding(vertical = Spacing.s),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    HabitTypeGlyph(t.type, color = if (t.enabled) IsitekiColors.White else IsitekiColors.Muted)
-                    Spacer(Modifier.width(Spacing.m))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            t.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (t.selected) IsitekiColors.White else if (t.enabled) IsitekiColors.Secondary else IsitekiColors.Muted,
-                        )
-                        SectionLabel("${t.areaLabel} · ${t.type.label()}")
-                    }
-                    DoneBox(t.selected, size = 20.dp)
+            Block("// 02 REVISIÓN MATUTINA") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    SelectChip("−", selected = false, onClick = { viewModel.shiftReviewTime(-1) })
+                    Spacer(Modifier.width(Spacing.l))
+                    Text(state.reviewTimeLabel, style = MaterialTheme.typography.headlineMedium, color = IsitekiColors.White)
+                    Spacer(Modifier.width(Spacing.l))
+                    SelectChip("+", selected = false, onClick = { viewModel.shiftReviewTime(1) })
                 }
             }
-        }
 
-        state.error?.let {
-            Spacer(Modifier.height(Spacing.m))
-            Text(it, style = MaterialTheme.typography.labelMedium, color = IsitekiColors.White)
+            Block("// 03 TU HÁBITO PRINCIPAL (OBLIGATORIO)") {
+                IsitekiTextField(value = state.habitTitle, onValueChange = viewModel::setHabitTitle, placeholder = "Ej.: Entrenar 20 min")
+                Spacer(Modifier.height(Spacing.m))
+                ChipRow(Area.entries, { it.label() }, { it == state.habitArea }, viewModel::setArea)
+                Spacer(Modifier.height(Spacing.s))
+                ChipRow(HabitType.entries, { it.label() }, { it == state.habitType }, viewModel::setType)
+            }
+
+            Block("// 04 PLANTILLAS OPCIONALES · 1 TOQUE") {
+                state.templates.forEach { t ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = t.enabled, role = Role.Checkbox) { viewModel.toggleTemplate(t.key) }
+                            .padding(vertical = Spacing.s),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        HabitTypeGlyph(t.type, color = if (t.enabled) IsitekiColors.White else IsitekiColors.Muted)
+                        Spacer(Modifier.width(Spacing.m))
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                t.title,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (t.selected) IsitekiColors.White else if (t.enabled) IsitekiColors.Secondary else IsitekiColors.Muted,
+                            )
+                            SectionLabel("${t.areaLabel} · ${t.type.label()}")
+                        }
+                        DoneBox(t.selected, size = 20.dp)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(Spacing.l))
         }
-        Spacer(Modifier.height(Spacing.xl))
-        PrimaryButton(
-            text = if (state.saving) "INICIANDO…" else "INICIAR SISTEMA",
-            onClick = viewModel::start,
-            enabled = state.canStart && !state.saving,
-        )
-        Spacer(Modifier.height(Spacing.l))
+        // Botón fijo abajo: siempre a 1 toque, sin desplazarse por las plantillas (< 30 s).
+        HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
+        Column(Modifier.padding(horizontal = Spacing.xl, vertical = Spacing.m)) {
+            state.error?.let {
+                Text(it, style = MaterialTheme.typography.labelMedium, color = IsitekiColors.White)
+                Spacer(Modifier.height(Spacing.s))
+            }
+            PrimaryButton(
+                text = if (state.saving) "INICIANDO…" else "INICIAR SISTEMA",
+                onClick = viewModel::start,
+                enabled = state.canStart && !state.saving,
+            )
+        }
     }
 }
 

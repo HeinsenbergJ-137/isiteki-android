@@ -45,10 +45,11 @@ import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.twoDigits
 import kotlinx.coroutines.delay
+import kotlinx.datetime.LocalDate
 
 @Composable
 fun TodayScreen(
-    onOpenReview: () -> Unit,
+    onOpenReview: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
@@ -59,7 +60,13 @@ fun TodayScreen(
             viewModel.dismissNotice()
         }
     }
-    TodayContent(state = state, onToggle = viewModel::toggle, onOpenReview = onOpenReview, modifier = modifier)
+    TodayContent(
+        state = state,
+        onToggle = viewModel::toggle,
+        // La fecha objetivo se fija aquí, al abrir, con el reloj actual.
+        onOpenReview = { onOpenReview(viewModel.reviewTarget()) },
+        modifier = modifier,
+    )
 }
 
 @Composable

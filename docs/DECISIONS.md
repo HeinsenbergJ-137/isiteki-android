@@ -22,6 +22,16 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-010 · Precisiones de fecha y revisión tras la auditoría de la implementación
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica
+- **Estado**: Aceptada (precisa D-003)
+- **Contexto**: la auditoría de Codex sobre los Hitos 1-3 (`docs/audit/codex-audit-result.md`) encontró 2 bugs altos y 3 medios de fechas y revisión.
+- **Decisión**: (1) en HOY, el día se lee del reloj **al tocar**; si no coincide con el que se ve, el toque se descarta y la lista se refresca; (2) la revisión aplica solo las **correcciones explícitas** respecto a lo que el usuario vio al abrirla; (3) el **cierre persistido** de un día (revisión confirmada) manda sobre el reloj local, incluso si un cambio de zona lo devuelve a ese día; (4) la fecha objetivo de la revisión viaja en la ruta y sobrevive a la muerte del proceso; (5) la revisión muestra y permite retirar registros activos de hábitos archivados ese día; las altas siguen exigiendo programación.
+- **Consecuencias**: detalle y tests en `docs/audit/codex-audit-resolution.md`.
+- **Revisado por**: Codex (`gpt-6.2-astra`, esfuerzo alto) + Claude (Opus 5.5).
+
 ### D-009 · Pestañas HOY / MES / PERSONAJE, perfil en Room y migración destructiva temporal
 
 - **Fecha**: 2026-12-07

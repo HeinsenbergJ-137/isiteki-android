@@ -14,13 +14,13 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-009).
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-010).
 
 - Modelos (`domain/model/Models.kt`): `Area` (`TIME` "Tiempo", `HEALTH` "Salud", `STUDY_WORK` "Estudio y trabajo", `HOBBIES` "Hobbies"), `HabitType` (`NON_NEGOTIABLE`, `ASPIRATIONAL`, `AVOID`), `Habit`, `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile`.
 - **XP por hábito** (`XpRules.kt`): no negociable 20, aspiracional 15, negativo evitado 15. **La revisión matutina no da XP.** La XP y el área se congelan en cada registro.
 - **Niveles**: se empieza en el nivel 1; pasar del nivel n al n+1 cuesta `100 * n` XP. `levelFromXp(totalXp)` devuelve `LevelInfo(level, xpIntoLevel, xpForNext)`. Hay nivel global y nivel por área (atributo), con la misma fórmula.
 - **Programación versionada** (`ScheduleRules.kt`): los días programados viven en versiones con `effectiveFrom`; editar o archivar nunca reescribe el pasado.
-- **Ventana de 2 días calendario** (`ReviewRules.kt`): el día D se edita durante D y D+1. En Hoy solo se edita hoy; ayer, solo desde la revisión matutina, que fija su fecha al abrirse y se confirma en una transacción atómica. Confirmar la revisión cierra ayer.
+- **Ventana de 2 días calendario** (`ReviewRules.kt`): el día D se edita durante D y D+1. En Hoy solo se edita hoy; ayer, solo desde la revisión matutina, que fija su fecha al abrirse y se confirma en una transacción atómica aplicando solo las correcciones explícitas. Confirmar la revisión cierra ayer, y ese cierre manda sobre el reloj local.
 - **Racha**: un día cuenta si tiene **al menos 1 registro** (aunque siga abierto). Un día abierto y programado sin registros es **pendiente**, no fallado. Hay **1 escudo por semana** (lunes a domingo) que salva un día fallado si hay racha activa, imputado a la **semana del día fallado**. Los días sin nada programado son neutros. `computeStreak(...)` devuelve `StreakInfo(current, best, shieldUsedThisWeek, statuses)`.
 
 ## Stack
