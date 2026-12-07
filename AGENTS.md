@@ -103,5 +103,6 @@ Cómo aplicarlo:
 ## Estado
 
 - **Fase 1 (hecha)**: proyecto base, tema, dominio con tests, pantallas placeholder.
-- **Fase 2 · Bloque 1 (en curso)**: plan en `docs/plans/fase2-bloque1.md`, auditado por Codex.
+- **Fase 2 · Bloque 1 (hecho, rama `feat/fase2-v01`)**: Room v2 preparado para sync, onboarding de 1 pantalla, Hoy y revisión matutina atómica. Plan en `docs/plans/fase2-bloque1.md`; auditoría de Codex y su resolución en `docs/audit/`.
+- **Fase 2 · Bloque 2 (en curso)**: Mes (cuadrícula hábitos × días, sueño en el mismo eje, momento memorable) y Personaje con datos reales, hechos. Pendiente: animación del personaje y notificación de la revisión matutina.
 - `res/drawable/referencia_personaje.png` es una silueta provisional; se sustituye por la referencia real con el mismo nombre.

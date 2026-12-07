@@ -1,0 +1,70 @@
+package com.isiteki.app.domain.rules
+
+import com.google.common.truth.Truth.assertThat
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.Month
+import org.junit.Test
+
+class MonthRulesTest {
+
+    @Test
+    fun `dias del mes incluidos febrero bisiesto`() {
+        assertThat(daysOfMonth(2026, Month.DECEMBER)).hasSize(31)
+        assertThat(daysOfMonth(2027, Month.FEBRUARY)).hasSize(28)
+        assertThat(daysOfMonth(2028, Month.FEBRUARY)).hasSize(29)
+        assertThat(daysOfMonth(2026, Month.DECEMBER).first()).isEqualTo(dec(1))
+    }
+
+    @Test
+    fun `estados de celda en el mes`() {
+        // Alta el 1/12, laborables. Hoy: miércoles 9. Revisión del 7 sin confirmar... el 8 es ayer.
+        val h = habit(createdOn = dec(1), days = WEEKDAYS)
+        val logs = listOf(logOf(h, dec(1)), logOf(h, dec(2)), logOf(h, dec(4)))
+        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(h), logs, emptyList(), today = dec(9))
+        val cells = grid.rows.single().cells
+
+        assertThat(cells[0]).isEqualTo(CellState.DONE) // 1
+        assertThat(cells[2]).isEqualTo(CellState.MISSED) // 3 jueves
+        assertThat(cells[4]).isEqualTo(CellState.NOT_SCHEDULED) // 5 sábado
+        assertThat(cells[7]).isEqualTo(CellState.PENDING) // 8 ayer, abierto
+        assertThat(cells[8]).isEqualTo(CellState.PENDING) // 9 hoy
+        assertThat(cells[9]).isEqualTo(CellState.FUTURE) // 10
+        // Cerrados: 1,2,3,4,7 -> 3 cumplidos de 5 = 60 %.
+        assertThat(grid.rows.single().percent).isEqualTo(60)
+    }
+
+    @Test
+    fun `sin dias cerrados no hay porcentaje`() {
+        val h = habit(createdOn = dec(9))
+        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(h), emptyList(), emptyList(), today = dec(9))
+        assertThat(grid.rows.single().percent).isNull()
+        assertThat(completionPercent(listOf(CellState.DONE, CellState.MISSED, CellState.MISSED))).isEqualTo(33)
+    }
+
+    @Test
+    fun `filas solo de habitos activos en el mes`() {
+        val archivedBefore = habit(id = "old", createdOn = LocalDate(2026, 10, 1), archivedOn = LocalDate(2026, 11, 15))
+        val archivedDuring = habit(id = "mid", createdOn = LocalDate(2026, 10, 1), archivedOn = dec(10))
+        val future = habit(id = "new", createdOn = LocalDate(2027, 1, 3))
+        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(archivedBefore, archivedDuring, future), emptyList(), emptyList(), today = dec(20))
+        assertThat(grid.rows.map { it.habit.habit.id }).containsExactly("mid")
+        // Desde el archivo, no programado (no fallado).
+        assertThat(grid.rows.single().cells[10]).isEqualTo(CellState.NOT_SCHEDULED)
+    }
+
+    @Test
+    fun `sueno alineado con el dia en que uno se despierta y momentos por dia`() {
+        val h = habit()
+        val reviews = listOf(
+            review(NOV30, sleep = 6f, moment = "Fuera de mes"),
+            review(dec(6), sleep = 7.5f, moment = "Concierto"),
+        )
+        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(h), emptyList(), reviews, today = dec(9))
+        assertThat(grid.sleep[0]).isEqualTo(6f) // noche del 30/11 al 1/12
+        assertThat(grid.sleep[6]).isEqualTo(7.5f) // noche del 6 al 7
+        assertThat(grid.sleep[5]).isNull()
+        assertThat(grid.moments).containsExactly(dec(6), "Concierto")
+        // Una revisión confirmada cierra su día: el 6 sin registro pasa a fallado.
+        assertThat(grid.rows.single().cells[5]).isEqualTo(CellState.MISSED)
+    }
+}
