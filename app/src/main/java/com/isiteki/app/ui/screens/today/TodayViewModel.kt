@@ -1,0 +1,145 @@
+package com.isiteki.app.ui.screens.today
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.DateProvider
+import com.isiteki.app.domain.repository.HabitLogRepository
+import com.isiteki.app.domain.repository.HabitRepository
+import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.MorningReviewRepository
+import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.domain.rules.DayStatus
+import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.ReviewAvailability
+import com.isiteki.app.domain.rules.computeProgress
+import com.isiteki.app.domain.rules.previousDay
+import com.isiteki.app.domain.rules.reviewAvailability
+import com.isiteki.app.domain.rules.scheduledOn
+import com.isiteki.app.domain.rules.xpFor
+import com.isiteki.app.ui.formatDay
+import com.isiteki.app.ui.label
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
+
+data class TodayHabit(
+    val id: String,
+    val title: String,
+    val type: HabitType,
+    val areaLabel: String,
+    val xp: Int,
+    val done: Boolean,
+)
+
+data class TodayUiState(
+    val loading: Boolean = true,
+    val date: LocalDate? = null,
+    val dateLabel: String = "",
+    val habits: List<TodayHabit> = emptyList(),
+    val level: Int = 1,
+    val xpIntoLevel: Int = 0,
+    val xpForNext: Int = 100,
+    val levelProgress: Float = 0f,
+    val xpToday: Int = 0,
+    val streak: Int = 0,
+    val bestStreak: Int = 0,
+    val shieldAvailable: Boolean = true,
+    val todayStatus: DayStatus = DayStatus.NEUTRAL,
+    val yesterdayStatus: DayStatus = DayStatus.NEUTRAL,
+    /** Hay revisión matutina de ayer pendiente de confirmar. */
+    val reviewAvailable: Boolean = false,
+    /** Aviso puntual (toque rechazado). */
+    val notice: String? = null,
+)
+
+/** Pantalla Hoy: hábitos programados hoy, XP, nivel y racha en vivo. */
+class TodayViewModel(
+    private val dates: DateProvider,
+    profiles: ProfileRepository,
+    habits: HabitRepository,
+    private val logs: HabitLogRepository,
+    reviews: MorningReviewRepository,
+) : ViewModel() {
+
+    private val notice = MutableStateFlow<String?>(null)
+
+    val state: StateFlow<TodayUiState> = combine(
+        dates.today,
+        profiles.observeProfile(),
+        habits.observeHabits(),
+        logs.observeLogs(),
+        combine(reviews.observeReviews(), notice) { r, n -> r to n },
+    ) { today, profile, allHabits, allLogs, (allReviews, currentNotice) ->
+        val progress = computeProgress(allHabits, allLogs, allReviews, today)
+        val doneToday = allLogs.filter { it.localDate == today }.map { it.habitId }.toSet()
+        val yesterday = today.previousDay()
+        TodayUiState(
+            loading = false,
+            date = today,
+            dateLabel = formatDay(today),
+            habits = scheduledOn(allHabits, today).map {
+                TodayHabit(
+                    id = it.habit.id,
+                    title = it.habit.title,
+                    type = it.habit.type,
+                    areaLabel = it.habit.area.label(),
+                    xp = xpFor(it.habit.type),
+                    done = it.habit.id in doneToday,
+                )
+            },
+            level = progress.global.level,
+            xpIntoLevel = progress.global.xpIntoLevel,
+            xpForNext = progress.global.xpForNext,
+            levelProgress = progress.global.progress,
+            xpToday = allLogs.filter { it.localDate == today }.sumOf { it.xpAwarded },
+            streak = progress.streak.current,
+            bestStreak = progress.streak.best,
+            shieldAvailable = !progress.streak.shieldUsedThisWeek,
+            todayStatus = progress.statusOf(today),
+            yesterdayStatus = progress.statusOf(yesterday),
+            reviewAvailable = profile != null && reviewAvailability(
+                target = yesterday,
+                today = today,
+                profileStart = profile.startDate,
+                alreadyReviewed = allReviews.any { it.reviewedDate == yesterday },
+            ) == ReviewAvailability.AVAILABLE,
+            notice = currentNotice,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
+
+    /** Marca o desmarca en 1 toque. La fecha se fija aquí, al tocar; el repositorio la revalida. */
+    fun toggle(habitId: String) {
+        val current = state.value
+        val date = current.date ?: return
+        val done = current.habits.firstOrNull { it.id == habitId }?.done ?: return
+        // Un toque mientras se escribe el anterior partiría de un estado viejo: se ignora.
+        if (!inFlight.add(habitId)) return
+        viewModelScope.launch {
+            try {
+                val result = logs.setDone(habitId, date, !done)
+                if (result is LogResult.Rejected) notice.value = noticeFor(result.reason)
+            } finally {
+                inFlight.remove(habitId)
+            }
+        }
+    }
+
+    private val inFlight = mutableSetOf<String>()
+
+    fun dismissNotice() {
+        notice.value = null
+    }
+
+    private fun noticeFor(reason: LogCheck): String = when (reason) {
+        LogCheck.OUT_OF_WINDOW -> "// DÍA CERRADO: FUERA DE LA VENTANA"
+        LogCheck.DAY_CLOSED_BY_REVIEW -> "// DÍA CERRADO POR LA REVISIÓN"
+        LogCheck.NOT_SCHEDULED -> "// NO PROGRAMADO PARA ESE DÍA"
+        LogCheck.FUTURE -> "// DÍA FUTURO"
+        LogCheck.OK -> ""
+    }
+}

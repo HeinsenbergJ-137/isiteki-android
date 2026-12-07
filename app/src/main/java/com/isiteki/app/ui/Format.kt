@@ -1,0 +1,53 @@
+package com.isiteki.app.ui
+
+import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.HabitType
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.Month
+
+// Formato de presentación (mayúsculas, mono). Solo texto: sin reglas de negocio.
+
+private val DayShort = mapOf(
+    DayOfWeek.MONDAY to "LUN", DayOfWeek.TUESDAY to "MAR", DayOfWeek.WEDNESDAY to "MIÉ",
+    DayOfWeek.THURSDAY to "JUE", DayOfWeek.FRIDAY to "VIE", DayOfWeek.SATURDAY to "SÁB",
+    DayOfWeek.SUNDAY to "DOM",
+)
+
+private val MonthShort = listOf("ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC")
+private val MonthLong = listOf(
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+)
+
+fun twoDigits(n: Int): String = n.toString().padStart(2, '0')
+
+/** `LUN 07 DIC 2026`. */
+fun formatDay(date: LocalDate): String =
+    "${DayShort.getValue(date.dayOfWeek)} ${twoDigits(date.day)} ${MonthShort[date.month.ordinal]} ${date.year}"
+
+/** `Diciembre 2026`. */
+fun formatMonth(year: Int, month: Month): String = "${MonthLong[month.ordinal]} $year"
+
+fun formatTime(time: LocalTime): String = "${twoDigits(time.hour)}:${twoDigits(time.minute)}"
+
+/** `7.5 H`, `8 H`, `-- H`. */
+fun formatSleep(hours: Float?): String = when {
+    hours == null -> "-- H"
+    hours % 1f == 0f -> "${hours.toInt()} H"
+    else -> "$hours H"
+}
+
+fun Area.label(): String = displayName.uppercase()
+
+fun HabitType.label(): String = displayName.uppercase()
+
+/** Estado de un día para la racha, en una palabra. */
+fun statusLabel(status: com.isiteki.app.domain.rules.DayStatus): String = when (status) {
+    com.isiteki.app.domain.rules.DayStatus.DONE -> "CUMPLIDO"
+    com.isiteki.app.domain.rules.DayStatus.PENDING -> "PENDIENTE"
+    com.isiteki.app.domain.rules.DayStatus.MISSED -> "FALLADO"
+    com.isiteki.app.domain.rules.DayStatus.SHIELDED -> "ESCUDO"
+    com.isiteki.app.domain.rules.DayStatus.NEUTRAL -> "LIBRE"
+}
