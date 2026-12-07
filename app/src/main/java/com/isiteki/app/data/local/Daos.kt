@@ -1,26 +1,82 @@
 package com.isiteki.app.data.local
 
 import androidx.room.Dao
+import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
+import kotlinx.datetime.LocalDate
 
-// DAOs mínimos de la Fase 1. Las consultas reales se añaden en la Fase 2.
+// DAOs como interfaces: los repositorios dependen de ellas y los tests usan fakes en memoria.
+// Las lecturas para el dominio filtran is_deleted = 0. Las escrituras compuestas las agrupa
+// el repositorio en una transacción (TransactionRunner).
 
 @Dao
-interface MissionDao {
-    @Query("SELECT * FROM missions ORDER BY id")
-    fun observeAll(): Flow<List<MissionEntity>>
+interface ProfileDao {
+    @Query("SELECT * FROM profiles WHERE is_deleted = 0 ORDER BY created_at LIMIT 1")
+    fun observe(): Flow<ProfileEntity?>
 
-    @Upsert
-    suspend fun upsert(mission: MissionEntity): Long
+    @Query("SELECT * FROM profiles WHERE is_deleted = 0 ORDER BY created_at LIMIT 1")
+    suspend fun get(): ProfileEntity?
+
+    @Insert
+    suspend fun insert(profile: ProfileEntity)
 }
 
 @Dao
-interface CompletionDao {
-    @Query("SELECT * FROM completions ORDER BY date")
-    fun observeAll(): Flow<List<CompletionEntity>>
+interface HabitDao {
+    @Query("SELECT * FROM habits WHERE is_deleted = 0 ORDER BY sort_order, title")
+    fun observeAll(): Flow<List<HabitEntity>>
+
+    @Query("SELECT * FROM habits WHERE is_deleted = 0 ORDER BY sort_order, title")
+    suspend fun getAll(): List<HabitEntity>
+
+    @Query("SELECT * FROM habits WHERE id = :id AND is_deleted = 0")
+    suspend fun get(id: String): HabitEntity?
 
     @Upsert
-    suspend fun upsert(completion: CompletionEntity): Long
+    suspend fun upsert(habit: HabitEntity)
+}
+
+@Dao
+interface HabitScheduleDao {
+    @Query("SELECT * FROM habit_schedules WHERE is_deleted = 0 ORDER BY habit_id, effective_from")
+    fun observeAll(): Flow<List<HabitScheduleEntity>>
+
+    @Query("SELECT * FROM habit_schedules WHERE is_deleted = 0 ORDER BY habit_id, effective_from")
+    suspend fun getAll(): List<HabitScheduleEntity>
+
+    @Query("SELECT * FROM habit_schedules WHERE habit_id = :habitId AND is_deleted = 0 ORDER BY effective_from")
+    suspend fun getForHabit(habitId: String): List<HabitScheduleEntity>
+
+    @Upsert
+    suspend fun upsert(schedule: HabitScheduleEntity)
+}
+
+@Dao
+interface HabitLogDao {
+    @Query("SELECT * FROM habit_logs WHERE is_deleted = 0 ORDER BY local_date")
+    fun observeActive(): Flow<List<HabitLogEntity>>
+
+    @Query("SELECT * FROM habit_logs WHERE local_date = :date AND is_deleted = 0")
+    suspend fun getActiveOn(date: LocalDate): List<HabitLogEntity>
+
+    /** Incluye tombstones: al volver a marcar se reutiliza la misma fila. */
+    @Query("SELECT * FROM habit_logs WHERE habit_id = :habitId AND local_date = :date")
+    suspend fun find(habitId: String, date: LocalDate): HabitLogEntity?
+
+    @Upsert
+    suspend fun upsert(log: HabitLogEntity)
+}
+
+@Dao
+interface MorningReviewDao {
+    @Query("SELECT * FROM morning_reviews WHERE is_deleted = 0 ORDER BY local_date")
+    fun observeAll(): Flow<List<MorningReviewEntity>>
+
+    @Query("SELECT * FROM morning_reviews WHERE profile_id = :profileId AND local_date = :date")
+    suspend fun find(profileId: String, date: LocalDate): MorningReviewEntity?
+
+    @Upsert
+    suspend fun upsert(review: MorningReviewEntity)
 }

@@ -23,4 +23,10 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+
+    override fun onResume() {
+        super.onResume()
+        // Al volver a primer plano, "hoy" se relee (medianoche, cambio de hora o de zona).
+        (application as IsitekiApp).container.dateProvider.refresh()
+    }
 }

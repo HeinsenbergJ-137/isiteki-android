@@ -5,19 +5,41 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.withTransaction
 
 @Database(
-    entities = [MissionEntity::class, CompletionEntity::class],
-    version = 1,
+    entities = [
+        ProfileEntity::class,
+        HabitEntity::class,
+        HabitScheduleEntity::class,
+        HabitLogEntity::class,
+        MorningReviewEntity::class,
+    ],
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class IsitekiDatabase : RoomDatabase() {
-    abstract fun missionDao(): MissionDao
-    abstract fun completionDao(): CompletionDao
+    abstract fun profileDao(): ProfileDao
+    abstract fun habitDao(): HabitDao
+    abstract fun habitScheduleDao(): HabitScheduleDao
+    abstract fun habitLogDao(): HabitLogDao
+    abstract fun morningReviewDao(): MorningReviewDao
 
     companion object {
         fun build(context: Context): IsitekiDatabase =
-            Room.databaseBuilder(context, IsitekiDatabase::class.java, "isiteki.db").build()
+            Room.databaseBuilder(context, IsitekiDatabase::class.java, "isiteki.db")
+                // D-009: destructiva SOLO hasta el primer APK firmado. Después, migraciones reales.
+                .fallbackToDestructiveMigration(dropAllTables = true)
+                .build()
     }
+}
+
+/** Ejecuta un bloque de escrituras de forma atómica: o se aplica todo o nada. */
+interface TransactionRunner {
+    suspend fun <R> inTransaction(block: suspend () -> R): R
+}
+
+class RoomTransactionRunner(private val db: IsitekiDatabase) : TransactionRunner {
+    override suspend fun <R> inTransaction(block: suspend () -> R): R = db.withTransaction(block)
 }

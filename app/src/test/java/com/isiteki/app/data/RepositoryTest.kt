@@ -1,0 +1,235 @@
+package com.isiteki.app.data
+
+import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.data.local.SyncStatus
+import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.HabitWriteResult
+import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.ReviewDraft
+import com.isiteki.app.domain.repository.ReviewResult
+import com.isiteki.app.domain.repository.SetupResult
+import com.isiteki.app.domain.rules.CustomHabitInput
+import com.isiteki.app.domain.rules.NOV30
+import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.OnboardingError
+import com.isiteki.app.domain.rules.OnboardingInput
+import com.isiteki.app.domain.rules.ReviewAvailability
+import com.isiteki.app.domain.rules.computeProgress
+import com.isiteki.app.domain.rules.dec
+import com.isiteki.app.domain.rules.isScheduled
+import com.isiteki.app.domain.rules.logId
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalTime
+import org.junit.Test
+
+class RepositoryTest {
+
+    private val db = FakeDatabase()
+    private val dates = FakeDateProvider(dec(1))
+    private val repos = db.repositories(dates)
+
+    private val input = OnboardingInput(
+        name = "Neo",
+        reviewTime = LocalTime(7, 30),
+        mainHabit = CustomHabitInput("Entrenar", Area.HEALTH, HabitType.NON_NEGOTIABLE),
+        templateKeys = setOf("time_3_priorities"),
+    )
+
+    /** Onboarding el día 1 y devuelve los ids de los hábitos (propio primero). */
+    private suspend fun setUp(): List<String> {
+        assertThat(repos.profile.completeOnboarding(input)).isInstanceOf(SetupResult.Ok::class.java)
+        return repos.habit.observeHabits().first().map { it.habit.id }
+    }
+
+    // ---- Onboarding ----
+
+    @Test
+    fun `onboarding crea perfil, habitos y programacion en una transaccion`() = runTest {
+        val ids = setUp()
+        assertThat(db.profiles.value).hasSize(1)
+        assertThat(ids).hasSize(2)
+        assertThat(db.schedules.value).hasSize(2)
+        val profile = repos.profile.observeProfile().first()!!
+        assertThat(profile.startDate).isEqualTo(dec(1))
+        assertThat(profile.reviewTime).isEqualTo(LocalTime(7, 30))
+        // Columnas de sync listas para la Fase 3.
+        val habit = db.habits.value.values.first()
+        assertThat(habit.sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        assertThat(habit.sync.serverRevision).isNull()
+        assertThat(java.util.UUID.fromString(habit.id).version()).isEqualTo(4)
+    }
+
+    @Test
+    fun `onboarding repetido o invalido no escribe nada`() = runTest {
+        val invalid = repos.profile.completeOnboarding(input.copy(name = ""))
+        assertThat(invalid).isEqualTo(SetupResult.Invalid(setOf(OnboardingError.NAME_EMPTY)))
+        assertThat(db.profiles.value).isEmpty()
+
+        setUp()
+        assertThat(repos.profile.completeOnboarding(input)).isEqualTo(SetupResult.AlreadySetUp)
+        assertThat(db.profiles.value).hasSize(1)
+        assertThat(db.habits.value).hasSize(2)
+    }
+
+    // ---- Registro en Hoy ----
+
+    @Test
+    fun `marcar, desmarcar y volver a marcar reutiliza la misma fila`() = runTest {
+        val (h) = setUp()
+        repeat(2) { assertThat(repos.log.setDone(h, dec(1), done = true)).isEqualTo(LogResult.Ok) } // doble toque
+        assertThat(db.logs.value).hasSize(1)
+        assertThat(repos.log.setDone(h, dec(1), done = false)).isEqualTo(LogResult.Ok)
+        assertThat(db.activeLogs()).isEmpty()
+        assertThat(db.logs.value.values.single().sync.isDeleted).isTrue() // tombstone, no DELETE
+        repos.log.setDone(h, dec(1), done = true)
+        assertThat(db.logs.value.keys).containsExactly(logId(h, dec(1)))
+        assertThat(repos.log.observeLogs().first().sumOf { it.xpAwarded }).isEqualTo(20)
+    }
+
+    @Test
+    fun `la fecha del toque se revalida al escribir - ventana de 2 dias`() = runTest {
+        val (h) = setUp()
+        dates.set(dec(2))
+        // Toque fijado el día 1 a las 23:59:59 y escrito el día 2: aún en ventana.
+        assertThat(repos.log.setDone(h, dec(1), done = true)).isEqualTo(LogResult.Ok)
+        dates.set(dec(3))
+        // El día 1 ya está cerrado.
+        assertThat(repos.log.setDone(h, dec(1), done = false))
+            .isEqualTo(LogResult.Rejected(LogCheck.OUT_OF_WINDOW))
+        assertThat(db.activeLogs()).hasSize(1)
+        assertThat(repos.log.setDone(h, dec(4), done = true)).isEqualTo(LogResult.Rejected(LogCheck.FUTURE))
+    }
+
+    @Test
+    fun `tras confirmar la revision ayer queda cerrado`() = runTest {
+        val (h) = setUp()
+        dates.set(dec(2))
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.log.setDone(h, dec(1), done = true))
+            .isEqualTo(LogResult.Rejected(LogCheck.DAY_CLOSED_BY_REVIEW))
+    }
+
+    // ---- Revisión matutina atómica ----
+
+    @Test
+    fun `confirmar aplica correcciones, sueno y momento juntos`() = runTest {
+        val (own, template) = setUp()
+        repos.log.setDone(own, dec(1), done = true)
+        dates.set(dec(2))
+
+        val result = repos.review.confirm(
+            ReviewDraft(target = dec(1), doneHabitIds = setOf(template), sleepHours = 7.3f, memorableMoment = " Concierto\n en vivo "),
+        )
+
+        assertThat(result).isEqualTo(ReviewResult.Ok)
+        assertThat(db.activeLogs().map { it.habitId }).containsExactly(template)
+        assertThat(db.activeLogs().single().loggedFromReview).isTrue()
+        val review = repos.review.observeReviews().first().single()
+        assertThat(review.reviewedDate).isEqualTo(dec(1))
+        assertThat(review.sleepHours).isEqualTo(7.5f)
+        assertThat(review.memorableMoment).isEqualTo("Concierto en vivo")
+        assertThat(db.transactions).isGreaterThan(0)
+    }
+
+    @Test
+    fun `revision abierta el lunes y guardada el martes expira sin escribir nada`() = runTest {
+        val (own) = setUp()
+        dates.set(dec(7)) // lunes: se abre la revisión del domingo 6
+        val draft = ReviewDraft(target = dec(6), doneHabitIds = setOf(own), sleepHours = 8f, memorableMoment = "x")
+        dates.set(dec(8)) // la pantalla se queda abierta hasta el martes
+
+        assertThat(repos.review.confirm(draft)).isEqualTo(ReviewResult.Rejected(ReviewAvailability.EXPIRED))
+        assertThat(db.logs.value).isEmpty()
+        assertThat(db.reviews.value).isEmpty()
+    }
+
+    @Test
+    fun `un fallo a mitad de la confirmacion deshace las correcciones`() = runTest {
+        val (own, template) = setUp()
+        repos.log.setDone(own, dec(1), done = true)
+        dates.set(dec(2))
+        val before = db.logs.value
+        db.failNextReviewWrite = true
+
+        val error = runCatching {
+            repos.review.confirm(ReviewDraft(dec(1), setOf(template), 6f, "y"))
+        }.exceptionOrNull()
+
+        assertThat(error).isNotNull()
+        assertThat(db.logs.value).isEqualTo(before) // ni el alta de `template` ni la baja de `own`
+        assertThat(db.reviews.value).isEmpty()
+        // Reintento: ahora sí entra todo.
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(template), 6f, "y"))).isEqualTo(ReviewResult.Ok)
+        assertThat(db.activeLogs().map { it.habitId }).containsExactly(template)
+    }
+
+    @Test
+    fun `confirmar dos veces la misma revision`() = runTest {
+        val (own) = setUp()
+        dates.set(dec(2))
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), null, null)))
+            .isEqualTo(ReviewResult.Rejected(ReviewAvailability.ALREADY_DONE))
+        assertThat(db.activeLogs()).hasSize(1) // la segunda no desmarcó nada
+    }
+
+    @Test
+    fun `no hay revision del dia anterior al alta`() = runTest {
+        setUp()
+        assertThat(repos.review.confirm(ReviewDraft(NOV30, emptySet(), null, null)))
+            .isEqualTo(ReviewResult.Rejected(ReviewAvailability.NOT_APPLICABLE))
+    }
+
+    @Test
+    fun `la revision ignora habitos no programados ayer`() = runTest {
+        val (own) = setUp()
+        dates.set(dec(2))
+        val result = repos.review.confirm(ReviewDraft(dec(1), setOf(own, "inventado"), null, null))
+        assertThat(result).isEqualTo(ReviewResult.Ok)
+        assertThat(db.activeLogs().map { it.habitId }).containsExactly(own)
+    }
+
+    // ---- Programación versionada ----
+
+    @Test
+    fun `archivar hoy y registrar ayer desde la revision`() = runTest {
+        val (own) = setUp()
+        dates.set(dec(2))
+        assertThat(repos.habit.archive(own)).isEqualTo(HabitWriteResult.Ok)
+        assertThat(repos.log.setDone(own, dec(2), done = true)).isEqualTo(LogResult.Rejected(LogCheck.NOT_SCHEDULED))
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(db.activeLogs().single().localDate).isEqualTo(dec(1))
+        assertThat(repos.habit.archive(own)).isEqualTo(HabitWriteResult.AlreadyArchived)
+    }
+
+    @Test
+    fun `reprogramar no cambia el pasado y una sola version por dia`() = runTest {
+        val (own) = setUp()
+        dates.set(dec(7)) // lunes
+        repos.habit.reschedule(own, setOf(DayOfWeek.MONDAY))
+        repos.habit.reschedule(own, setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY))
+        val item = repos.habit.observeHabits().first().first { it.habit.id == own }
+
+        assertThat(item.schedules).hasSize(2)
+        assertThat(isScheduled(item, dec(5))).isTrue() // sábado anterior: versión diaria
+        assertThat(isScheduled(item, dec(12))).isFalse() // sábado siguiente: versión nueva
+        assertThat(isScheduled(item, dec(8))).isTrue()
+        assertThat(repos.habit.reschedule(own, emptySet())).isEqualTo(HabitWriteResult.Invalid)
+    }
+
+    @Test
+    fun `el progreso se recalcula al desmarcar el ultimo habito del dia`() = runTest {
+        val (own) = setUp()
+        repos.log.setDone(own, dec(1), done = true)
+        suspend fun streak() = computeProgress(
+            repos.habit.observeHabits().first(), repos.log.observeLogs().first(),
+            repos.review.observeReviews().first(), dates.currentDate(),
+        ).streak.current
+        assertThat(streak()).isEqualTo(1)
+        repos.log.setDone(own, dec(1), done = false)
+        assertThat(streak()).isEqualTo(0)
+    }
+}

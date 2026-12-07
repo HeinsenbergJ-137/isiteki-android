@@ -1,40 +1,149 @@
 package com.isiteki.app.data.local
 
+import androidx.room.ColumnInfo
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.Habit
+import com.isiteki.app.domain.model.HabitLog
+import com.isiteki.app.domain.model.HabitSchedule
+import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.model.MorningReview
+import com.isiteki.app.domain.model.Profile
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
-@Entity(tableName = "missions")
-data class MissionEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val title: String,
-    val area: Area,
-    val difficulty: String, // Esquema v1 heredado: se sustituye en el Hito 2.
-    val daysOfWeek: Set<DayOfWeek>,
-    val time: LocalTime?,
+// Esquema v2, preparado para la sincronización offline-first de la Fase 3 (D-001).
+// Todas las tablas: id TEXT (UUID en cliente), fechas de día como TEXT YYYY-MM-DD y las
+// columnas comunes de SyncColumns. Nunca se hace DELETE físico: se usa is_deleted.
+
+enum class SyncStatus {
+    /** Cambio local aún no subido. Toda escritura local deja la fila así. */
+    PENDING,
+    SYNCED,
+}
+
+/**
+ * Columnas comunes de sincronización.
+ *
+ * @property createdAt / [updatedAt] epoch ms UTC: solo auditoría y orden, nunca para decidir el día.
+ * @property serverRevision revisión asignada por el servidor; `null` hasta la primera subida.
+ */
+data class SyncColumns(
+    @ColumnInfo(name = "created_at") val createdAt: Long,
+    @ColumnInfo(name = "updated_at") val updatedAt: Long,
+    @ColumnInfo(name = "server_revision") val serverRevision: Long? = null,
+    @ColumnInfo(name = "sync_status") val syncStatus: SyncStatus = SyncStatus.PENDING,
+    @ColumnInfo(name = "is_deleted") val isDeleted: Boolean = false,
+) {
+    /** Marca un cambio local: nueva `updated_at`, pendiente de subir. Conserva creación y revisión. */
+    fun touched(now: Long, deleted: Boolean = isDeleted) =
+        copy(updatedAt = now, syncStatus = SyncStatus.PENDING, isDeleted = deleted)
+
+    companion object {
+        fun new(now: Long) = SyncColumns(createdAt = now, updatedAt = now)
+    }
+}
+
+@Entity(tableName = "profiles", indices = [Index("sync_status")])
+data class ProfileEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    @ColumnInfo(name = "start_date") val startDate: LocalDate,
+    @ColumnInfo(name = "review_time") val reviewTime: LocalTime,
+    /** Usuario de Supabase al que se vincula el perfil local (Fase 3). */
+    @ColumnInfo(name = "remote_user_id") val remoteUserId: String? = null,
+    @Embedded val sync: SyncColumns,
 )
 
-/** Una misión completada en una fecha. Como mucho una por misión y día. */
 @Entity(
-    tableName = "completions",
-    foreignKeys = [
-        ForeignKey(
-            entity = MissionEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["missionId"],
-            onDelete = ForeignKey.CASCADE,
-        ),
+    tableName = "habits",
+    foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profile_id"])],
+    indices = [Index("profile_id"), Index("sync_status")],
+)
+data class HabitEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "profile_id") val profileId: String,
+    val title: String,
+    val area: Area,
+    val type: HabitType,
+    @ColumnInfo(name = "template_key") val templateKey: String?,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int,
+    @ColumnInfo(name = "created_on") val createdOn: LocalDate,
+    @ColumnInfo(name = "archived_on") val archivedOn: LocalDate?,
+    @Embedded val sync: SyncColumns,
+)
+
+/** Versión de la programación de un hábito (D-002). Id UUIDv5 de (hábito, fecha efectiva). */
+@Entity(
+    tableName = "habit_schedules",
+    foreignKeys = [ForeignKey(entity = HabitEntity::class, parentColumns = ["id"], childColumns = ["habit_id"])],
+    indices = [Index(value = ["habit_id", "effective_from"], unique = true), Index("sync_status")],
+)
+data class HabitScheduleEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "habit_id") val habitId: String,
+    @ColumnInfo(name = "effective_from") val effectiveFrom: LocalDate,
+    @ColumnInfo(name = "days_of_week") val daysOfWeek: Set<DayOfWeek>,
+    @Embedded val sync: SyncColumns,
+)
+
+/** Hábito cumplido (o evitado) en un día local. Id UUIDv5 de (hábito, día). Sin CASCADE. */
+@Entity(
+    tableName = "habit_logs",
+    foreignKeys = [ForeignKey(entity = HabitEntity::class, parentColumns = ["id"], childColumns = ["habit_id"])],
+    indices = [
+        Index(value = ["habit_id", "local_date"], unique = true),
+        Index("local_date"),
+        Index("sync_status"),
     ],
-    indices = [Index(value = ["missionId", "date"], unique = true), Index("date")],
 )
-data class CompletionEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val missionId: Long,
-    val date: LocalDate,
-    val xp: Int,
+data class HabitLogEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "habit_id") val habitId: String,
+    @ColumnInfo(name = "local_date") val localDate: LocalDate,
+    @ColumnInfo(name = "xp_awarded") val xpAwarded: Int,
+    @ColumnInfo(name = "area_at_log") val areaAtLog: Area,
+    @ColumnInfo(name = "logged_from_review") val loggedFromReview: Boolean,
+    @Embedded val sync: SyncColumns,
 )
+
+/** Revisión matutina confirmada. Id UUIDv5 de (perfil, día revisado). Sin XP (D-005). */
+@Entity(
+    tableName = "morning_reviews",
+    foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profile_id"])],
+    indices = [Index(value = ["profile_id", "local_date"], unique = true), Index("sync_status")],
+)
+data class MorningReviewEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "profile_id") val profileId: String,
+    /** Día revisado (el anterior al de la revisión). */
+    @ColumnInfo(name = "local_date") val localDate: LocalDate,
+    @ColumnInfo(name = "sleep_hours") val sleepHours: Float?,
+    @ColumnInfo(name = "memorable_moment") val memorableMoment: String?,
+    @Embedded val sync: SyncColumns,
+)
+
+fun ProfileEntity.toDomain() = Profile(id = id, name = name, startDate = startDate, reviewTime = reviewTime)
+
+fun HabitEntity.toDomain() = Habit(
+    id = id,
+    title = title,
+    area = area,
+    type = type,
+    createdOn = createdOn,
+    archivedOn = archivedOn,
+    sortOrder = sortOrder,
+    templateKey = templateKey,
+)
+
+fun HabitScheduleEntity.toDomain() = HabitSchedule(habitId = habitId, effectiveFrom = effectiveFrom, daysOfWeek = daysOfWeek)
+
+fun HabitLogEntity.toDomain() = HabitLog(habitId = habitId, localDate = localDate, xpAwarded = xpAwarded, areaAtLog = areaAtLog)
+
+fun MorningReviewEntity.toDomain() =
+    MorningReview(reviewedDate = localDate, sleepHours = sleepHours, memorableMoment = memorableMoment)
