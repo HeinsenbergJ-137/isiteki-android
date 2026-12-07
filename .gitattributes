@@ -1,0 +1,12 @@
+* text=auto
+
+# Scripts: finales de línea fijos según plataforma
+*.bat text eol=crlf
+gradlew text eol=lf
+
+# Binarios
+*.jar binary
+*.png binary
+*.jpg binary
+*.webp binary
+*.ttf binary

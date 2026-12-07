@@ -1,0 +1,37 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# Local (ruta del SDK de cada máquina)
+local.properties
+
+# Android Studio / IntelliJ: se ignora todo menos lo compartible
+*.iml
+.idea/*
+!.idea/codeStyles/
+!.idea/inspectionProfiles/
+!.idea/runConfigurations/
+captures/
+.externalNativeBuild/
+.cxx/
+.navigation/
+
+# Artefactos
+*.apk
+*.aab
+*.ap_
+*.dex
+output-metadata.json
+
+# Firmas (nunca al repo)
+*.jks
+*.keystore
+keystore.properties
+
+# Sistema
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

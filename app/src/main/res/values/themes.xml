@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="isiteki_black">#FF000000</color>
+
+    <!-- Tema de ventana: fondo negro desde el primer frame. El resto lo pinta Compose. -->
+    <style name="Theme.Isiteki" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/isiteki_black</item>
+        <item name="android:statusBarColor">@color/isiteki_black</item>
+        <item name="android:navigationBarColor">@color/isiteki_black</item>
+    </style>
+</resources>
