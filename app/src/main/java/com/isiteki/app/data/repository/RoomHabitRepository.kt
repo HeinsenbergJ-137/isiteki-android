@@ -2,22 +2,25 @@ package com.isiteki.app.data.repository
 
 import com.isiteki.app.data.local.HabitDao
 import com.isiteki.app.data.local.HabitScheduleDao
-import com.isiteki.app.data.local.HabitScheduleEntity
 import com.isiteki.app.data.local.MorningReviewDao
 import com.isiteki.app.data.local.ProfileDao
-import com.isiteki.app.data.local.SyncColumns
 import com.isiteki.app.data.local.TransactionRunner
 import com.isiteki.app.data.local.toDomain
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.HabitWriteResult
+import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.firstEditableDate
+import com.isiteki.app.domain.rules.isValidCadence
+import com.isiteki.app.domain.rules.normalizeTitle
 import com.isiteki.app.domain.rules.reschedule
-import com.isiteki.app.domain.rules.scheduleId
+import com.isiteki.app.domain.rules.scheduleOn
+import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
-import kotlinx.datetime.DayOfWeek
 
 // Implementación Room. Las reglas las decide `domain`; aquí solo se aplican dentro de
 // transacciones y se traducen a filas con columnas de sync (D-001).
@@ -44,29 +47,66 @@ class RoomHabitRepository(
         HabitWriteResult.Ok
     }
 
-    override suspend fun reschedule(habitId: String, days: Set<DayOfWeek>): HabitWriteResult {
-        if (days.isEmpty()) return HabitWriteResult.Invalid
+    override suspend fun reschedule(habitId: String, cadence: Cadence): HabitWriteResult {
+        if (!isValidCadence(cadence)) return HabitWriteResult.Invalid(setOf(HabitDraftError.INVALID_CADENCE))
         return tx.inTransaction {
             val habit = habitDao.get(habitId) ?: return@inTransaction HabitWriteResult.UnknownHabit
             if (habit.archivedOn != null) return@inTransaction HabitWriteResult.AlreadyArchived
-            // Nunca con efecto sobre un día ya cerrado por una revisión (D-003).
-            val from = firstEditableDate(dates.currentDate(), lastReviewedDate(profileDao, reviewDao))
-            val now = dates.nowMillis()
-            val stored = scheduleDao.getForHabit(habitId)
-            // La regla vive en `domain` (D-002): aquí solo se persiste la versión nueva que devuelve.
-            val version = reschedule(stored.map { it.toDomain() }, habitId, days, from)
-                .single { it.effectiveFrom == from }
-            val existing = stored.firstOrNull { it.effectiveFrom == from }
-            scheduleDao.upsert(
-                HabitScheduleEntity(
-                    id = scheduleId(habitId, from),
-                    habitId = version.habitId,
-                    effectiveFrom = version.effectiveFrom,
-                    daysOfWeek = version.daysOfWeek,
-                    sync = existing?.sync?.touched(now) ?: SyncColumns.new(now),
-                ),
+            writeCadence(habitId, cadence)
+            HabitWriteResult.Ok
+        }
+    }
+
+    override suspend fun create(draft: HabitDraft): HabitWriteResult {
+        val errors = validateHabitDraft(draft)
+        if (errors.isNotEmpty()) return HabitWriteResult.Invalid(errors)
+        return tx.inTransaction {
+            val profile = profileDao.get() ?: return@inTransaction HabitWriteResult.NoProfile
+            insertHabit(
+                habitDao = habitDao,
+                scheduleDao = scheduleDao,
+                profileId = profile.id,
+                draft = draft,
+                templateKey = null,
+                sortOrder = (habitDao.maxSortOrder() ?: -1) + 1,
+                // Alta desde el primer día editable: un día ya cerrado por la revisión no gana
+                // obligaciones nuevas aunque el reloj haya vuelto a él (D-003).
+                today = firstEditableDate(dates.currentDate(), lastReviewedDate(profileDao, reviewDao)),
+                now = dates.nowMillis(),
             )
             HabitWriteResult.Ok
         }
+    }
+
+    override suspend fun update(habitId: String, draft: HabitDraft): HabitWriteResult {
+        val errors = validateHabitDraft(draft)
+        if (errors.isNotEmpty()) return HabitWriteResult.Invalid(errors)
+        return tx.inTransaction {
+            val habit = habitDao.get(habitId) ?: return@inTransaction HabitWriteResult.UnknownHabit
+            if (habit.archivedOn != null) return@inTransaction HabitWriteResult.AlreadyArchived
+            val now = dates.nowMillis()
+            habitDao.upsert(
+                habit.copy(
+                    title = normalizeTitle(draft.name),
+                    area = draft.area,
+                    type = draft.type,
+                    minutes = draft.minutes,
+                    sync = habit.sync.touched(now),
+                ),
+            )
+            val today = dates.currentDate()
+            val current = scheduleOn(scheduleDao.getForHabit(habitId).map { it.toDomain() }, maxOf(today, habit.createdOn))
+            if (current?.cadence != draft.cadence) writeCadence(habitId, draft.cadence)
+            HabitWriteResult.Ok
+        }
+    }
+
+    /** Nueva versión de programación con [cadence], desde el primer día editable (D-002, D-003). */
+    private suspend fun writeCadence(habitId: String, cadence: Cadence) {
+        val from = firstEditableDate(dates.currentDate(), lastReviewedDate(profileDao, reviewDao))
+        val stored = scheduleDao.getForHabit(habitId)
+        // La regla vive en `domain` (D-002): aquí solo se persiste la versión nueva que devuelve.
+        val version = reschedule(stored.map { it.toDomain() }, habitId, cadence, from).single { it.effectiveFrom == from }
+        upsertSchedule(scheduleDao, habitId, version.effectiveFrom, version.cadence, dates.nowMillis())
     }
 }

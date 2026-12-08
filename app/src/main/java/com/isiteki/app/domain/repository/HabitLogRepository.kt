@@ -19,11 +19,9 @@ interface HabitLogRepository {
     fun observeLogs(): Flow<List<HabitLog>>
 
     /**
-     * Marca o desmarca [habitId] en [date] desde fuera de la revisión matutina. [date] es la fecha
-     * fijada al tocar; se revalida contra el hoy vigente al escribir y **solo se acepta hoy**
-     * (D-014): cualquier otra fecha devuelve `Rejected(LogCheck.NOT_TODAY)`, también un toque de
-     * las 23:59:59 cuya escritura termine pasada la medianoche. Ayer solo se corrige con
-     * [MorningReviewRepository.confirm].
+     * Marca o desmarca [habitId] en [date]. [date] es el día de la lista que el usuario tocó (hoy o
+     * ayer, D-016); se revalida al escribir con `checkLog`: ventana de 2 días, que el hábito tocara
+     * ese día y que su revisión no esté confirmada.
      */
     suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult
 }

@@ -2,21 +2,29 @@ package com.isiteki.app.feature.today
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.HabitLogRepository
+import com.isiteki.app.domain.repository.HabitRepository
+import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.rules.CustomHabitInput
-import com.isiteki.app.domain.rules.DayStatus
+import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.OnboardingInput
+import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.dec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -41,6 +49,7 @@ class TodayViewModelTest {
     private val db = FakeDatabase()
     private val dates = FakeDateProvider(dec(6)) // domingo
     private val repos = db.repositories(dates)
+    private val settings = FakeSettings()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -48,62 +57,94 @@ class TodayViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
+    /** Perfil con 1 hábito diario de 30 min («Entrenar», Cuerpo). */
     private suspend fun onboard(): String {
         repos.profile.completeOnboarding(
-            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.HEALTH, HabitType.NON_NEGOTIABLE), emptySet()),
+            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE), emptySet()),
         )
         return repos.habit.observeHabits().first().single().habit.id
     }
 
-    private fun today() = TodayViewModel(dates, repos.journal, repos.log)
+    private fun today(
+        journal: JournalRepository = repos.journal,
+        logs: HabitLogRepository = repos.log,
+        habits: HabitRepository = repos.habit,
+    ) = TodayViewModel(journal, logs, habits, settings)
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
-    private fun TestScope.collect(flow: kotlinx.coroutines.flow.Flow<*>) {
+    private fun TestScope.collect(flow: Flow<*>) {
         backgroundScope.launch(dispatcher) { flow.collect {} }
     }
 
-    @Test
-    fun `hoy marca en 1 toque y actualiza xp, nivel y racha en vivo`() = runTest(dispatcher) {
-        val id = onboard()
-        val vm = today()
-        collect(vm.state)
+    /** Toque como lo hace la pantalla: fila y fecha de la lista que se ve. */
+    private fun TodayViewModel.tapToday(id: String) {
+        val s = state.value
+        val row = (s.habits + s.weekly).first { it.id == id }
+        toggle(id, s.date!!, !row.done)
+    }
 
-        assertThat(vm.state.value.habits.single().done).isFalse()
-        assertThat(vm.state.value.todayStatus).isEqualTo(DayStatus.PENDING)
-
-        vm.toggle(id)
-        advanceUntilIdle()
-        with(vm.state.value) {
-            assertThat(habits.single().done).isTrue()
-            assertThat(xpToday).isEqualTo(20)
-            assertThat(xpIntoLevel).isEqualTo(20)
-            assertThat(streak).isEqualTo(1)
-            assertThat(todayStatus).isEqualTo(DayStatus.DONE)
-        }
-
-        vm.toggle(id) // desmarcar el último del día
-        advanceUntilIdle()
-        assertThat(vm.state.value.streak).isEqualTo(0)
-        assertThat(vm.state.value.todayStatus).isEqualTo(DayStatus.PENDING)
+    private fun TodayViewModel.tapYesterday(id: String) {
+        val s = state.value
+        val row = s.yesterdayHabits.first { it.id == id }
+        toggle(id, s.yesterdayDate!!, !row.done)
     }
 
     @Test
-    fun `un habito hecho muestra la xp congelada de su registro y uno pendiente la de su tipo`() = runTest(dispatcher) {
+    fun `marcar en 1 toque actualiza minutos, nivel y racha en vivo`() = runTest(dispatcher) {
         val id = onboard()
         val vm = today()
         collect(vm.state)
-        assertThat(vm.state.value.habits.single().xp).isEqualTo(20) // pendiente: xpFor(NON_NEGOTIABLE)
-
-        vm.toggle(id)
-        advanceUntilIdle()
-        // Registro de cuando los valores de XP eran otros: se muestra lo congelado, no xpFor.
-        val log = db.activeLogs().single()
-        db.logs.value += log.id to log.copy(xpAwarded = 12)
-        advanceUntilIdle()
         with(vm.state.value) {
-            assertThat(habits.single().xp).isEqualTo(12)
-            assertThat(xpToday).isEqualTo(12)
+            assertThat(todayCount).isEqualTo("0/1")
+            assertThat(nudge).isEqualTo("Un hábito basta para que hoy cuente.")
+            assertThat(minutesToday).isEqualTo("HOY +0 min")
         }
+
+        vm.tapToday(id)
+        with(vm.state.value) {
+            assertThat(habits.single().done).isTrue()
+            assertThat(habits.single().subtitle).isEqualTo("Cuerpo · 30 min")
+            assertThat(todayCount).isEqualTo("1/1")
+            assertThat(nudge).isNull()
+            assertThat(minutesToday).isEqualTo("HOY +30 min")
+            assertThat(levelText).isEqualTo("Nivel 1 · te faltan 20 h para el 2")
+            assertThat(streak).isEqualTo(1)
+            assertThat(bestStreak).isEqualTo(1)
+        }
+
+        vm.tapToday(id)
+        assertThat(vm.state.value.habits.single().done).isFalse()
+        assertThat(vm.state.value.streak).isEqualTo(0)
+    }
+
+    @Test
+    fun `cabecera con la semana de vida y la linea del modo duro`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        // Nacimiento 2000-01-01 (sábado): la semana 1 es la del lunes 1999-12-27.
+        assertThat(vm.state.value.header).isEqualTo("DOM 06 DIC · SEMANA 1.406 DE 4.160")
+        assertThat(vm.state.value.hardModeLine).isEqualTo("Esta semana no vuelve.")
+
+        settings.setHardMode(false)
+        assertThat(vm.state.value.hardModeLine).isNull()
+    }
+
+    @Test
+    fun `un habito hecho muestra los minutos congelados de su registro`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        // Después se sube el valor del hábito: el registro de hoy conserva sus 30 min.
+        val current = draftOf(repos.habit.observeHabits().first().single(), dec(6))
+        repos.habit.update(id, current.copy(minutes = 60))
+        with(vm.state.value) {
+            assertThat(habits.single().subtitle).isEqualTo("Cuerpo · 30 min")
+            assertThat(minutesToday).isEqualTo("HOY +30 min")
+        }
+        vm.tapToday(id)
+        assertThat(vm.state.value.habits.single().subtitle).isEqualTo("Cuerpo · 1 h")
     }
 
     @Test
@@ -119,79 +160,18 @@ class TodayViewModelTest {
                 return repos.log.setDone(habitId, date, done)
             }
         }
-        val vm = TodayViewModel(dates, repos.journal, flaky)
+        val vm = today(logs = flaky)
         collect(vm.state)
 
-        vm.toggle(id)
+        vm.tapToday(id)
         advanceUntilIdle()
         assertThat(db.logs.value).isEmpty()
         assertThat(vm.state.value.habits.single().done).isFalse()
-        assertThat(vm.state.value.notice).contains("NO SE PUDO GUARDAR")
+        assertThat(vm.state.value.notice).isEqualTo("No se pudo guardar. Vuelve a tocar.")
 
-        vm.toggle(id) // reintento: el toque fallido no quedó bloqueado como «en curso»
+        vm.tapToday(id) // reintento: el toque fallido no quedó bloqueado como «en curso»
         advanceUntilIdle()
         assertThat(vm.state.value.habits.single().done).isTrue()
-    }
-
-    @Test
-    fun `hoy cambia de dia al cruzar la medianoche y ofrece la revision`() = runTest(dispatcher) {
-        onboard()
-        val vm = today()
-        collect(vm.state)
-        assertThat(vm.state.value.reviewAvailable).isFalse() // primer día: no hay ayer que revisar
-
-        dates.set(dec(7))
-        advanceUntilIdle()
-        assertThat(vm.state.value.date).isEqualTo(dec(7))
-        assertThat(vm.state.value.reviewAvailable).isTrue()
-        assertThat(vm.state.value.yesterdayStatus).isEqualTo(DayStatus.PENDING)
-    }
-
-    @Test
-    fun `toque a las 00 00 05 con la pantalla de ayer no escribe en ayer`() = runTest(dispatcher) {
-        val id = onboard()
-        val vm = today()
-        collect(vm.state)
-        assertThat(vm.state.value.date).isEqualTo(dec(6))
-
-        dates.advanceClockOnly(dec(7)) // medianoche, antes del refresco de la pantalla
-        vm.toggle(id)
-        advanceUntilIdle()
-
-        assertThat(db.logs.value).isEmpty() // ni ayer ni hoy: el toque se descarta
-        assertThat(vm.state.value.date).isEqualTo(dec(7)) // la lista se actualizó
-        assertThat(vm.state.value.notice).contains("NUEVO DÍA")
-        vm.toggle(id) // segundo toque, ya sobre el día correcto
-        advanceUntilIdle()
-        assertThat(db.activeLogs().single().localDate).isEqualTo(dec(7))
-    }
-
-    @Test
-    fun `la revision se abre para ayer segun el reloj actual`() = runTest(dispatcher) {
-        onboard()
-        val vm = today()
-        collect(vm.state)
-        dates.advanceClockOnly(dec(8))
-        assertThat(vm.reviewTarget()).isEqualTo(dec(7))
-    }
-
-    @Test
-    fun `sin perfil ni habitos hoy sale vacio y un toque no escribe nada`() = runTest(dispatcher) {
-        val vm = today()
-        collect(vm.state)
-        with(vm.state.value) {
-            assertThat(loading).isFalse()
-            assertThat(habits).isEmpty()
-            assertThat(level).isEqualTo(1)
-            assertThat(xpToday).isEqualTo(0)
-            assertThat(streak).isEqualTo(0)
-            assertThat(reviewAvailable).isFalse()
-            assertThat(todayStatus).isEqualTo(DayStatus.NEUTRAL)
-        }
-        vm.toggle("desconocido")
-        advanceUntilIdle()
-        assertThat(db.logs.value).isEmpty()
-        assertThat(vm.state.value.notice).isNull()
     }
 
     @Test
@@ -204,74 +184,342 @@ class TodayViewModelTest {
             val slowJournal = object : JournalRepository {
                 override fun observe() = repos.journal.observe().onEach { delay(100) }
             }
-            val vm = TodayViewModel(dates, slowJournal, repos.log)
+            val vm = today(journal = slowJournal)
             backgroundScope.launch { vm.state.collect {} }
             advanceUntilIdle()
             assertThat(vm.state.value.habits.single().done).isFalse()
 
             // Dos toques antes de que corra nada: el segundo se ignora porque el primero está en curso.
-            vm.toggle(id)
-            vm.toggle(id)
+            vm.tapToday(id)
+            vm.tapToday(id)
             runCurrent()
             assertThat(db.activeLogs()).hasSize(1)
             assertThat(vm.state.value.habits.single().done).isFalse() // la lista aún no se ha enterado
 
-            // Tercer toque sobre la lista vieja: repite lo que el usuario ve (marcar), sin duplicar fila ni XP.
-            vm.toggle(id)
+            // Tercer toque sobre la lista vieja: repite lo que el usuario ve (marcar), sin duplicar.
+            vm.tapToday(id)
             advanceUntilIdle()
             assertThat(db.logs.value).hasSize(1)
-            with(vm.state.value) {
-                assertThat(habits.single().done).isTrue()
-                assertThat(xpToday).isEqualTo(20)
-                assertThat(notice).isNull()
-            }
+            assertThat(vm.state.value.habits.single().done).isTrue()
+            assertThat(vm.state.value.minutesToday).isEqualTo("HOY +30 min")
 
             // Con la lista al día, el siguiente toque desmarca.
-            vm.toggle(id)
+            vm.tapToday(id)
             advanceUntilIdle()
             assertThat(db.activeLogs()).isEmpty()
-            assertThat(vm.state.value.habits.single().done).isFalse()
-            assertThat(vm.state.value.xpToday).isEqualTo(0)
+            assertThat(vm.state.value.minutesToday).isEqualTo("HOY +0 min")
         }
+    }
+
+    // ---- Ayer (D-016) ----
+
+    @Test
+    fun `ayer abierto con algo pendiente se completa desde Hoy`() = runTest(dispatcher) {
+        val id = onboard()
+        dates.set(dec(7))
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.yesterdayCount).isEqualTo("0/1")
+
+        vm.openYesterday()
+        assertThat(vm.state.value.yesterdayOpen).isTrue()
+        assertThat(vm.state.value.yesterdayHabits.map { it.id }).containsExactly(id)
+
+        vm.tapYesterday(id)
+        assertThat(db.activeLogs().single().localDate).isEqualTo(dec(6))
+        // Ayer ya está completo: la fila desaparece y la hoja se cierra.
+        assertThat(vm.state.value.yesterdayCount).isNull()
+        assertThat(vm.state.value.yesterdayOpen).isFalse()
+        assertThat(vm.state.value.streak).isEqualTo(1)
+    }
+
+    @Test
+    fun `ayer cerrado por la revision no ofrece completar`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.yesterdayCount).isNull()
+    }
+
+    @Test
+    fun `el dia de alta no tiene ayer que completar`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.yesterdayCount).isNull()
+    }
+
+    @Test
+    fun `hoy cambia de dia al cruzar la medianoche`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.date).isEqualTo(dec(6))
+        dates.set(dec(7))
+        assertThat(vm.state.value.date).isEqualTo(dec(7))
+        assertThat(vm.state.value.yesterdayDate).isEqualTo(dec(6))
+    }
+
+    // ---- Hábitos semanales ----
+
+    @Test
+    fun `los habitos semanales salen en ESTA SEMANA con su progreso`() = runTest(dispatcher) {
+        repos.profile.ensureDemoProfile()
+        val mom = repos.habit.observeHabits().first().single { it.habit.title == "Llamar a mamá" }.habit.id
+        val vm = today()
+        collect(vm.state)
+        // Domingo: solo «Planificar el día» toca en días fijos.
+        assertThat(vm.state.value.habits.map { it.title }).containsExactly("Planificar el día")
+        assertThat(vm.state.value.weekly.single().weekly).isEqualTo("0/2")
+
+        vm.tapToday(mom)
+        assertThat(vm.state.value.weekly.single().weekly).isEqualTo("1/2")
+        assertThat(vm.state.value.weekly.single().weeklyMet).isFalse()
+        // Un semanal no cuenta para el «HOY n/m» de los programados.
+        assertThat(vm.state.value.todayCount).isEqualTo("0/1")
+        // Pero sí para la racha: hoy ya tiene un registro.
+        assertThat(vm.state.value.streak).isEqualTo(1)
+    }
+
+    // ---- Celebraciones ----
+
+    @Test
+    fun `marcar celebra con los minutos y el area`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        val micro = vm.state.value.micro!!
+        assertThat(micro.habitId).isEqualTo(id)
+        assertThat(micro.badge).isEqualTo("+30 min")
+        assertThat(micro.message).isEqualTo("+30 min a Cuerpo. Esto se queda.")
+        vm.onMicroShown(micro.id)
+        assertThat(vm.state.value.micro).isNull()
+
+        // Desmarcar no celebra.
+        vm.tapToday(id)
+        assertThat(vm.state.value.micro).isNull()
+    }
+
+    @Test
+    fun `completar el dia celebra una sola vez por dia`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        assertThat(vm.state.value.fullDay).isTrue()
+        assertThat(settings.value.value.fullDayCelebratedOn).isEqualTo(dec(6))
+        vm.onFullDayShown()
+
+        // Desmarcar y volver a marcar el mismo día no repite «DÍA QUE CUENTA».
+        vm.tapToday(id)
+        vm.tapToday(id)
+        assertThat(vm.state.value.fullDay).isFalse()
+    }
+
+    @Test
+    fun `completar ayer no celebra el dia`() = runTest(dispatcher) {
+        val id = onboard()
+        dates.set(dec(7))
+        val vm = today()
+        collect(vm.state)
+        vm.openYesterday()
+        vm.tapYesterday(id)
+        assertThat(vm.state.value.micro).isNotNull()
+        assertThat(vm.state.value.fullDay).isFalse()
+    }
+
+    // ---- Añadir, editar y archivar ----
+
+    @Test
+    fun `añadir un habito con los valores por defecto`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.openNewHabit()
+        with(vm.state.value.editor!!) {
+            assertThat(isNew).isTrue()
+            assertThat(errors).containsExactly(HabitDraftError.NAME_EMPTY)
+            assertThat(draft.area).isEqualTo(Area.MIND)
+            assertThat(draft.type).isEqualTo(HabitType.ASPIRATIONAL)
+            assertThat(draft.minutes).isEqualTo(30)
+        }
+        vm.saveEditor() // sin nombre no guarda
+        assertThat(repos.habit.observeHabits().first()).hasSize(1)
+
+        vm.updateDraft(vm.state.value.editor!!.draft.copy(name = "Leer", cadence = Cadence.TimesPerWeek(3)))
+        vm.saveEditor()
+        assertThat(vm.state.value.editor).isNull()
+        assertThat(vm.state.value.weekly.single { it.title == "Leer" }.weekly).isEqualTo("0/3")
+    }
+
+    @Test
+    fun `el nombre se corta a 40 caracteres mientras se escribe`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.openNewHabit()
+        vm.updateDraft(vm.state.value.editor!!.draft.copy(name = "x".repeat(50)))
+        assertThat(vm.state.value.editor!!.draft.name).hasLength(40)
+    }
+
+    @Test
+    fun `editar abre la hoja con los valores actuales y guarda los cambios`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.showEditHint).isTrue()
+
+        vm.openEditHabit(id)
+        val editor = vm.state.value.editor!!
+        assertThat(editor.isNew).isFalse()
+        assertThat(editor.draft.name).isEqualTo("Entrenar")
+        vm.updateDraft(editor.draft.copy(name = "Correr", minutes = 45))
+        vm.saveEditor()
+
+        with(vm.state.value) {
+            assertThat(habits.single().title).isEqualTo("Correr")
+            assertThat(habits.single().subtitle).isEqualTo("Cuerpo · 45 min")
+            assertThat(showEditHint).isFalse() // ya sabe editar
+        }
+    }
+
+    @Test
+    fun `archivar pide confirmacion y conserva las horas`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        vm.openEditHabit(id)
+        vm.askArchive()
+        assertThat(vm.state.value.editor!!.confirmArchive).isTrue()
+        vm.cancelArchive()
+        assertThat(vm.state.value.editor!!.confirmArchive).isFalse()
+
+        vm.askArchive()
+        vm.confirmArchive()
+        assertThat(vm.state.value.editor).isNull()
+        // Archivado desde mañana: hoy sigue en la lista y sus minutos se quedan.
+        assertThat(vm.state.value.minutesToday).isEqualTo("HOY +30 min")
+        dates.set(dec(7))
+        assertThat(vm.state.value.habits).isEmpty()
+    }
+
+    // ---- Vacío y avisos ----
+
+    @Test
+    fun `sin perfil ni habitos hoy sale vacio y un toque no escribe nada`() = runTest(dispatcher) {
+        val vm = today()
+        collect(vm.state)
+        with(vm.state.value) {
+            assertThat(loading).isFalse()
+            assertThat(habits).isEmpty()
+            assertThat(weekly).isEmpty()
+            assertThat(streak).isEqualTo(0)
+            assertThat(showEditHint).isFalse()
+        }
+        vm.toggle("nada", dec(6), true)
+        assertThat(db.logs.value).isEmpty()
     }
 
     @Test
     fun `el aviso se consume al mostrarse`() = runTest(dispatcher) {
         val id = onboard()
+        dates.set(dec(7))
         val vm = today()
         collect(vm.state)
-        dates.advanceClockOnly(dec(7))
-        vm.toggle(id)
-        assertThat(vm.state.value.notice).isNotNull()
+        // Lista de ayer (día 6) vista el día 7 y tocada cuando el reloj ya marca el 9: fuera de la ventana.
+        vm.openYesterday()
+        dates.advanceClockOnly(dec(9))
+        vm.tapYesterday(id)
+        assertThat(vm.state.value.notice).isEqualTo("Ese día ya está cerrado.")
         vm.onNoticeShown()
         assertThat(vm.state.value.notice).isNull()
     }
 
+    // ---- Revisión de Codex (Fase 3) ----
+
     @Test
-    fun `un toque de las 23 59 59 que se escribe pasada la medianoche se rechaza y se recupera en la revision`() =
-        runTest(dispatcher) {
-            val id = onboard()
-            // La medianoche llega entre el toque (comprobado el domingo 6) y la escritura.
-            val lateWriter = object : HabitLogRepository by repos.log {
-                override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult {
-                    dates.advanceClockOnly(dec(7))
-                    return repos.log.setDone(habitId, date, done)
-                }
-            }
-            val vm = TodayViewModel(dates, repos.journal, lateWriter)
-            collect(vm.state)
+    fun `el toque usa la fecha de la lista que se ve aunque el estado ya sea de otro dia`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        // Medianoche: el estado ya es del lunes 7, pero la fila tocada era la del domingo 6.
+        dates.set(dec(7))
+        vm.toggle(id, dec(6), true)
+        assertThat(db.activeLogs().single().localDate).isEqualTo(dec(6))
+    }
 
-            vm.toggle(id)
-            advanceUntilIdle()
-            assertThat(db.logs.value).isEmpty()
-            assertThat(vm.state.value.notice).isEqualTo("// SOLO SE EDITA HOY. AYER SE CORRIGE EN LA REVISIÓN.")
-            assertThat(vm.state.value.date).isEqualTo(dec(7))
-            assertThat(vm.state.value.reviewAvailable).isTrue()
+    @Test
+    fun `una fila hecha muestra el area congelada en su registro`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        val current = draftOf(repos.habit.observeHabits().first().single(), dec(6))
+        repos.habit.update(id, current.copy(area = Area.MIND, minutes = 60))
+        assertThat(vm.state.value.habits.single().subtitle).isEqualTo("Cuerpo · 30 min")
+    }
 
-            // La revisión matutina del domingo lo recupera.
-            assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), setOf(id), null, null))).isEqualTo(ReviewResult.Ok)
+    @Test
+    fun `marcar seguidas las dos ultimas filas celebra el dia una vez`() {
+        val standard = StandardTestDispatcher()
+        Dispatchers.setMain(standard)
+        runTest(standard) {
+            val a = onboard()
+            repos.habit.create(
+                HabitDraft("Leer", Area.MIND, HabitType.ASPIRATIONAL, 20, Cadence.Days(kotlinx.datetime.DayOfWeek.entries.toSet())),
+            )
+            val vm = today()
+            backgroundScope.launch { vm.state.collect {} }
             advanceUntilIdle()
-            assertThat(db.activeLogs().single().localDate).isEqualTo(dec(6))
-            assertThat(vm.state.value.yesterdayStatus).isEqualTo(DayStatus.DONE)
+            val b = vm.state.value.habits.first { it.id != a }.id
+            // Los dos toques salen antes de que Room publique el primero.
+            vm.tapToday(a)
+            vm.tapToday(b)
+            advanceUntilIdle()
+            assertThat(db.activeLogs()).hasSize(2)
+            assertThat(vm.state.value.fullDay).isTrue()
         }
+    }
+
+    @Test
+    fun `un doble toque en GUARDAR crea un solo habito`() = runTest(dispatcher) {
+        onboard()
+        val slow = object : HabitRepository by repos.habit {
+            override suspend fun create(draft: HabitDraft): HabitWriteResult {
+                delay(100)
+                return repos.habit.create(draft)
+            }
+        }
+        val vm = today(habits = slow)
+        collect(vm.state)
+        vm.openNewHabit()
+        vm.updateDraft(vm.state.value.editor!!.draft.copy(name = "Leer"))
+        vm.saveEditor()
+        assertThat(vm.state.value.editor!!.canSave).isFalse()
+        vm.saveEditor()
+        advanceUntilIdle()
+        assertThat(repos.habit.observeHabits().first()).hasSize(2)
+    }
+
+    @Test
+    fun `ayer con un semanal sin cumplir se ofrece aunque los fijos esten hechos`() = runTest(dispatcher) {
+        repos.profile.ensureDemoProfile()
+        val plan = repos.habit.observeHabits().first().single { it.habit.title == "Planificar el día" }.habit.id
+        repos.log.setDone(plan, dec(6), true)
+        dates.set(dec(7))
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.yesterdayCount).isEqualTo("1/1")
+        vm.openYesterday()
+        assertThat(vm.state.value.yesterdayHabits.map { it.title }).contains("Llamar a mamá")
+    }
+
+    @Test
+    fun `los ajustes por defecto son modo duro y pista sin ver`() {
+        assertThat(LocalSettings()).isEqualTo(LocalSettings(hardMode = true, editHintSeen = false, fullDayCelebratedOn = null))
+    }
 }

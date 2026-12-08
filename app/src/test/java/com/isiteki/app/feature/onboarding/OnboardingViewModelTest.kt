@@ -40,7 +40,7 @@ class OnboardingViewModelTest {
         vm.setName("Neo")
         assertThat(vm.state.value.canStart).isFalse()
         vm.setHabitTitle("Leer 10 páginas")
-        vm.toggleTemplate("time_3_priorities")
+        vm.toggleTemplate("mind_plan_day")
         assertThat(vm.state.value.canStart).isTrue()
         vm.shiftReviewTime(-1)
         assertThat(vm.state.value.reviewTimeLabel).isEqualTo("07:00")

@@ -31,6 +31,10 @@ fun twoDigits(n: Int): String = n.toString().padStart(2, '0')
 fun formatDay(date: LocalDate): String =
     "${DayShort.getValue(date.dayOfWeek)} ${twoDigits(date.day)} ${MonthShort[date.month.ordinal]} ${date.year}"
 
+/** `MAR 08 DIC`. */
+fun formatShortDay(date: LocalDate): String =
+    "${DayShort.getValue(date.dayOfWeek)} ${twoDigits(date.day)} ${MonthShort[date.month.ordinal]}"
+
 /** `Diciembre 2026`. */
 fun formatMonth(year: Int, month: Month): String = "${MonthLong[month.ordinal]} $year"
 

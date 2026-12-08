@@ -12,20 +12,23 @@ import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.navigation.Tab
 
-/** Hoy: misiones del día (pestaña HOY). */
+/** Hoy: racha, hábitos del día y de la semana, horas (pestaña HOY). */
 object TodayFeature : Feature {
     override val tab = Tab(Routes.TODAY, "HOY", R.drawable.ic_tab_today)
 
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            TodayViewModel(c.dateProvider, c.journalRepository, c.habitLogRepository)
+            TodayViewModel(c.journalRepository, c.habitLogRepository, c.habitRepository, c.settingsRepository)
         }
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
         graph.composable(Routes.TODAY) {
-            TodayScreen(onOpenReview = { target -> nav.open(Routes.review(target)) })
+            TodayScreen(
+                onOpenSettings = { nav.open(Routes.SETTINGS) },
+                onOpenReview = { target -> nav.open(Routes.review(target)) },
+            )
         }
     }
 }

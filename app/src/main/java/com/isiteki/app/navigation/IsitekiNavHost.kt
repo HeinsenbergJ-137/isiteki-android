@@ -40,9 +40,7 @@ fun IsitekiNavHost(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
         Box(Modifier.fillMaxSize().background(IsitekiColors.Black))
         return
     }
-    // La ruta inicial se decide una sola vez; después manda la navegación.
-    val start = remember { if (rootState == RootState.READY) Routes.TODAY else Routes.ONBOARDING }
-    IsitekiScaffold(startDestination = start)
+    IsitekiScaffold(startDestination = Routes.TODAY)
 }
 
 @Composable

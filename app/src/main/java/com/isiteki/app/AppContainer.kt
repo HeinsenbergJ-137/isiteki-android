@@ -19,6 +19,7 @@ import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -35,6 +36,9 @@ class AppContainer(context: Context) {
 
     val database: IsitekiDatabase by lazy { IsitekiDatabase.build(appContext) }
     val preferences: PreferencesStore by lazy { PreferencesStore(appContext.isitekiDataStore) }
+
+    /** Ajustes locales (modo duro, pistas vistas): la misma instancia de DataStore que [preferences]. */
+    val settingsRepository: SettingsRepository get() = preferences
 
     val dateProvider: SystemDateProvider by lazy { SystemDateProvider(appScope) }
     private val tx: TransactionRunner by lazy { RoomTransactionRunner(database) }

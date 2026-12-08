@@ -11,7 +11,7 @@ import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.rules.LogCheck
-import com.isiteki.app.domain.rules.checkTodayLog
+import com.isiteki.app.domain.rules.checkLog
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -36,20 +36,21 @@ class RoomHabitLogRepository(
     override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult = try {
         tx.inTransaction {
             val item = loadHabit(habitDao, scheduleDao, habitId) ?: return@inTransaction LogResult.UnknownHabit
-            val today = dates.currentDate()
-            // Solo hoy (D-014): ayer se corrige únicamente en la revisión matutina.
-            val check = checkTodayLog(item, date, today, reviewedDates(profileDao, reviewDao, date))
+            val reviewed = reviewedDates(profileDao, reviewDao, date)
+            // Hoy o ayer abierto (D-016), comprobado con el reloj dentro de la transacción...
+            val check = checkLog(item, date, dates.currentDate(), reviewed)
             if (check != LogCheck.OK) return@inTransaction LogResult.Rejected(check)
             writeLog(logDao, item, date, done, fromReview = false, now = dates.nowMillis())
-            // El instante decisivo es el final de la escritura: si la medianoche cayó mientras se
-            // escribía, se deshace todo y el toque se recupera en la revisión (D-014).
-            if (dates.currentDate() != today) throw DayChangedDuringWrite()
+            // ...y otra vez al terminar: si la ventana de [date] se cerró a mitad de la escritura
+            // (corrección de ayer empezada a las 23:59:59), se deshace todo.
+            val after = checkLog(item, date, dates.currentDate(), reviewed)
+            if (after != LogCheck.OK) throw WindowClosed(after)
             LogResult.Ok
         }
-    } catch (_: DayChangedDuringWrite) {
-        LogResult.Rejected(LogCheck.NOT_TODAY)
+    } catch (e: WindowClosed) {
+        LogResult.Rejected(e.reason)
     }
 
-    /** Fuerza el rollback de la transacción cuando el día cambia a mitad de la escritura. */
-    private class DayChangedDuringWrite : RuntimeException()
+    /** Aborta la transacción para que Room la deshaga. */
+    private class WindowClosed(val reason: LogCheck) : RuntimeException()
 }

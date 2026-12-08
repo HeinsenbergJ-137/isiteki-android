@@ -8,6 +8,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.Habit
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitSchedule
@@ -19,7 +20,7 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
-// Esquema v2, preparado para la sincronización offline-first de la Fase 3 (D-001).
+// Esquema v3 (tiempo invertido, D-015), preparado para la sincronización offline-first (D-001).
 // Todas las tablas: id TEXT (UUID en cliente), fechas de día como TEXT YYYY-MM-DD y las
 // columnas comunes de SyncColumns. Nunca se hace DELETE físico: se usa is_deleted.
 
@@ -57,6 +58,8 @@ data class ProfileEntity(
     val name: String,
     @ColumnInfo(name = "start_date") val startDate: LocalDate,
     @ColumnInfo(name = "review_time") val reviewTime: LocalTime,
+    @ColumnInfo(name = "birth_date") val birthDate: LocalDate,
+    @ColumnInfo(name = "life_horizon_years") val lifeHorizonYears: Int,
     /** Usuario de Supabase al que se vincula el perfil local (Fase 3). */
     @ColumnInfo(name = "remote_user_id") val remoteUserId: String? = null,
     @Embedded val sync: SyncColumns,
@@ -73,6 +76,8 @@ data class HabitEntity(
     val title: String,
     val area: Area,
     val type: HabitType,
+    /** Minutos que suma al cumplirlo (5 a 240). Cada registro congela los suyos. */
+    val minutes: Int,
     @ColumnInfo(name = "template_key") val templateKey: String?,
     @ColumnInfo(name = "sort_order") val sortOrder: Int,
     @ColumnInfo(name = "created_on") val createdOn: LocalDate,
@@ -80,7 +85,10 @@ data class HabitEntity(
     @Embedded val sync: SyncColumns,
 )
 
-/** Versión de la programación de un hábito (D-002). Id UUIDv5 de (hábito, fecha efectiva). */
+/**
+ * Versión de la programación de un hábito (D-002). Id UUIDv5 de (hábito, fecha efectiva).
+ * Días fijos en [daysOfWeek], o «N veces por semana» en [timesPerWeek] (y [daysOfWeek] vacío).
+ */
 @Entity(
     tableName = "habit_schedules",
     foreignKeys = [ForeignKey(entity = HabitEntity::class, parentColumns = ["id"], childColumns = ["habit_id"])],
@@ -91,6 +99,7 @@ data class HabitScheduleEntity(
     @ColumnInfo(name = "habit_id") val habitId: String,
     @ColumnInfo(name = "effective_from") val effectiveFrom: LocalDate,
     @ColumnInfo(name = "days_of_week") val daysOfWeek: Set<DayOfWeek>,
+    @ColumnInfo(name = "times_per_week") val timesPerWeek: Int?,
     @Embedded val sync: SyncColumns,
 )
 
@@ -108,13 +117,14 @@ data class HabitLogEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "habit_id") val habitId: String,
     @ColumnInfo(name = "local_date") val localDate: LocalDate,
-    @ColumnInfo(name = "xp_awarded") val xpAwarded: Int,
+    /** Minutos congelados al marcar. */
+    val minutes: Int,
     @ColumnInfo(name = "area_at_log") val areaAtLog: Area,
     @ColumnInfo(name = "logged_from_review") val loggedFromReview: Boolean,
     @Embedded val sync: SyncColumns,
 )
 
-/** Revisión matutina confirmada. Id UUIDv5 de (perfil, día revisado). Sin XP (D-005). */
+/** Revisión matutina confirmada. Id UUIDv5 de (perfil, día revisado). No suma tiempo. */
 @Entity(
     tableName = "morning_reviews",
     foreignKeys = [ForeignKey(entity = ProfileEntity::class, parentColumns = ["id"], childColumns = ["profile_id"])],
@@ -141,22 +151,40 @@ data class HabitWithScheduleRows(
     val schedules: List<HabitScheduleEntity>,
 )
 
-fun ProfileEntity.toDomain() = Profile(id = id, name = name, startDate = startDate, reviewTime = reviewTime)
+fun ProfileEntity.toDomain() = Profile(
+    id = id,
+    name = name,
+    startDate = startDate,
+    reviewTime = reviewTime,
+    birthDate = birthDate,
+    lifeHorizonYears = lifeHorizonYears,
+)
 
 fun HabitEntity.toDomain() = Habit(
     id = id,
     title = title,
     area = area,
     type = type,
+    minutes = minutes,
     createdOn = createdOn,
     archivedOn = archivedOn,
     sortOrder = sortOrder,
     templateKey = templateKey,
 )
 
-fun HabitScheduleEntity.toDomain() = HabitSchedule(habitId = habitId, effectiveFrom = effectiveFrom, daysOfWeek = daysOfWeek)
+fun HabitScheduleEntity.toDomain() = HabitSchedule(
+    habitId = habitId,
+    effectiveFrom = effectiveFrom,
+    cadence = timesPerWeek?.let { Cadence.TimesPerWeek(it) } ?: Cadence.Days(daysOfWeek),
+)
 
-fun HabitLogEntity.toDomain() = HabitLog(habitId = habitId, localDate = localDate, xpAwarded = xpAwarded, areaAtLog = areaAtLog)
+/** Columnas `days_of_week` y `times_per_week` de una cadencia. */
+fun Cadence.toColumns(): Pair<Set<DayOfWeek>, Int?> = when (this) {
+    is Cadence.Days -> days to null
+    is Cadence.TimesPerWeek -> emptySet<DayOfWeek>() to times
+}
+
+fun HabitLogEntity.toDomain() = HabitLog(habitId = habitId, localDate = localDate, minutes = minutes, areaAtLog = areaAtLog)
 
 fun MorningReviewEntity.toDomain() =
     MorningReview(reviewedDate = localDate, sleepHours = sleepHours, memorableMoment = memorableMoment)

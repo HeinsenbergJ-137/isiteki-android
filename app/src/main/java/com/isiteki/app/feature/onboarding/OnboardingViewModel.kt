@@ -38,7 +38,7 @@ data class OnboardingUiState(
     val name: String = "",
     val reviewTime: LocalTime = LocalTime(7, 30),
     val habitTitle: String = "",
-    val habitArea: Area = Area.HEALTH,
+    val habitArea: Area = Area.MIND,
     val habitType: HabitType = HabitType.NON_NEGOTIABLE,
     val templates: List<TemplateItem> = emptyList(),
     val canStart: Boolean = false,

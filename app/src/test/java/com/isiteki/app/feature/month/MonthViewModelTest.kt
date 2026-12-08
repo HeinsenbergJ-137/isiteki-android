@@ -44,7 +44,7 @@ class MonthViewModelTest {
             OnboardingInput(
                 "Neo",
                 LocalTime(7, 30),
-                CustomHabitInput("Definir 3 prioridades", Area.TIME, HabitType.NON_NEGOTIABLE),
+                CustomHabitInput("Definir 3 prioridades", Area.MIND, HabitType.NON_NEGOTIABLE),
                 emptySet(),
             ),
         )

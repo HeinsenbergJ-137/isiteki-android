@@ -40,19 +40,17 @@ enum class LogCheck {
     /** Ayer, pero su revisión matutina ya se confirmó: el día está cerrado. */
     DAY_CLOSED_BY_REVIEW,
 
-    /** El hábito no estaba programado ese día (incluye antes del alta y desde el archivo). */
-    NOT_SCHEDULED,
-
     /**
-     * Fuera de la revisión solo se edita hoy (D-014): la fecha pedida no es el día local actual.
-     * Ayer solo se corrige en la revisión matutina.
+     * El hábito no tocaba ese día: ni programado en días fijos ni activo como «N veces por semana»
+     * (incluye antes del alta y desde el archivo).
      */
-    NOT_TODAY,
+    NOT_SCHEDULED,
 }
 
 /**
- * Comprueba si se puede marcar o desmarcar [item] en [date], visto desde [today].
- * Un hábito archivado hoy aún se puede registrar ayer si estaba programado y la revisión sigue abierta.
+ * Comprueba si se puede marcar o desmarcar [item] en [date], visto desde [today]: hoy o ayer si
+ * sigue abierto (D-016), y solo si el hábito tocaba ese día (días fijos o semanal activo). Un
+ * hábito archivado hoy aún se puede registrar ayer si tocaba y la revisión sigue abierta.
  */
 fun checkLog(
     item: HabitWithSchedules,
@@ -63,22 +61,9 @@ fun checkLog(
     date > today -> LogCheck.FUTURE
     !isWithinEditWindow(date, today) -> LogCheck.OUT_OF_WINDOW
     !isDayOpen(date, today, reviewedDates) -> LogCheck.DAY_CLOSED_BY_REVIEW
-    !isScheduled(item, date) -> LogCheck.NOT_SCHEDULED
+    !isScheduled(item, date) && !isWeeklyOn(item, date) -> LogCheck.NOT_SCHEDULED
     else -> LogCheck.OK
 }
-
-/**
- * Comprueba un toque fuera de la revisión matutina (pantalla Hoy y cualquier otra que no sea la
- * revisión): solo se puede marcar o desmarcar **hoy** (D-014, que precisa D-003 y D-010). Cualquier
- * otra fecha, también ayer o el futuro, es [LogCheck.NOT_TODAY]; para hoy se aplica [checkLog].
- * La revisión no pasa por aquí: valida ayer con [checkLog] dentro de [planReviewWrites].
- */
-fun checkTodayLog(
-    item: HabitWithSchedules,
-    date: LocalDate,
-    today: LocalDate,
-    reviewedDates: Set<LocalDate>,
-): LogCheck = if (date != today) LogCheck.NOT_TODAY else checkLog(item, date, today, reviewedDates)
 
 enum class ReviewAvailability {
     AVAILABLE,
@@ -188,9 +173,9 @@ data class ReviewItems(
 )
 
 /**
- * Hábitos que aparecen en la revisión de [target]: los programados ese día más cualquiera con un
- * registro activo ese día, aunque después se archivara o se reprogramara. Así un registro que
- * cuenta XP nunca desaparece del editor y se puede retirar (D-002, D-007).
+ * Hábitos que aparecen en la revisión de [target]: los programados ese día, los semanales activos
+ * y cualquiera con un registro activo ese día, aunque después se archivara o se reprogramara. Así
+ * un registro que cuenta tiempo nunca desaparece del editor y se puede retirar (D-002, D-007).
  *
  * @param logs registros activos (de cualquier día: solo se usan los de [target]).
  */
@@ -201,8 +186,8 @@ fun reviewItems(
 ): ReviewItems {
     val loggedIds = logs.filter { it.localDate == target }.map { it.habitId }.toSet()
     val shown = habits
-        .filter { isScheduled(it, target) || it.habit.id in loggedIds }
-        .sortedWith(compareBy({ it.habit.sortOrder }, { it.habit.title }))
+        .filter { isScheduled(it, target) || isWeeklyOn(it, target) || it.habit.id in loggedIds }
+        .sortedWith(habitOrder)
     return ReviewItems(habits = shown, done = loggedIds intersect shown.map { it.habit.id }.toSet())
 }
 
@@ -216,8 +201,7 @@ data class ReviewWrites(
  * Qué correcciones de [changes] se aplican al confirmar la revisión de [target] visto desde [today].
  *
  * - **Altas**: solo hábitos conocidos que [checkLog] acepta ese día (ventana de 2 días y
- *   programación; la revisión aún no está confirmada, así que el día cuenta como abierto). No usa
- *   [checkTodayLog]: la revisión es la única vía para escribir en ayer (D-014).
+ *   programación; la revisión aún no está confirmada, así que el día cuenta como abierto).
  * - **Bajas**: cualquier hábito conocido con registro activo ese día ([activeLogIds]), aunque se
  *   archivara después: el usuario lo vio en la revisión y puede retirarlo. La ventana la valida
  *   antes [reviewAvailability].

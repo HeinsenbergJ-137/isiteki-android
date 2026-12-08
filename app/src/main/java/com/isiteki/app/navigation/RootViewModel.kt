@@ -11,14 +11,22 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 
-enum class RootState { LOADING, NEEDS_ONBOARDING, READY }
+enum class RootState { LOADING, READY }
 
-/** Decide la ruta inicial: onboarding si no hay perfil, Hoy si ya lo hay. */
+/**
+ * Decide cuándo pintar la app. Mientras no exista el onboarding nuevo (Fase 4), si no hay perfil
+ * se crea el perfil de prueba de la Fase 3 y se entra directamente en Hoy.
+ */
 class RootViewModel(profiles: ProfileRepository) : ViewModel() {
     val state: StateFlow<RootState> = profiles.observeProfile()
-        .map { if (it == null) RootState.NEEDS_ONBOARDING else RootState.READY }
+        .map { if (it == null) RootState.LOADING else RootState.READY }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RootState.LOADING)
+
+    init {
+        viewModelScope.launch { profiles.ensureDemoProfile() }
+    }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {

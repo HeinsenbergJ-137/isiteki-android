@@ -41,7 +41,7 @@ class MorningReviewViewModelTest {
 
     private suspend fun onboard(): String {
         repos.profile.completeOnboarding(
-            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.HEALTH, HabitType.NON_NEGOTIABLE), emptySet()),
+            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE), emptySet()),
         )
         return repos.habit.observeHabits().first().single().habit.id
     }
