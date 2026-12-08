@@ -15,7 +15,7 @@ import androidx.room.withTransaction
         HabitLogEntity::class,
         MorningReviewEntity::class,
     ],
-    version = 2,
+    version = IsitekiDatabase.VERSION,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -27,8 +27,14 @@ abstract class IsitekiDatabase : RoomDatabase() {
     abstract fun morningReviewDao(): MorningReviewDao
 
     companion object {
+        /** Versión del esquema. Subirla exige el JSON de `app/schemas/` y una migración (ARCHITECTURE.md §5.1). */
+        const val VERSION = 2
+
+        const val NAME = "isiteki.db"
+
         fun build(context: Context): IsitekiDatabase =
-            Room.databaseBuilder(context, IsitekiDatabase::class.java, "isiteki.db")
+            Room.databaseBuilder(context, IsitekiDatabase::class.java, NAME)
+                .addMigrations(*ALL_MIGRATIONS)
                 // D-009: destructiva SOLO hasta el primer APK firmado. Después, migraciones reales.
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()

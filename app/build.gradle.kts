@@ -22,6 +22,9 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        // Tests instrumentados (ARCHITECTURE.md §7.3): `connectedDebugAndroidTest` con el móvil conectado.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -50,6 +53,7 @@ ktlint {
     android.set(true)
 }
 
+// El plugin de Room también copia `schemas/` a los assets de androidTest (MigrationTest los lee).
 room {
     schemaDirectory("$projectDir/schemas")
 }
@@ -81,4 +85,9 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.truth)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.truth)
 }
