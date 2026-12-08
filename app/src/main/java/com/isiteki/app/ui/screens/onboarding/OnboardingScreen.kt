@@ -115,7 +115,13 @@ fun OnboardingScreen(
                             Text(
                                 t.title,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = if (t.selected) IsitekiColors.White else if (t.enabled) IsitekiColors.Secondary else IsitekiColors.Muted,
+                                color = if (t.selected) {
+                                    IsitekiColors.White
+                                } else if (t.enabled) {
+                                    IsitekiColors.Secondary
+                                } else {
+                                    IsitekiColors.Muted
+                                },
                             )
                             SectionLabel("${t.areaLabel} · ${t.type.label()}")
                         }

@@ -46,7 +46,8 @@ class MonthRulesTest {
         val archivedBefore = habit(id = "old", createdOn = LocalDate(2026, 10, 1), archivedOn = LocalDate(2026, 11, 15))
         val archivedDuring = habit(id = "mid", createdOn = LocalDate(2026, 10, 1), archivedOn = dec(10))
         val future = habit(id = "new", createdOn = LocalDate(2027, 1, 3))
-        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(archivedBefore, archivedDuring, future), emptyList(), emptyList(), today = dec(20))
+        val grid =
+            buildMonthGrid(2026, Month.DECEMBER, listOf(archivedBefore, archivedDuring, future), emptyList(), emptyList(), today = dec(20))
         assertThat(grid.rows.map { it.habit.habit.id }).containsExactly("mid")
         // Desde el archivo, no programado (no fallado).
         assertThat(grid.rows.single().cells[10]).isEqualTo(CellState.NOT_SCHEDULED)

@@ -217,7 +217,14 @@ private fun DrawScope.drawCell(state: CellState, topLeft: Offset, cell: Float) {
             drawLine(IsitekiColors.Secondary, Offset(origin.x + box, origin.y), Offset(origin.x, origin.y + box), stroke)
         }
         CellState.PENDING -> drawRect(IsitekiColors.Secondary, origin, Size(box, box), style = Stroke(stroke))
-        CellState.NOT_SCHEDULED -> drawCircle(IsitekiColors.Muted, radius = 1.dp.toPx(), center = Offset(topLeft.x + cell / 2, topLeft.y + cell / 2))
+        CellState.NOT_SCHEDULED -> drawCircle(
+            IsitekiColors.Muted,
+            radius = 1.dp.toPx(),
+            center = Offset(
+                topLeft.x + cell / 2,
+                topLeft.y + cell / 2,
+            ),
+        )
         CellState.FUTURE -> Unit
     }
 }
@@ -236,7 +243,10 @@ private fun SleepChart(sleep: List<Float?>, selectedIndex: Int?, modifier: Modif
         // Guías de 4 h y 8 h.
         listOf(4f, 8f).forEach { h ->
             drawLine(
-                IsitekiColors.Line, Offset(0f, y(h)), Offset(size.width, y(h)), 1.dp.toPx(),
+                IsitekiColors.Line,
+                Offset(0f, y(h)),
+                Offset(size.width, y(h)),
+                1.dp.toPx(),
                 pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 4.dp.toPx())),
             )
         }

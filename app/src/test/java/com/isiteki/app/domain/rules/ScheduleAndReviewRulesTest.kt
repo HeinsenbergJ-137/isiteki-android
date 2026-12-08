@@ -124,7 +124,9 @@ class ScheduleAndReviewRulesTest {
         assertThat(validateOnboarding(validInput)).isEmpty()
         val habits = habitsToCreate(validInput)
         assertThat(habits.map { it.title }).containsExactly(
-            "Entrenar 20 min", "Definir las 3 prioridades del día", "Sin redes sociales la 1.ª hora despierto",
+            "Entrenar 20 min",
+            "Definir las 3 prioridades del día",
+            "Sin redes sociales la 1.ª hora despierto",
         ).inOrder()
         assertThat(habits.first().templateKey).isNull()
     }

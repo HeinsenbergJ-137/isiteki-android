@@ -16,7 +16,11 @@ val NOV30 = LocalDate(2026, 11, 30)
 
 val EVERY_DAY: Set<DayOfWeek> = DayOfWeek.entries.toSet()
 val WEEKDAYS: Set<DayOfWeek> = setOf(
-    DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY,
+    DayOfWeek.MONDAY,
+    DayOfWeek.TUESDAY,
+    DayOfWeek.WEDNESDAY,
+    DayOfWeek.THURSDAY,
+    DayOfWeek.FRIDAY,
 )
 
 fun habit(

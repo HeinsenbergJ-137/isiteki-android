@@ -42,7 +42,12 @@ class MonthCharacterViewModelTest {
 
     private suspend fun onboard(): String {
         repos.profile.completeOnboarding(
-            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Definir 3 prioridades", Area.TIME, HabitType.NON_NEGOTIABLE), emptySet()),
+            OnboardingInput(
+                "Neo",
+                LocalTime(7, 30),
+                CustomHabitInput("Definir 3 prioridades", Area.TIME, HabitType.NON_NEGOTIABLE),
+                emptySet(),
+            ),
         )
         return repos.habit.observeHabits().first().single().habit.id
     }
@@ -65,7 +70,11 @@ class MonthCharacterViewModelTest {
         assertThat(s.canGoNext).isFalse()
         val cells = s.rows.single().cells
         assertThat(cells.take(5)).containsExactly(
-            CellState.DONE, CellState.MISSED, CellState.PENDING, CellState.PENDING, CellState.FUTURE,
+            CellState.DONE,
+            CellState.MISSED,
+            CellState.PENDING,
+            CellState.PENDING,
+            CellState.FUTURE,
         ).inOrder()
         assertThat(s.rows.single().percentLabel).isEqualTo("50%")
         assertThat(s.sleep[1]).isEqualTo(7.5f) // noche del 1 al 2

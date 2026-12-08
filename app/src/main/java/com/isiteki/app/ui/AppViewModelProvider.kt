@@ -24,7 +24,14 @@ object AppViewModelProvider {
         }
         initializer {
             val c = app().container
-            MorningReviewViewModel(createSavedStateHandle(), c.dateProvider, c.profileRepository, c.habitRepository, c.habitLogRepository, c.morningReviewRepository)
+            MorningReviewViewModel(
+                createSavedStateHandle(),
+                c.dateProvider,
+                c.profileRepository,
+                c.habitRepository,
+                c.habitLogRepository,
+                c.morningReviewRepository,
+            )
         }
         initializer {
             val c = app().container

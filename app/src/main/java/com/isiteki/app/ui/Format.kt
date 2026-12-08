@@ -10,8 +10,12 @@ import kotlinx.datetime.Month
 // Formato de presentación (mayúsculas, mono). Solo texto: sin reglas de negocio.
 
 private val DayShort = mapOf(
-    DayOfWeek.MONDAY to "LUN", DayOfWeek.TUESDAY to "MAR", DayOfWeek.WEDNESDAY to "MIÉ",
-    DayOfWeek.THURSDAY to "JUE", DayOfWeek.FRIDAY to "VIE", DayOfWeek.SATURDAY to "SÁB",
+    DayOfWeek.MONDAY to "LUN",
+    DayOfWeek.TUESDAY to "MAR",
+    DayOfWeek.WEDNESDAY to "MIÉ",
+    DayOfWeek.THURSDAY to "JUE",
+    DayOfWeek.FRIDAY to "VIE",
+    DayOfWeek.SATURDAY to "SÁB",
     DayOfWeek.SUNDAY to "DOM",
 )
 

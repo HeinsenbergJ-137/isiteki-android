@@ -10,8 +10,8 @@ import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.repository.SetupResult
 import com.isiteki.app.domain.rules.CustomHabitInput
-import com.isiteki.app.domain.rules.NOV30
 import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.NOV30
 import com.isiteki.app.domain.rules.OnboardingError
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.ReviewAvailability
@@ -121,7 +121,13 @@ class RepositoryTest {
         dates.set(dec(2))
 
         val result = repos.review.confirm(
-            ReviewDraft(target = dec(1), initiallyDoneHabitIds = setOf(own), doneHabitIds = setOf(template), sleepHours = 7.3f, memorableMoment = " Concierto\n en vivo "),
+            ReviewDraft(
+                target = dec(1),
+                initiallyDoneHabitIds = setOf(own),
+                doneHabitIds = setOf(template),
+                sleepHours = 7.3f,
+                memorableMoment = " Concierto\n en vivo ",
+            ),
         )
 
         assertThat(result).isEqualTo(ReviewResult.Ok)
@@ -138,7 +144,14 @@ class RepositoryTest {
     fun `revision abierta el lunes y guardada el martes expira sin escribir nada`() = runTest {
         val (own) = setUp()
         dates.set(dec(7)) // lunes: se abre la revisión del domingo 6
-        val draft = ReviewDraft(target = dec(6), initiallyDoneHabitIds = emptySet(), doneHabitIds = setOf(own), sleepHours = 8f, memorableMoment = "x")
+        val draft =
+            ReviewDraft(
+                target = dec(6),
+                initiallyDoneHabitIds = emptySet(),
+                doneHabitIds = setOf(own),
+                sleepHours = 8f,
+                memorableMoment = "x",
+            )
         dates.set(dec(8)) // la pantalla se queda abierta hasta el martes
 
         assertThat(repos.review.confirm(draft)).isEqualTo(ReviewResult.Rejected(ReviewAvailability.EXPIRED))
@@ -259,8 +272,10 @@ class RepositoryTest {
         val (own) = setUp()
         repos.log.setDone(own, dec(1), done = true)
         suspend fun streak() = computeProgress(
-            repos.habit.observeHabits().first(), repos.log.observeLogs().first(),
-            repos.review.observeReviews().first(), dates.currentDate(),
+            repos.habit.observeHabits().first(),
+            repos.log.observeLogs().first(),
+            repos.review.observeReviews().first(),
+            dates.currentDate(),
         ).streak.current
         assertThat(streak()).isEqualTo(1)
         repos.log.setDone(own, dec(1), done = false)

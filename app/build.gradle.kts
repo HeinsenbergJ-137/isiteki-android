@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.ktlint)
 }
 
 android {
@@ -41,6 +42,12 @@ android {
     buildFeatures {
         compose = true
     }
+}
+
+// ktlint: `ktlintCheck` va dentro de `check`; `ktlintFormat` corrige. Reglas en .editorconfig.
+ktlint {
+    version.set(libs.versions.ktlint.get())
+    android.set(true)
 }
 
 room {

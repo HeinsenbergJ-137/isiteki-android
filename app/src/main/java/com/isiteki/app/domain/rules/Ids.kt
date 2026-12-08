@@ -1,9 +1,9 @@
 package com.isiteki.app.domain.rules
 
-import kotlinx.datetime.LocalDate
 import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
+import kotlinx.datetime.LocalDate
 
 // Identificadores generados en el cliente (D-001).
 // - Perfiles y hábitos: UUIDv4 aleatorio.

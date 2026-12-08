@@ -137,7 +137,11 @@ private fun Hud(state: TodayUiState) {
 @Composable
 private fun HudValue(label: String, value: String) {
     Column {
-        Text(value, style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MaterialTheme.typography.labelLarge.fontFamily), color = IsitekiColors.White)
+        Text(
+            value,
+            style = MaterialTheme.typography.headlineMedium.copy(fontFamily = MaterialTheme.typography.labelLarge.fontFamily),
+            color = IsitekiColors.White,
+        )
         SectionLabel(label)
     }
 }

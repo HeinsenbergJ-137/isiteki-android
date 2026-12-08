@@ -162,7 +162,11 @@ private fun Editor(state: ReviewUiState, viewModel: MorningReviewViewModel, onTo
     Row(verticalAlignment = Alignment.CenterVertically) {
         SelectChip("−0.5", selected = false, onClick = { viewModel.adjustSleep(-0.5f) })
         Spacer(Modifier.width(Spacing.l))
-        Text(state.sleepLabel, style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MaterialTheme.typography.labelLarge.fontFamily), color = IsitekiColors.White)
+        Text(
+            state.sleepLabel,
+            style = MaterialTheme.typography.headlineSmall.copy(fontFamily = MaterialTheme.typography.labelLarge.fontFamily),
+            color = IsitekiColors.White,
+        )
         Spacer(Modifier.width(Spacing.l))
         SelectChip("+0.5", selected = false, onClick = { viewModel.adjustSleep(0.5f) })
     }

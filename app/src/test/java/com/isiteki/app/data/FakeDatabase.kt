@@ -107,7 +107,9 @@ class FakeDatabase {
     }
 
     val scheduleDao = object : HabitScheduleDao {
-        private fun active() = schedules.value.values.filter { !it.sync.isDeleted }.sortedWith(compareBy({ it.habitId }, { it.effectiveFrom }))
+        private fun active() = schedules.value.values.filter {
+            !it.sync.isDeleted
+        }.sortedWith(compareBy({ it.habitId }, { it.effectiveFrom }))
         override fun observeAll(): Flow<List<HabitScheduleEntity>> = schedules.map { active() }
         override suspend fun getAll(): List<HabitScheduleEntity> = active()
         override suspend fun getForHabit(habitId: String) = active().filter { it.habitId == habitId }

@@ -95,14 +95,20 @@ class MonthViewModel(
                 )
             },
             sleep = grid.sleep,
-            selected = if (day == null || dayIndex == null) null else DayDetail(
-                dayIndex = dayIndex,
-                dateLabel = formatDay(day),
-                sleepLabel = formatSleep(grid.sleep[dayIndex]),
-                moment = grid.moments[day],
-                doneCount = grid.rows.count { it.cells[dayIndex] == CellState.DONE },
-                scheduledCount = grid.rows.count { it.cells[dayIndex] != CellState.NOT_SCHEDULED && it.cells[dayIndex] != CellState.FUTURE },
-            ),
+            selected = if (day == null || dayIndex == null) {
+                null
+            } else {
+                DayDetail(
+                    dayIndex = dayIndex,
+                    dateLabel = formatDay(day),
+                    sleepLabel = formatSleep(grid.sleep[dayIndex]),
+                    moment = grid.moments[day],
+                    doneCount = grid.rows.count { it.cells[dayIndex] == CellState.DONE },
+                    scheduledCount = grid.rows.count {
+                        it.cells[dayIndex] != CellState.NOT_SCHEDULED && it.cells[dayIndex] != CellState.FUTURE
+                    },
+                )
+            },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUiState())
 

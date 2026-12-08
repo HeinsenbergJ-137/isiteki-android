@@ -1,0 +1,16 @@
+root = true
+
+[*.{kt,kts}]
+ktlint_code_style = android_studio
+max_line_length = 140
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+ktlint_function_naming_ignore_when_annotated_with = Composable
+# Reglas desactivadas porque chocan con el estilo existente (ARCHITECTURE.md §6.7):
+# - filename: archivos que agrupan un tema (Progress.kt, Color.kt).
+# - blank-line-between-when-conditions: exige líneas en blanco entre ramas de when.
+# - class-signature y function-signature: colapsan a una línea firmas abiertas a propósito.
+ktlint_standard_filename = disabled
+ktlint_standard_blank-line-between-when-conditions = disabled
+ktlint_standard_class-signature = disabled
+ktlint_standard_function-signature = disabled

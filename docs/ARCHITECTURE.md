@@ -374,7 +374,9 @@ Compose:
   ktlint_function_naming_ignore_when_annotated_with = Composable
   ```
 
-  Integrado en Gradle (`ktlintCheck` dentro de `check`, `ktlintFormat` para arreglar). **Antes de añadir el plugin hay que comprobar que existe una versión compatible con Kotlin 2.5 y AGP 9**; si no la hay, se usa el binario de ktlint desde la línea de comandos con el mismo `.editorconfig`.
+  Más cuatro reglas desactivadas porque chocan con el estilo existente: `filename`, `blank-line-between-when-conditions`, `class-signature` y `function-signature` (ver el propio `.editorconfig`).
+
+  Integrado en Gradle con el plugin `org.jlleitschuh.gradle.ktlint` 15.0.0 y ktlint 1.8.0, comprobado con Kotlin 2.5 y AGP 9.5 (`ktlintCheck` dentro de `check`, `ktlintFormat` para arreglar).
 - **detekt: no.** Sus reglas de complejidad dan falsos positivos con Compose, exige mantener un archivo de configuración largo y lo que nos importa de verdad (dependencias entre capas, reloj, estilo visual) lo cubre mejor `ArchitectureTest`, que son ~60 líneas sin dependencias nuevas.
 - **Android Lint** (`lintDebug`): se ejecuta al cerrar cada hito, no en cada commit.
 

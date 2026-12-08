@@ -157,8 +157,11 @@ class XpRulesTest {
     @Test
     fun `dias sin habitos programados son neutros`() {
         val weekdays = setOf(
-            DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY,
-            DayOfWeek.THURSDAY, DayOfWeek.FRIDAY,
+            DayOfWeek.MONDAY,
+            DayOfWeek.TUESDAY,
+            DayOfWeek.WEDNESDAY,
+            DayOfWeek.THURSDAY,
+            DayOfWeek.FRIDAY,
         )
         val dates = listOf(nov30, dec(1), dec(2), dec(3), dec(4), dec(7))
         val streak = computeStreak(dates, today = dec(7), isScheduledDay = { it.dayOfWeek in weekdays })
