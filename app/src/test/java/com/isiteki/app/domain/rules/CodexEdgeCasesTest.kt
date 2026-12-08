@@ -104,8 +104,10 @@ class CodexEdgeCasesTest {
     @Test
     fun `cruce de medianoche - la fecha fijada al tocar se revalida`() {
         val h = habit()
-        // Toque a las 23:59:59 del lunes 7, guardado a las 00:00:01 del martes 8: sigue en ventana.
+        // Toque a las 23:59:59 del lunes 7, guardado a las 00:00:01 del martes 8: el día sigue en
+        // ventana (la revisión puede escribirlo), pero Hoy ya no lo acepta (D-014).
         assertThat(checkLog(h, dec(7), today = dec(8), reviewedDates = emptySet())).isEqualTo(LogCheck.OK)
+        assertThat(checkTodayLog(h, dec(7), today = dec(8), reviewedDates = emptySet())).isEqualTo(LogCheck.NOT_TODAY)
         // Una fecha fijada el domingo y guardada el martes ya está fuera.
         assertThat(checkLog(h, dec(6), today = dec(8), reviewedDates = emptySet())).isEqualTo(LogCheck.OUT_OF_WINDOW)
         // Nunca se registra el futuro.

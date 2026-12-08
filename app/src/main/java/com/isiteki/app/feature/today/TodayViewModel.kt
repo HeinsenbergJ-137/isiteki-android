@@ -109,8 +109,9 @@ class TodayViewModel(
      * Marca o desmarca en 1 toque. El día se lee del reloj **en el momento del toque**: si ya no
      * coincide con el día que muestra la pantalla (p. ej., 00:00:05 antes del siguiente refresco),
      * el toque se descarta y la lista se actualiza; nunca se escribe en otro día del que se ve.
-     * Un toque real a las 23:59:59 cuya escritura termina tras la medianoche sigue siendo válido:
-     * el repositorio revalida con la ventana de 2 días.
+     * El repositorio lo revalida al escribir y solo acepta hoy (D-014): un toque a las 23:59:59 cuya
+     * escritura termine pasada la medianoche se rechaza con [LogCheck.NOT_TODAY] y se recupera en
+     * la revisión matutina.
      */
     fun toggle(habitId: String) {
         val current = state.value
@@ -152,6 +153,7 @@ class TodayViewModel(
         LogCheck.DAY_CLOSED_BY_REVIEW -> "// DÍA CERRADO POR LA REVISIÓN"
         LogCheck.NOT_SCHEDULED -> "// NO PROGRAMADO PARA ESE DÍA"
         LogCheck.FUTURE -> "// DÍA FUTURO"
+        LogCheck.NOT_TODAY -> "// SOLO SE EDITA HOY. AYER SE CORRIGE EN LA REVISIÓN."
         LogCheck.OK -> ""
     }
 }

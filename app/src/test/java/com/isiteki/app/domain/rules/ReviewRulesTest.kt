@@ -10,6 +10,41 @@ import org.junit.Test
 // Calendario: 2026-12-05 es sábado, 2026-12-06 domingo y 2026-12-07 lunes.
 class ReviewRulesTest {
 
+    // ---- checkTodayLog (D-014) ----
+
+    @Test
+    fun `fuera de la revision solo se acepta hoy`() {
+        val h = habit()
+        assertThat(checkTodayLog(h, dec(7), today = dec(7), reviewedDates = emptySet())).isEqualTo(LogCheck.OK)
+        // Ayer sigue abierto para la revisión, pero no para Hoy.
+        assertThat(checkLog(h, dec(6), today = dec(7), reviewedDates = emptySet())).isEqualTo(LogCheck.OK)
+        assertThat(checkTodayLog(h, dec(6), today = dec(7), reviewedDates = emptySet())).isEqualTo(LogCheck.NOT_TODAY)
+        assertThat(checkTodayLog(h, dec(5), today = dec(7), reviewedDates = emptySet())).isEqualTo(LogCheck.NOT_TODAY)
+        assertThat(checkTodayLog(h, dec(8), today = dec(7), reviewedDates = emptySet())).isEqualTo(LogCheck.NOT_TODAY)
+    }
+
+    @Test
+    fun `toque de las 23 59 59 escrito pasada la medianoche se rechaza`() {
+        // Fijado el domingo 6, escrito el lunes 7 a las 00:00:01. Lo recupera la revisión del 6.
+        assertThat(checkTodayLog(habit(), dec(6), today = dec(7), reviewedDates = emptySet())).isEqualTo(LogCheck.NOT_TODAY)
+    }
+
+    @Test
+    fun `hoy se siguen aplicando la programacion y el cierre por revision`() {
+        val weekdays = habit(days = WEEKDAYS)
+        assertThat(checkTodayLog(weekdays, dec(6), today = dec(6), reviewedDates = emptySet())).isEqualTo(LogCheck.NOT_SCHEDULED)
+        // Cambio de zona que devuelve el reloj a un día ya revisado: el cierre manda (D-010).
+        assertThat(checkTodayLog(habit(), dec(6), today = dec(6), reviewedDates = setOf(dec(6))))
+            .isEqualTo(LogCheck.DAY_CLOSED_BY_REVIEW)
+    }
+
+    @Test
+    fun `la revision da de alta ayer aunque Hoy ya no pueda`() {
+        val h = habit()
+        val writes = planReviewWrites(ReviewChanges(setOf("h1"), emptySet()), listOf(h), emptySet(), target = dec(6), today = dec(7))
+        assertThat(writes.toAdd).containsExactly(h)
+    }
+
     // ---- reviewItems ----
 
     @Test

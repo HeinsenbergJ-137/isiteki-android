@@ -42,6 +42,12 @@ enum class LogCheck {
 
     /** El hábito no estaba programado ese día (incluye antes del alta y desde el archivo). */
     NOT_SCHEDULED,
+
+    /**
+     * Fuera de la revisión solo se edita hoy (D-014): la fecha pedida no es el día local actual.
+     * Ayer solo se corrige en la revisión matutina.
+     */
+    NOT_TODAY,
 }
 
 /**
@@ -60,6 +66,19 @@ fun checkLog(
     !isScheduled(item, date) -> LogCheck.NOT_SCHEDULED
     else -> LogCheck.OK
 }
+
+/**
+ * Comprueba un toque fuera de la revisión matutina (pantalla Hoy y cualquier otra que no sea la
+ * revisión): solo se puede marcar o desmarcar **hoy** (D-014, que precisa D-003 y D-010). Cualquier
+ * otra fecha, también ayer o el futuro, es [LogCheck.NOT_TODAY]; para hoy se aplica [checkLog].
+ * La revisión no pasa por aquí: valida ayer con [checkLog] dentro de [planReviewWrites].
+ */
+fun checkTodayLog(
+    item: HabitWithSchedules,
+    date: LocalDate,
+    today: LocalDate,
+    reviewedDates: Set<LocalDate>,
+): LogCheck = if (date != today) LogCheck.NOT_TODAY else checkLog(item, date, today, reviewedDates)
 
 enum class ReviewAvailability {
     AVAILABLE,
@@ -196,8 +215,9 @@ data class ReviewWrites(
 /**
  * Qué correcciones de [changes] se aplican al confirmar la revisión de [target] visto desde [today].
  *
- * - **Altas**: solo hábitos conocidos que [checkLog] acepta ese día (misma regla que en Hoy; la
- *   revisión aún no está confirmada, así que el día cuenta como abierto).
+ * - **Altas**: solo hábitos conocidos que [checkLog] acepta ese día (ventana de 2 días y
+ *   programación; la revisión aún no está confirmada, así que el día cuenta como abierto). No usa
+ *   [checkTodayLog]: la revisión es la única vía para escribir en ayer (D-014).
  * - **Bajas**: cualquier hábito conocido con registro activo ese día ([activeLogIds]), aunque se
  *   archivara después: el usuario lo vio en la revisión y puede retirarlo. La ventana la valida
  *   antes [reviewAvailability].

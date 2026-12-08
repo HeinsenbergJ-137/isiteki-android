@@ -22,6 +22,17 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-014 · «En Hoy solo se edita hoy» lo impone el dominio
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (precisa D-003 y D-010)
+- **Contexto**: hallazgo H-3 de `docs/reports/analisis-estado-actual.md`. D-003 dice que en HOY solo se edita hoy y ayer solo desde la revisión, pero el dominio solo lo garantizaba a medias: `setDone` validaba con la ventana de 2 días (`checkLog`), así que cualquier pantalla futura podía escribir en ayer saltándose la revisión, y D-010 (1) aceptaba de forma explícita un toque de las 23:59:59 cuya escritura terminara pasada la medianoche. Decisión D-2 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: fuera de la revisión matutina **solo se escribe en el día local actual**. `HabitLogRepository.setDone` valida dentro de la transacción con `checkTodayLog` (`ReviewRules.kt`): cualquier fecha distinta de `currentDate()` (ayer, el futuro o un día ya cerrado) se rechaza con el motivo nuevo `LogCheck.NOT_TODAY`, y Hoy muestra «SOLO SE EDITA HOY. AYER SE CORRIGE EN LA REVISIÓN.» (resuelto con un `when` exhaustivo). Para hoy siguen valiendo la programación y el cierre por revisión de `checkLog`. **La revisión matutina es la única vía para escribir en ayer**: `confirm` aplica sus altas con `planReviewWrites`, que usa `checkLog` (ventana de 2 días) directamente y nunca pasa por `setDone`.
+- **Alternativas descartadas**: dejarlo como convención de la UI con un KDoc y un test que fijara el comportamiento (otra pantalla podría romperlo sin que nada avisara); aceptar ayer solo durante unos segundos tras la medianoche (otra regla con reloj, difícil de probar y sin necesidad real).
+- **Consecuencias**: un toque a las 23:59:59 cuya escritura acabe pasada la medianoche **se rechaza**, no escribe nada y se ve el aviso; esa marca se recupera en la revisión matutina del día siguiente, que existe para eso. Sustituye a la última frase de D-010 (1) y precisa la de D-003 («la fecha de un toque en HOY se fija al tocar y se revalida al escribir»: ahora se revalida contra hoy, no contra la ventana). Cubierto en `ReviewRulesTest`, `CodexEdgeCasesTest`, `RepositoryTest` y `TodayViewModelTest`.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5). Cambio en `domain/rules`: pendiente la revisión de Codex en el nivel más capaz (AGENTS.md).
+
 ### D-013 · Copias de seguridad: traspaso entre dispositivos sí, nube no
 
 - **Fecha**: 2026-12-08
@@ -63,10 +74,11 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-07
 - **Tipo**: Técnica
-- **Estado**: Aceptada (precisa D-003)
+- **Estado**: Aceptada (precisa D-003; el punto 1 lo precisa D-014)
 - **Contexto**: la auditoría de Codex sobre los Hitos 1-3 (`docs/audit/codex-audit-result.md`) encontró 2 bugs altos y 3 medios de fechas y revisión.
 - **Decisión**: (1) en HOY, el día se lee del reloj **al tocar**; si no coincide con el que se ve, el toque se descarta y la lista se refresca; (2) la revisión aplica solo las **correcciones explícitas** respecto a lo que el usuario vio al abrirla; (3) el **cierre persistido** de un día (revisión confirmada) manda sobre el reloj local, incluso si un cambio de zona lo devuelve a ese día; (4) la fecha objetivo de la revisión viaja en la ruta y sobrevive a la muerte del proceso; (5) la revisión muestra y permite retirar registros activos de hábitos archivados ese día; las altas siguen exigiendo programación.
 - **Consecuencias**: detalle y tests en `docs/audit/codex-audit-resolution.md`.
+- **Nota (2026-12-08)**: D-014 precisa el punto 1. Un toque fijado en un día cuya escritura termina en otro (p. ej., a las 23:59:59) ya no se acepta aunque siga en la ventana de 2 días: se rechaza con `LogCheck.NOT_TODAY` y se recupera en la revisión.
 - **Revisado por**: Codex (`gpt-6.2-astra`, esfuerzo alto) + Claude (Opus 5.5).
 
 ### D-009 · Pestañas HOY / MES / PERSONAJE, perfil en Room y migración destructiva temporal
@@ -137,10 +149,11 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-07
 - **Tipo**: Técnica | Producto
-- **Estado**: Aceptada (sustituye a la "ventana de 48 h" del borrador)
+- **Estado**: Aceptada (sustituye a la "ventana de 48 h" del borrador; precisada por D-010 y D-014)
 - **Contexto**: auditoría de Codex, Obs. 3: carreras con la medianoche y pantallas abiertas durante días.
 - **Decisión**: el día D se edita durante D y D+1 (hora local); a las 00:00 de D+2 queda cerrado. En HOY solo se edita hoy; ayer solo desde la revisión. La revisión **fija su fecha objetivo al abrirse**. Al confirmar, en **una transacción de Room** se revalidan ventana, alta del perfil y revisión ya hecha, y se aplican correcciones + sueño + momento + confirmación; si algo falla no se escribe nada. Si la ventana expiró (p. ej., abierta el lunes para el domingo y guardada el martes), la pantalla muestra **EXPIRADA**. Confirmar cierra ayer. La fecha de un toque en HOY se fija al tocar y se revalida al escribir.
 - **Consecuencias**: el día local del dispositivo manda; un cambio manual de hora o de zona se acepta (riesgo asumido con 2 usuarios de confianza).
+- **Nota (2026-12-08)**: D-014 hace que el dominio imponga «en HOY solo se edita hoy»: la fecha fijada al tocar se revalida al escribir contra el día actual (no contra la ventana de 2 días), y la revisión es la única vía para escribir en ayer.
 - **Revisado por**: equipo + Codex (Obs. 3) + Claude (Opus 5.5).
 
 ### D-002 · Programación versionada por fecha efectiva

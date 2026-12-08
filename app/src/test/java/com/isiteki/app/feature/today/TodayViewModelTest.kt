@@ -6,6 +6,8 @@ import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.ReviewDraft
+import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.rules.CustomHabitInput
 import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.OnboardingInput
@@ -244,4 +246,32 @@ class TodayViewModelTest {
         vm.onNoticeShown()
         assertThat(vm.state.value.notice).isNull()
     }
+
+    @Test
+    fun `un toque de las 23 59 59 que se escribe pasada la medianoche se rechaza y se recupera en la revision`() =
+        runTest(dispatcher) {
+            val id = onboard()
+            // La medianoche llega entre el toque (comprobado el domingo 6) y la escritura.
+            val lateWriter = object : HabitLogRepository by repos.log {
+                override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult {
+                    dates.advanceClockOnly(dec(7))
+                    return repos.log.setDone(habitId, date, done)
+                }
+            }
+            val vm = TodayViewModel(dates, repos.journal, lateWriter)
+            collect(vm.state)
+
+            vm.toggle(id)
+            advanceUntilIdle()
+            assertThat(db.logs.value).isEmpty()
+            assertThat(vm.state.value.notice).isEqualTo("// SOLO SE EDITA HOY. AYER SE CORRIGE EN LA REVISIÓN.")
+            assertThat(vm.state.value.date).isEqualTo(dec(7))
+            assertThat(vm.state.value.reviewAvailable).isTrue()
+
+            // La revisión matutina del domingo lo recupera.
+            assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), setOf(id), null, null))).isEqualTo(ReviewResult.Ok)
+            advanceUntilIdle()
+            assertThat(db.activeLogs().single().localDate).isEqualTo(dec(6))
+            assertThat(vm.state.value.yesterdayStatus).isEqualTo(DayStatus.DONE)
+        }
 }

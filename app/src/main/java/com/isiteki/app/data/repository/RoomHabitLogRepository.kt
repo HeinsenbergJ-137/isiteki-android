@@ -11,7 +11,7 @@ import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.rules.LogCheck
-import com.isiteki.app.domain.rules.checkLog
+import com.isiteki.app.domain.rules.checkTodayLog
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -36,7 +36,8 @@ class RoomHabitLogRepository(
     override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult = tx.inTransaction {
         val item = loadHabit(habitDao, scheduleDao, habitId) ?: return@inTransaction LogResult.UnknownHabit
         val today = dates.currentDate()
-        val check = checkLog(item, date, today, reviewedDates(profileDao, reviewDao, date))
+        // Solo hoy (D-014): ayer se corrige únicamente en la revisión matutina.
+        val check = checkTodayLog(item, date, today, reviewedDates(profileDao, reviewDao, date))
         if (check != LogCheck.OK) return@inTransaction LogResult.Rejected(check)
         writeLog(logDao, item, date, done, fromReview = false, now = dates.nowMillis())
         LogResult.Ok

@@ -138,7 +138,7 @@ class TodayViewModel(private val dates: DateProvider, journal: JournalRepository
 - `DateProvider` (`domain/time`) es la **única** puerta al reloj: `today: StateFlow<LocalDate>` para pintar, `currentDate()` para decidir en el instante de un toque o dentro de una transacción, `nowMillis()` solo para auditoría (`created_at`, `updated_at`).
 - Prohibido fuera de `data/time`: `java.time.*.now()`, `Clock.System`, `System.currentTimeMillis()` (lo comprueba `ArchitectureTest`).
 - El «día» es siempre `LocalDate` del dispositivo, guardado como TEXT `YYYY-MM-DD`. Los instantes UTC nunca deciden a qué día pertenece algo (D-001).
-- Una pantalla fija la fecha **al tocar** y el repositorio la revalida **al escribir** (D-003, D-010).
+- Una pantalla fija la fecha **al tocar** y el repositorio la revalida **al escribir** (D-003, D-010); fuera de la revisión solo se acepta hoy (`checkTodayLog`, D-014).
 - En tests se usa siempre `FakeDateProvider`. `SystemDateProvider` lanza un bucle que nunca se cancela: ningún test crea un `AppContainer`.
 
 ### 3.7 Descartado de forma explícita

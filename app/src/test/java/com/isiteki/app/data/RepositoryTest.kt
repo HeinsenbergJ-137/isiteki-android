@@ -122,17 +122,37 @@ class RepositoryTest {
     }
 
     @Test
-    fun `la fecha del toque se revalida al escribir - ventana de 2 dias`() = runTest {
+    fun `fuera de la revision solo se escribe hoy - D-014`() = runTest {
         val (h) = setUp()
-        dates.set(dec(2))
-        // Toque fijado el día 1 a las 23:59:59 y escrito el día 2: aún en ventana.
         assertThat(repos.log.setDone(h, dec(1), done = true)).isEqualTo(LogResult.Ok)
+        dates.set(dec(2))
+        // Toque fijado el día 1 a las 23:59:59 y escrito el día 2: se rechaza y no escribe nada.
+        assertThat(repos.log.setDone(h, dec(1), done = false)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
+        assertThat(repos.log.setDone(h, dec(1), done = true)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
+        assertThat(db.activeLogs().map { it.localDate }).containsExactly(dec(1))
+        // Ni el futuro ni días ya fuera de la ventana.
+        assertThat(repos.log.setDone(h, dec(3), done = true)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
         dates.set(dec(3))
-        // El día 1 ya está cerrado.
-        assertThat(repos.log.setDone(h, dec(1), done = false))
-            .isEqualTo(LogResult.Rejected(LogCheck.OUT_OF_WINDOW))
-        assertThat(db.activeLogs()).hasSize(1)
-        assertThat(repos.log.setDone(h, dec(4), done = true)).isEqualTo(LogResult.Rejected(LogCheck.FUTURE))
+        assertThat(repos.log.setDone(h, dec(1), done = false)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
+        assertThat(db.logs.value).hasSize(1)
+        // Hoy sí.
+        assertThat(repos.log.setDone(h, dec(3), done = true)).isEqualTo(LogResult.Ok)
+    }
+
+    @Test
+    fun `la revision sigue siendo la via para escribir en ayer`() = runTest {
+        val (own) = setUp()
+        dates.set(dec(2))
+        // El toque de las 23:59:59 que acabó pasada la medianoche se pierde en Hoy...
+        assertThat(repos.log.setDone(own, dec(1), done = true)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
+        assertThat(db.activeLogs()).isEmpty()
+        // ...y se recupera en la revisión, que no depende de setDone.
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(own), null, null))).isEqualTo(ReviewResult.Ok)
+        with(db.activeLogs().single()) {
+            assertThat(localDate).isEqualTo(dec(1))
+            assertThat(loggedFromReview).isTrue()
+            assertThat(xpAwarded).isEqualTo(20)
+        }
     }
 
     @Test
@@ -140,8 +160,11 @@ class RepositoryTest {
         val (h) = setUp()
         dates.set(dec(2))
         assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
-        assertThat(repos.log.setDone(h, dec(1), done = true))
-            .isEqualTo(LogResult.Rejected(LogCheck.DAY_CLOSED_BY_REVIEW))
+        // Ni Hoy (solo hoy, D-014) ni una segunda revisión pueden escribir ya en el día 1.
+        assertThat(repos.log.setDone(h, dec(1), done = true)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(h), null, null)))
+            .isEqualTo(ReviewResult.Rejected(ReviewAvailability.ALREADY_DONE))
+        assertThat(db.activeLogs()).isEmpty()
     }
 
     // ---- Revisión matutina atómica ----
@@ -238,13 +261,13 @@ class RepositoryTest {
     }
 
     @Test
-    fun `una marca que llega despues de abrir la revision no se borra`() = runTest {
+    fun `una marca que el usuario no vio al abrir la revision no se borra`() = runTest {
         val (own) = setUp()
-        dates.set(dec(2))
-        // El usuario abre la revisión del día 1: no ve nada marcado.
-        val seen = emptySet<String>()
-        // Llega tarde la escritura de un toque del día 1 a las 23:59:59.
+        // Marca del día 1 que no está en lo que vio el usuario (p. ej., llegó por otra vía tras abrir
+        // el formulario; desde D-014 un toque tardío de Hoy ya no puede escribir en ayer).
         assertThat(repos.log.setDone(own, dec(1), done = true)).isEqualTo(LogResult.Ok)
+        dates.set(dec(2))
+        val seen = emptySet<String>()
         // Confirma solo el sueño, sin tocar hábitos.
         assertThat(repos.review.confirm(ReviewDraft(dec(1), seen, seen, 7f, null))).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs().map { it.habitId }).containsExactly(own)
