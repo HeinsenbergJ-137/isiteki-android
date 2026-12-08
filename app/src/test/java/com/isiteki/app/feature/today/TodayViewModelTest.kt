@@ -78,6 +78,25 @@ class TodayViewModelTest {
     }
 
     @Test
+    fun `un habito hecho muestra la xp congelada de su registro y uno pendiente la de su tipo`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.habits.single().xp).isEqualTo(20) // pendiente: xpFor(NON_NEGOTIABLE)
+
+        vm.toggle(id)
+        advanceUntilIdle()
+        // Registro de cuando los valores de XP eran otros: se muestra lo congelado, no xpFor.
+        val log = db.activeLogs().single()
+        db.logs.value += log.id to log.copy(xpAwarded = 12)
+        advanceUntilIdle()
+        with(vm.state.value) {
+            assertThat(habits.single().xp).isEqualTo(12)
+            assertThat(xpToday).isEqualTo(12)
+        }
+    }
+
+    @Test
     fun `hoy cambia de dia al cruzar la medianoche y ofrece la revision`() = runTest(dispatcher) {
         onboard()
         val vm = today()

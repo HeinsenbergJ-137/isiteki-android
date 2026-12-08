@@ -12,10 +12,11 @@ import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.rules.computeProgress
+import com.isiteki.app.domain.rules.habitXp
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.scheduledOn
-import com.isiteki.app.domain.rules.xpFor
+import com.isiteki.app.domain.rules.xpOn
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.formatDay
 import com.isiteki.app.ui.label
@@ -76,7 +77,7 @@ class TodayViewModel(
         combine(reviews.observeReviews(), notice) { r, n -> r to n },
     ) { today, profile, allHabits, allLogs, (allReviews, currentNotice) ->
         val progress = computeProgress(allHabits, allLogs, allReviews, today)
-        val doneToday = allLogs.filter { it.localDate == today }.map { it.habitId }.toSet()
+        val logsToday = allLogs.filter { it.localDate == today }.associateBy { it.habitId }
         val yesterday = today.previousDay()
         TodayUiState(
             loading = false,
@@ -88,18 +89,18 @@ class TodayViewModel(
                     title = it.habit.title,
                     type = it.habit.type,
                     areaLabel = it.habit.area.label(),
-                    xp = xpFor(it.habit.type),
-                    done = it.habit.id in doneToday,
+                    xp = habitXp(it.habit.type, logsToday[it.habit.id]),
+                    done = it.habit.id in logsToday,
                 )
             },
             level = progress.global.level,
             xpIntoLevel = progress.global.xpIntoLevel,
             xpForNext = progress.global.xpForNext,
             levelProgress = progress.global.progress,
-            xpToday = allLogs.filter { it.localDate == today }.sumOf { it.xpAwarded },
+            xpToday = xpOn(allLogs, today),
             streak = progress.streak.current,
             bestStreak = progress.streak.best,
-            shieldAvailable = !progress.streak.shieldUsedThisWeek,
+            shieldAvailable = progress.streak.shieldAvailable,
             todayStatus = progress.statusOf(today),
             yesterdayStatus = progress.statusOf(yesterday),
             reviewAvailable = profile != null && reviewAvailability(

@@ -27,6 +27,36 @@ class XpRulesTest {
         assertThat(xpFor(HabitType.AVOID)).isEqualTo(15)
     }
 
+    @Test
+    fun `un habito hecho muestra la xp congelada y uno pendiente la de su tipo`() {
+        val frozen = HabitLog("h", dec(7), xpAwarded = 12, areaAtLog = Area.HEALTH)
+        assertThat(habitXp(HabitType.NON_NEGOTIABLE, frozen)).isEqualTo(12)
+        assertThat(habitXp(HabitType.NON_NEGOTIABLE, null)).isEqualTo(20)
+        assertThat(habitXp(HabitType.AVOID, null)).isEqualTo(15)
+    }
+
+    @Test
+    fun `xp de un dia suma solo los registros de ese dia con su xp congelada`() {
+        val logs = listOf(
+            HabitLog("a", dec(7), xpAwarded = 12, areaAtLog = Area.HEALTH),
+            log("b", dec(7), HabitType.ASPIRATIONAL, Area.TIME),
+            log("a", dec(6), HabitType.NON_NEGOTIABLE, Area.HEALTH),
+        )
+        assertThat(xpOn(logs, dec(7))).isEqualTo(27)
+        assertThat(xpOn(logs, dec(6))).isEqualTo(20)
+        assertThat(xpOn(logs, dec(5))).isEqualTo(0)
+        assertThat(xpOn(emptyList(), dec(7))).isEqualTo(0)
+    }
+
+    @Test
+    fun `xp de un dia que cruza de mes y de año`() {
+        val dec31 = LocalDate(2026, 12, 31)
+        val jan1 = LocalDate(2027, 1, 1)
+        val logs = listOf(log("a", dec31, HabitType.AVOID, Area.TIME), log("a", jan1, HabitType.NON_NEGOTIABLE, Area.TIME))
+        assertThat(xpOn(logs, dec31)).isEqualTo(15)
+        assertThat(xpOn(logs, jan1)).isEqualTo(20)
+    }
+
     // ---- Niveles en los límites ----
 
     @Test
@@ -133,6 +163,14 @@ class XpRulesTest {
         assertThat(streak.best).isEqualTo(3)
         assertThat(streak.shieldUsedThisWeek).isTrue()
         assertThat(streak.statuses[dec(9)]).isEqualTo(DayStatus.MISSED)
+    }
+
+    @Test
+    fun `el escudo esta disponible mientras no se gaste en la semana de hoy`() {
+        assertThat(StreakInfo(current = 0, best = 0, shieldUsedThisWeek = false).shieldAvailable).isTrue()
+        assertThat(StreakInfo(current = 3, best = 3, shieldUsedThisWeek = true).shieldAvailable).isFalse()
+        // Sin registros nunca se gasta.
+        assertThat(computeStreak(emptyList(), today = dec(7)).shieldAvailable).isTrue()
     }
 
     @Test

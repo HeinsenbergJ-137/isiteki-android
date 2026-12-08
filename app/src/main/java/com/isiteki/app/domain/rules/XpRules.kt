@@ -54,6 +54,18 @@ fun levelFromXp(totalXp: Int): LevelInfo {
     return LevelInfo(level = level, xpIntoLevel = remaining, xpForNext = xpToAdvance(level))
 }
 
+/**
+ * XP que se muestra para un hábito en un día: la congelada en su registro ([HabitLog.xpAwarded]) si
+ * ya está hecho, o la que daría hoy por su tipo ([xpFor]) si aún no. Así cambiar los valores de XP
+ * nunca reescribe lo ya ganado (D-005).
+ *
+ * @param log registro activo del hábito ese día, o `null` si no está hecho.
+ */
+fun habitXp(type: HabitType, log: HabitLog?): Int = log?.xpAwarded ?: xpFor(type)
+
+/** XP ganada en [date]: suma de la XP congelada de los registros de ese día. */
+fun xpOn(logs: Collection<HabitLog>, date: LocalDate): Int = totalXp(logs.filter { it.localDate == date })
+
 /** XP total de los registros. */
 fun totalXp(logs: Collection<HabitLog>): Int = logs.sumOf { it.xpAwarded }
 
@@ -98,7 +110,10 @@ data class StreakInfo(
     val best: Int,
     val shieldUsedThisWeek: Boolean,
     val statuses: Map<LocalDate, DayStatus> = emptyMap(),
-)
+) {
+    /** Si el escudo de la semana de `today` sigue libre (1 por semana, D-004). */
+    val shieldAvailable: Boolean get() = !shieldUsedThisWeek
+}
 
 /**
  * Calcula la racha (D-004).
