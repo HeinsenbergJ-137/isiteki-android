@@ -22,6 +22,17 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-011 · Los registros con fecha futura no dan XP hasta su día
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (precisa D-005)
+- **Contexto**: hallazgo H-8 de `docs/reports/analisis-estado-actual.md`. Si el reloj retrocede (cambio manual de hora o de zona horaria) puede haber registros con fecha posterior a hoy. La racha, la cuadrícula del mes y `checkLog` ya los ignoraban o los bloqueaban, pero la XP total y los niveles por área sí los sumaban. Decisión D-5 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: un registro con `local_date` posterior al día local de hoy **no da XP** (ni global ni por área) **hasta que llega su día**; entonces cuenta con la XP y el área congeladas, sin cambios. No se borra ni se modifica: solo se excluye del cálculo (`earnedLogs`, usado por `computeProgress`).
+- **Alternativas descartadas**: sumarlos siempre (el personaje subiría con días que aún no han pasado, incoherente con la racha); borrarlos o reasignarlos a hoy (reescribe el pasado y rompe el contrato de sync de D-001).
+- **Consecuencias**: con el reloj atrasado, la XP y el nivel pueden bajar temporalmente y vuelven solos al llegar el día. `xpOn(logs, date)` no mira el reloj: quien la usa para la XP ganada pasa un día ya llegado (Hoy pasa `today`). Cubierto en `ProgressTest`.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5).
+
 ### D-010 · Precisiones de fecha y revisión tras la auditoría de la implementación
 
 - **Fecha**: 2026-12-07

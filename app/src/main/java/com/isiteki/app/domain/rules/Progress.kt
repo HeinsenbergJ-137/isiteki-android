@@ -29,7 +29,10 @@ data class ProgressSnapshot(
     }
 }
 
-/** Combina hábitos, registros y revisiones en nivel global, niveles por área y racha. */
+/**
+ * Combina hábitos, registros y revisiones en nivel global, niveles por área y racha. Los registros
+ * con fecha posterior a [today] no cuentan hasta su día (D-011, ver [earnedLogs]).
+ */
 fun computeProgress(
     habits: List<HabitWithSchedules>,
     logs: List<HabitLog>,
@@ -37,14 +40,15 @@ fun computeProgress(
     today: LocalDate,
 ): ProgressSnapshot {
     val reviewedDates = reviews.map { it.reviewedDate }.toSet()
-    val total = totalXp(logs)
+    val earned = earnedLogs(logs, today)
+    val total = totalXp(earned)
     return ProgressSnapshot(
         today = today,
         totalXp = total,
         global = levelFromXp(total),
-        areas = areaLevels(logs),
+        areas = areaLevels(earned),
         streak = computeStreak(
-            completionDates = logs.map { it.localDate },
+            completionDates = earned.map { it.localDate },
             today = today,
             isScheduledDay = { anyScheduled(habits, it) },
             isOpenDay = { isDayOpen(it, today, reviewedDates) },

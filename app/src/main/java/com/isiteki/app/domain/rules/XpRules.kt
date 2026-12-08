@@ -63,10 +63,20 @@ fun levelFromXp(totalXp: Int): LevelInfo {
  */
 fun habitXp(type: HabitType, log: HabitLog?): Int = log?.xpAwarded ?: xpFor(type)
 
-/** XP ganada en [date]: suma de la XP congelada de los registros de ese día. */
+/**
+ * XP ganada en [date]: suma de la XP congelada de los registros de ese día. No mira el reloj:
+ * para la XP ya ganada, quien llama pasa un día ya llegado (D-011).
+ */
 fun xpOn(logs: Collection<HabitLog>, date: LocalDate): Int = totalXp(logs.filter { it.localDate == date })
 
-/** XP total de los registros. */
+/**
+ * Registros que ya dan XP vistos desde [today]: los de fecha posterior (reloj que retrocede o
+ * cambio de zona horaria) no cuentan hasta que llegue su día (D-011), igual que en la racha y la
+ * cuadrícula del mes.
+ */
+fun earnedLogs(logs: Collection<HabitLog>, today: LocalDate): List<HabitLog> = logs.filter { it.localDate <= today }
+
+/** XP total de los registros. Para la XP ganada hasta hoy, filtrar antes con [earnedLogs]. */
 fun totalXp(logs: Collection<HabitLog>): Int = logs.sumOf { it.xpAwarded }
 
 /** Nivel global: toda la XP sumada. */
