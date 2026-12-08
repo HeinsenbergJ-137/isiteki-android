@@ -14,7 +14,7 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-011).
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-012).
 
 - Modelos (`domain/model/Models.kt`): `Area` (`TIME` "Tiempo", `HEALTH` "Salud", `STUDY_WORK` "Estudio y trabajo", `HOBBIES` "Hobbies"), `HabitType` (`NON_NEGOTIABLE`, `ASPIRATIONAL`, `AVOID`), `Habit`, `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile`.
 - **XP por hábito** (`XpRules.kt`): no negociable 20, aspiracional 15, negativo evitado 15. **La revisión matutina no da XP.** La XP y el área se congelan en cada registro. Los registros con fecha futura no dan XP hasta su día (D-011).
@@ -27,10 +27,10 @@ Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-011).
 
 - Kotlin + Jetpack Compose (Material 3), un solo módulo `app`, Gradle Kotlin DSL y version catalog (`gradle/libs.versions.toml`).
 - AGP 9 con Kotlin integrado (no se aplica `org.jetbrains.kotlin.android`).
-- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001); DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
+- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001), con **migraciones reales desde 2026-12-08** (D-012): toda subida de versión exige migración en `data/local/Migrations.kt` + caso en `MigrationTest`; DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
 - Sin framework de DI: `AppContainer` (`AppContainer.kt`, creado en `IsitekiApp`); cada feature crea sus ViewModels con la `Factory` de su `feature/<x>/XFeature.kt`, registrado en `Features.kt` (navegación en `navigation/`, rutas en `navigation/Routes.kt`).
 - Más adelante: **Supabase** con `supabase-kt`.
-- Tests: JUnit 4, `kotlinx-coroutines-test`, Truth.
+- Tests: JUnit 4, `kotlinx-coroutines-test`, Truth. Instrumentados (Room real y migraciones) en `app/src/androidTest`, con `.\gradlew.bat connectedDebugAndroidTest` y el móvil conectado.
 
 ## Arquitectura
 
@@ -109,4 +109,5 @@ Cómo aplicarlo:
 - **Fase 1 (hecha)**: proyecto base, tema, dominio con tests, pantallas placeholder.
 - **Fase 2 · Bloque 1 (hecho, rama `feat/fase2-v01`)**: Room v2 preparado para sync, onboarding de 1 pantalla, Hoy y revisión matutina atómica. Plan en `docs/plans/fase2-bloque1.md`; auditoría de Codex y su resolución en `docs/audit/`.
 - **Fase 2 · Bloque 2 (en curso)**: Mes (cuadrícula hábitos × días, sueño en el mismo eje, momento memorable) y Personaje con datos reales, hechos. Pendiente: animación del personaje y notificación de la revisión matutina.
+- **Refactor de arquitectura (rama `refactor/arquitectura`)**: plan en `docs/ARCHITECTURE.md` §9. Bloques A y B hechos; Bloque C (datos) en curso: `JournalRepository`, tests instrumentados de Room y migraciones reales (D-012).
 - `res/drawable/referencia_personaje.png` es una silueta provisional; se sustituye por la referencia real con el mismo nombre.

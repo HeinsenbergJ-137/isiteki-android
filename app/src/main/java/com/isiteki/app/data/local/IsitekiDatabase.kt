@@ -34,9 +34,9 @@ abstract class IsitekiDatabase : RoomDatabase() {
 
         fun build(context: Context): IsitekiDatabase =
             Room.databaseBuilder(context, IsitekiDatabase::class.java, NAME)
+                // D-012: sin migración destructiva. Una versión sin migración hace fallar la apertura
+                // en lugar de borrar los datos del usuario.
                 .addMigrations(*ALL_MIGRATIONS)
-                // D-009: destructiva SOLO hasta el primer APK firmado. Después, migraciones reales.
-                .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }
 }

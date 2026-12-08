@@ -22,6 +22,17 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-012 · Migraciones reales de Room desde 2026-12-08
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica
+- **Estado**: Aceptada (precisa D-009)
+- **Contexto**: hallazgo H-1 de `docs/reports/analisis-estado-actual.md`. D-009 permitía `fallbackToDestructiveMigration` hasta el primer APK firmado, pero la app ya se usa con datos reales en un APK de depuración (base de datos en la versión 2) y la segunda persona la instalará antes de que exista un APK firmado. Con el fallback, cualquier subida de versión sin migración borraría todo el progreso sin avisar. Decisión D-3 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: **migraciones reales desde 2026-12-08; toda subida de versión exige migración + test.** Se quita `fallbackToDestructiveMigration` y la base se construye con `.addMigrations(*ALL_MIGRATIONS)` (`data/local/Migrations.kt`). Cada subida de `IsitekiDatabase.VERSION` añade en el mismo commit su JSON en `app/schemas/`, su migración (`AutoMigration` si es solo aditiva, `Migration` manual si transforma datos) y su caso en `MigrationTest` (androidTest), que parte de la versión 2. Una migración publicada no se edita: se corrige con otra. La congelación de D-009 se adelanta del primer APK firmado a hoy; el resto de D-009 sigue vigente.
+- **Alternativas descartadas**: esperar al APK firmado como decía D-009 (un APK de depuración con datos reales merece la misma protección); mantener el fallback solo en depuración (el móvil del usuario usa justo esa build).
+- **Consecuencias**: una versión nueva sin migración hace fallar la apertura de la base (error visible en desarrollo) en lugar de borrar los datos en silencio. Esta decisión no sube la versión: el esquema sigue en la 2 (`2.json` sin cambios desde que se creó), la misma que está instalada, así que la actualización abre la base existente sin migrar nada. Los tests instrumentados de migración se ejecutan con `connectedDebugAndroidTest` al tocar `data/local`.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5).
+
 ### D-011 · Los registros con fecha futura no dan XP hasta su día
 
 - **Fecha**: 2026-12-08
@@ -47,7 +58,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-07
 - **Tipo**: Técnica | Producto
-- **Estado**: Aceptada
+- **Estado**: Aceptada (precisada por D-012: migraciones reales desde 2026-12-08)
 - **Contexto**: el plan del Bloque 1 (§0) proponía reorganizar pestañas y almacenamiento.
 - **Decisión**: pestañas **HOY · MES · PERSONAJE** (desaparece PROGRESO). El perfil pasa de DataStore a la tabla Room `profiles` (sincronizable); DataStore queda solo para ajustes locales. La base de datos sube a la versión 2 con `fallbackToDestructiveMigration` **solo hasta el primer APK firmado**; desde ahí, migraciones reales obligatorias.
 - **Alternativas descartadas**: migración manual v1 → v2 (la app no se ha distribuido y v1 no tenía datos reales).

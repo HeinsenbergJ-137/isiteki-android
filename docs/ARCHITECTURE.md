@@ -249,20 +249,20 @@ Una feature de solo lectura sobre datos existentes toca **3 sitios**: su carpeta
 
 ### 5.1 Migraciones de Room
 
-Situación: versión 2, esquemas exportados en `app/schemas/`, `fallbackToDestructiveMigration` activo (D-009 lo permite **solo hasta el primer APK firmado**).
+Situación: versión 2 (`IsitekiDatabase.VERSION`), esquemas exportados en `app/schemas/` y **migraciones reales desde 2026-12-08** (D-012, que precisa D-009): ya no hay `fallbackToDestructiveMigration`; una versión sin migración hace fallar la apertura en lugar de borrar los datos.
 
-**Reglas desde hoy, con o sin fallback:**
+**Reglas:**
 
 - Todo cambio de entidad sube `version` en 1 y el JSON generado en `app/schemas/` **se commitea en el mismo commit**.
 - Las migraciones viven en `data/local/Migrations.kt`: `val ALL_MIGRATIONS: Array<Migration>` y la base se construye con `.addMigrations(*ALL_MIGRATIONS)`. Se prefiere `AutoMigration` si el cambio es solo aditivo; `Migration` manual si hay que transformar datos.
 - Una migración publicada **no se edita**: se corrige con otra.
 
-**Andamiaje que se deja listo ya** (paso 18 del plan):
+**Andamiaje** (hecho en el paso 18 del plan):
 
-- `androidTest` con `room-testing` y `app/schemas` como assets.
+- `androidTest` con `room-testing`; el plugin de Room copia `app/schemas` a sus assets.
 - `MigrationTest`: con `MigrationTestHelper` crea la base en la versión 2 con datos de ejemplo, migra hasta la última y valida el esquema. Con `ALL_MIGRATIONS` vacío el test ya existe y pasa; cada migración nueva añade su caso.
 
-**Congelación** (momento en que se quita el fallback destructivo y toda subida de versión exige migración + test): D-009 la fija en el primer APK firmado. Se propone adelantarla (§10, decisión 3).
+**Congelación** (momento en que se quita el fallback destructivo y toda subida de versión exige migración + test): **aplicada el 2026-12-08** (paso 20, D-012), adelantando la del primer APK firmado que fijaba D-009.
 
 ### 5.2 Entidades
 
