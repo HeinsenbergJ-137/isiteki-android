@@ -9,7 +9,8 @@ import com.isiteki.app.testing.logOf
 import kotlinx.datetime.LocalDate
 import org.junit.Test
 
-// Registros con fecha futura (D-011): no dan XP hasta su día.
+// Progreso combinado: datos vacíos, archivo el día del alta y registros con fecha futura
+// (D-011: no dan XP hasta su día).
 class ProgressTest {
 
     private val health = habit(id = "h", area = Area.HEALTH, type = HabitType.NON_NEGOTIABLE)
@@ -60,5 +61,40 @@ class ProgressTest {
         val logs = listOf(logOf(health, dec31), logOf(health, jan1))
         assertThat(computeProgress(listOf(health), logs, emptyList(), today = dec31).totalXp).isEqualTo(20)
         assertThat(computeProgress(listOf(health), logs, emptyList(), today = jan1).totalXp).isEqualTo(40)
+    }
+
+    @Test
+    fun `sin habitos, registros ni revisiones todo empieza en nivel 1`() {
+        val p = computeProgress(emptyList(), emptyList(), emptyList(), today = dec(7))
+        assertThat(p.totalXp).isEqualTo(0)
+        assertThat(p.global).isEqualTo(LevelInfo(level = 1, xpIntoLevel = 0, xpForNext = 100))
+        assertThat(p.areas.keys).containsExactlyElementsIn(Area.entries)
+        assertThat(p.areas.values.map { it.level }.toSet()).containsExactly(1)
+        assertThat(p.streak.current).isEqualTo(0)
+        assertThat(p.streak.shieldAvailable).isTrue()
+        assertThat(p.statusOf(dec(7))).isEqualTo(DayStatus.NEUTRAL)
+        assertThat(p.statusOf(dec(6))).isEqualTo(DayStatus.NEUTRAL)
+    }
+
+    @Test
+    fun `un habito archivado el mismo dia del alta nunca esta programado ni falla`() {
+        val gone = habit(id = "g", createdOn = dec(7), archivedOn = dec(7))
+        assertThat(isScheduled(gone, dec(7))).isFalse()
+        assertThat(isScheduled(gone, dec(8))).isFalse()
+
+        val p = computeProgress(listOf(gone), emptyList(), emptyList(), today = dec(10))
+        assertThat(p.statusOf(dec(7))).isEqualTo(DayStatus.NEUTRAL)
+        assertThat(p.statusOf(dec(8))).isEqualTo(DayStatus.NEUTRAL)
+        assertThat(p.streak.current).isEqualTo(0)
+    }
+
+    @Test
+    fun `un registro hecho antes de archivar el mismo dia del alta conserva su xp y su racha`() {
+        val gone = habit(id = "g", createdOn = dec(7), archivedOn = dec(7))
+        val p = computeProgress(listOf(gone), listOf(logOf(gone, dec(7))), emptyList(), today = dec(8))
+        assertThat(p.totalXp).isEqualTo(20)
+        assertThat(p.statusOf(dec(7))).isEqualTo(DayStatus.DONE)
+        assertThat(p.statusOf(dec(8))).isEqualTo(DayStatus.NEUTRAL) // ya no hay nada programado
+        assertThat(p.streak.current).isEqualTo(1)
     }
 }

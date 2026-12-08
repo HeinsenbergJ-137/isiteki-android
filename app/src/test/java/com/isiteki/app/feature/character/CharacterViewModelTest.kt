@@ -64,4 +64,19 @@ class CharacterViewModelTest {
         assertThat(s.attributes.first { it.area == Area.TIME }.xpIntoLevel).isEqualTo(20)
         assertThat(s.attributes.first { it.area == Area.HEALTH }.xpIntoLevel).isEqualTo(0)
     }
+
+    @Test
+    fun `sin perfil ni registros el personaje empieza en nivel 1`() = runTest(dispatcher) {
+        val vm = CharacterViewModel(repos.journal)
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        advanceUntilIdle()
+        with(vm.state.value) {
+            assertThat(loading).isFalse()
+            assertThat(name).isEmpty()
+            assertThat(level).isEqualTo(1)
+            assertThat(totalXp).isEqualTo(0)
+            assertThat(streak).isEqualTo(0)
+            assertThat(attributes.map { it.level }.toSet()).containsExactly(1)
+        }
+    }
 }

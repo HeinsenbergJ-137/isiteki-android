@@ -74,4 +74,44 @@ class MonthRulesTest {
         // Una revisión confirmada cierra su día: el 6 sin registro pasa a fallado.
         assertThat(grid.rows.single().cells[5]).isEqualTo(CellState.MISSED)
     }
+
+    @Test
+    fun `sin habitos ni registros el mes sale vacio`() {
+        val grid = buildMonthGrid(2026, Month.DECEMBER, emptyList(), emptyList(), emptyList(), today = dec(9))
+        assertThat(grid.days).hasSize(31)
+        assertThat(grid.rows).isEmpty()
+        assertThat(grid.sleep).hasSize(31)
+        assertThat(grid.sleep.all { it == null }).isTrue()
+        assertThat(grid.moments).isEmpty()
+    }
+
+    @Test
+    fun `cuadricula de diciembre y enero en la semana que cruza el año`() {
+        // Alta el lunes 28/12, diario. Hoy: sábado 2/1/2027 (ayer, el 1, sigue abierto).
+        val h = habit(createdOn = LocalDate(2026, 12, 28))
+        val logs = listOf(dec(29), dec(31), LocalDate(2027, 1, 1)).map { logOf(h, it) }
+        val reviews = listOf(review(dec(31), sleep = 7f, moment = "Nochevieja"))
+        val today = LocalDate(2027, 1, 2)
+
+        val december = buildMonthGrid(2026, Month.DECEMBER, listOf(h), logs, reviews, today)
+        val decCells = december.rows.single().cells
+        assertThat(decCells.subList(27, 31)).containsExactly(
+            CellState.MISSED,
+            CellState.DONE,
+            CellState.MISSED,
+            CellState.DONE,
+        ).inOrder()
+        assertThat(december.rows.single().percent).isEqualTo(50)
+        assertThat(december.moments).containsExactly(dec(31), "Nochevieja")
+        assertThat(december.sleep[30]).isNull() // la noche del 31 al 1 se dibuja en enero
+
+        val january = buildMonthGrid(2027, Month.JANUARY, listOf(h), logs, reviews, today)
+        assertThat(january.rows.single().cells.take(3)).containsExactly(
+            CellState.DONE,
+            CellState.PENDING,
+            CellState.FUTURE,
+        ).inOrder()
+        assertThat(january.sleep[0]).isEqualTo(7f)
+        assertThat(january.moments).isEmpty()
+    }
 }

@@ -84,6 +84,18 @@ class XpRulesTest {
         assertThat(levelFromXp(300)).isEqualTo(LevelInfo(level = 3, xpIntoLevel = 0, xpForNext = 300))
     }
 
+    @Test
+    fun `del nivel 4 en adelante cada nivel cuesta 100 por n`() {
+        assertThat(levelFromXp(599)).isEqualTo(LevelInfo(level = 3, xpIntoLevel = 299, xpForNext = 300))
+        assertThat(levelFromXp(600)).isEqualTo(LevelInfo(level = 4, xpIntoLevel = 0, xpForNext = 400))
+        assertThat(levelFromXp(999)).isEqualTo(LevelInfo(level = 4, xpIntoLevel = 399, xpForNext = 400))
+        assertThat(levelFromXp(1_000)).isEqualTo(LevelInfo(level = 5, xpIntoLevel = 0, xpForNext = 500))
+        // Nivel n empieza en 100 * n * (n - 1) / 2: el 10 en 4 500 y el 50 en 122 500.
+        assertThat(levelFromXp(4_500)).isEqualTo(LevelInfo(level = 10, xpIntoLevel = 0, xpForNext = 1_000))
+        assertThat(levelFromXp(122_499).level).isEqualTo(49)
+        assertThat(levelFromXp(122_500)).isEqualTo(LevelInfo(level = 50, xpIntoLevel = 0, xpForNext = 5_000))
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `xp negativa no es valida`() {
         levelFromXp(-1)
@@ -219,5 +231,24 @@ class XpRulesTest {
     fun `semana que cruza de año`() {
         // 2027-01-01 es viernes: su semana empieza el lunes 2026-12-28.
         assertThat(weekStart(LocalDate(2027, 1, 1))).isEqualTo(LocalDate(2026, 12, 28))
+    }
+
+    @Test
+    fun `racha y escudo en una semana que cruza de año`() {
+        // Semana del lunes 2026-12-28 al domingo 2027-01-03; la siguiente empieza el lunes 4.
+        fun d(y: Int, m: Int, day: Int) = LocalDate(y, m, day)
+        val done = listOf(24, 25, 26, 27, 28, 30, 31).map { d(2026, 12, it) } +
+            listOf(2, 3, 5).map { d(2027, 1, it) }
+        val streak = computeStreak(done, today = d(2027, 1, 5))
+
+        // Mar 29/12 fallado: gasta el escudo de la semana del 28/12.
+        assertThat(streak.statuses[d(2026, 12, 29)]).isEqualTo(DayStatus.SHIELDED)
+        // Vie 1/1 fallado en la MISMA semana (el año nuevo no la parte): sin escudo, se rompe.
+        assertThat(streak.statuses[d(2027, 1, 1)]).isEqualTo(DayStatus.MISSED)
+        // Lun 4/1 fallado: semana nueva, escudo nuevo.
+        assertThat(streak.statuses[d(2027, 1, 4)]).isEqualTo(DayStatus.SHIELDED)
+        assertThat(streak.best).isEqualTo(7) // del 24 al 31 de diciembre
+        assertThat(streak.current).isEqualTo(3) // 2, 3 y 5 de enero
+        assertThat(streak.shieldUsedThisWeek).isTrue()
     }
 }

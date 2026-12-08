@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.HabitLogRepository
+import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.rules.CustomHabitInput
 import com.isiteki.app.domain.rules.DayStatus
@@ -13,12 +14,16 @@ import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.dec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
@@ -166,5 +171,77 @@ class TodayViewModelTest {
         collect(vm.state)
         dates.advanceClockOnly(dec(8))
         assertThat(vm.reviewTarget()).isEqualTo(dec(7))
+    }
+
+    @Test
+    fun `sin perfil ni habitos hoy sale vacio y un toque no escribe nada`() = runTest(dispatcher) {
+        val vm = today()
+        collect(vm.state)
+        with(vm.state.value) {
+            assertThat(loading).isFalse()
+            assertThat(habits).isEmpty()
+            assertThat(level).isEqualTo(1)
+            assertThat(xpToday).isEqualTo(0)
+            assertThat(streak).isEqualTo(0)
+            assertThat(reviewAvailable).isFalse()
+            assertThat(todayStatus).isEqualTo(DayStatus.NEUTRAL)
+        }
+        vm.toggle("desconocido")
+        advanceUntilIdle()
+        assertThat(db.logs.value).isEmpty()
+        assertThat(vm.state.value.notice).isNull()
+    }
+
+    @Test
+    fun `toques rapidos con emisiones retrasadas no duplican ni pierden registros`() {
+        // Despachador estándar: nada se ejecuta hasta que el test lo deja; la lista llega 100 ms tarde.
+        val standard = StandardTestDispatcher()
+        Dispatchers.setMain(standard)
+        runTest(standard) {
+            val id = onboard()
+            val slowJournal = object : JournalRepository {
+                override fun observe() = repos.journal.observe().onEach { delay(100) }
+            }
+            val vm = TodayViewModel(dates, slowJournal, repos.log)
+            backgroundScope.launch { vm.state.collect {} }
+            advanceUntilIdle()
+            assertThat(vm.state.value.habits.single().done).isFalse()
+
+            // Dos toques antes de que corra nada: el segundo se ignora porque el primero está en curso.
+            vm.toggle(id)
+            vm.toggle(id)
+            runCurrent()
+            assertThat(db.activeLogs()).hasSize(1)
+            assertThat(vm.state.value.habits.single().done).isFalse() // la lista aún no se ha enterado
+
+            // Tercer toque sobre la lista vieja: repite lo que el usuario ve (marcar), sin duplicar fila ni XP.
+            vm.toggle(id)
+            advanceUntilIdle()
+            assertThat(db.logs.value).hasSize(1)
+            with(vm.state.value) {
+                assertThat(habits.single().done).isTrue()
+                assertThat(xpToday).isEqualTo(20)
+                assertThat(notice).isNull()
+            }
+
+            // Con la lista al día, el siguiente toque desmarca.
+            vm.toggle(id)
+            advanceUntilIdle()
+            assertThat(db.activeLogs()).isEmpty()
+            assertThat(vm.state.value.habits.single().done).isFalse()
+            assertThat(vm.state.value.xpToday).isEqualTo(0)
+        }
+    }
+
+    @Test
+    fun `el aviso se consume al mostrarse`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        dates.advanceClockOnly(dec(7))
+        vm.toggle(id)
+        assertThat(vm.state.value.notice).isNotNull()
+        vm.onNoticeShown()
+        assertThat(vm.state.value.notice).isNull()
     }
 }

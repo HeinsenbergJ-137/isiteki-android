@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.After
 import org.junit.Before
@@ -86,5 +87,43 @@ class MonthViewModelTest {
         assertThat(vm.state.value.title).isEqualTo("Noviembre 2026")
         assertThat(vm.state.value.rows).isEmpty()
         assertThat(vm.state.value.canGoNext).isTrue()
+    }
+
+    @Test
+    fun `sin perfil ni habitos el mes sale vacio`() = runTest(dispatcher) {
+        val vm = MonthViewModel(dates, repos.journal)
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        advanceUntilIdle()
+        with(vm.state.value) {
+            assertThat(loading).isFalse()
+            assertThat(title).isEqualTo("Diciembre 2026")
+            assertThat(rows).isEmpty()
+            assertThat(sleep.all { it == null }).isTrue()
+            assertThat(selected!!.scheduledCount).isEqualTo(0)
+            assertThat(selected!!.moment).isNull()
+        }
+    }
+
+    @Test
+    fun `en enero se vuelve a diciembre del año anterior y no se pasa del mes actual`() = runTest(dispatcher) {
+        val id = onboard() // alta el 1/12/2026
+        dates.set(LocalDate(2026, 12, 31))
+        repos.log.setDone(id, LocalDate(2026, 12, 31), done = true)
+        dates.set(LocalDate(2027, 1, 1))
+
+        val vm = MonthViewModel(dates, repos.journal)
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        advanceUntilIdle()
+        assertThat(vm.state.value.title).isEqualTo("Enero 2027")
+        assertThat(vm.state.value.canGoNext).isFalse()
+
+        vm.previousMonth()
+        with(vm.state.value) {
+            assertThat(title).isEqualTo("Diciembre 2026")
+            assertThat(canGoNext).isTrue()
+            assertThat(rows.single().cells[30]).isEqualTo(CellState.DONE)
+        }
+        vm.nextMonth()
+        assertThat(vm.state.value.title).isEqualTo("Enero 2027")
     }
 }

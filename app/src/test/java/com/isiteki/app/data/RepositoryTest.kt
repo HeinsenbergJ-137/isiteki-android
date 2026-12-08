@@ -285,6 +285,28 @@ class RepositoryTest {
     }
 
     @Test
+    fun `archivar el mismo dia del alta conserva el registro y la revision puede retirarlo`() = runTest {
+        val (own) = setUp() // alta el día 1
+        assertThat(repos.log.setDone(own, dec(1), done = true)).isEqualTo(LogResult.Ok)
+        assertThat(repos.habit.archive(own)).isEqualTo(HabitWriteResult.Ok)
+
+        val item = repos.habit.observeHabits().first().first { it.habit.id == own }
+        assertThat(item.habit.archivedOn).isEqualTo(dec(1))
+        assertThat(isScheduled(item, dec(1))).isFalse()
+        assertThat(item.schedules).hasSize(1) // archivar no toca la programación
+        // El pasado no se reescribe: el registro y su XP siguen; desde Hoy ya no se puede desmarcar.
+        assertThat(db.activeLogs().single().xpAwarded).isEqualTo(20)
+        assertThat(repos.log.setDone(own, dec(1), done = false)).isEqualTo(LogResult.Rejected(LogCheck.NOT_SCHEDULED))
+        assertThat(db.activeLogs()).hasSize(1)
+
+        // Al día siguiente la revisión lo muestra y lo puede retirar (D-010, punto 5).
+        dates.set(dec(2))
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(db.activeLogs()).isEmpty()
+        assertThat(db.logs.value.values.single().sync.isDeleted).isTrue()
+    }
+
+    @Test
     fun `reprogramar no cambia el pasado y una sola version por dia`() = runTest {
         val (own) = setUp()
         dates.set(dec(7)) // lunes
