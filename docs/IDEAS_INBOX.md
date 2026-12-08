@@ -18,7 +18,7 @@ Estados: PROPUESTA · EN EVALUACIÓN · APROBADA · DESCARTADA
 ### 2. Eje X sincronizado: cuadrícula + sueño
 
 - **Estado**: APROBADA (2026-12-07; **confirmada de forma explícita por el equipo el 2026-12-08**) → [D-008](DECISIONS.md). El sueño se registra a mano en la revisión matutina (D-007).
-- **Pendiente de confirmación humana**: que el sueño de la revisión del día D (noche de D a D+1) se dibuje en D+1 se decidió en autonomía; ver D-008.
+- **Confirmado (2026-12-08)**: el sueño de la revisión del día D (noche de D a D+1) se dibuja en D+1, el día en que uno se despierta; ver D-008.
 - **Idea**: la cuadrícula de hábitos y el registro de sueño comparten el mismo eje X (los días del mes), alineados columna a columna como en el tracker analógico, para ver de un vistazo cómo influye el descanso en el cumplimiento.
 - **Preguntas abiertas**: hoy no se registra el sueño. ¿Entrada manual u otra fuente? ¿Cómo se ve en una pantalla de móvil estrecha?
 

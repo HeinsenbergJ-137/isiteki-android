@@ -102,7 +102,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 - **Alternativas descartadas**: fotos en el momento memorable; compartirlo con el otro usuario (queda privado hasta que exista Supabase).
 - **Consecuencias**: el sueño y el momento se capturan en la revisión matutina (D-007).
 - **Confirmación (2026-12-08)**: el informe de sesión (`docs/reports/fase2-session-report.md` §4) las dio por aprobadas en ausencia del equipo; **el equipo humano confirmó de forma explícita las ideas 2 y 5 el 2026-12-08** (D-4 de `docs/ARCHITECTURE.md` §10).
-- **Pendiente de confirmación humana**: que las horas de la revisión del día D (noche de D a D+1) se dibujen en **D+1** fue una decisión tomada en autonomía (informe de sesión §4) y nadie la ha confirmado todavía. Sigue implementada así (`sleepByWakeDate`) hasta que el equipo decida.
+- **Confirmación (2026-12-08)**: que las horas de la revisión del día D (noche de D a D+1) se dibujen en **D+1**, el día en que uno se despierta (`sleepByWakeDate`), se tomó en autonomía y **el equipo humano lo confirmó de forma explícita el 2026-12-08**.
 - **Revisado por**: equipo + Claude (Opus 5.5).
 - **Origen**: `IDEAS_INBOX.md`, ideas 2 y 5.
 
@@ -114,7 +114,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 - **Contexto**: auditoría de Codex, Obs. 5 (sesiones < 30 s).
 - **Decisión**: la revisión de ayer es una sola pantalla con los registros existentes de ayer (corregibles en 1 toque), un selector rápido de horas de sueño (pasos de 0,5 h, 0-16 h, opcional) y un momento memorable opcional de 1 línea (máx. 80 caracteres). Un único botón confirma todo (D-003).
 - **Consecuencias**: la revisión también tiene sentido en días sin hábitos programados (registra sueño y momento), salvo antes del alta del perfil.
-- **Pendiente de confirmación humana**: permitir la revisión en días sin hábitos programados fue una decisión tomada en autonomía (`docs/reports/fase2-session-report.md` §4) y nadie la ha confirmado todavía. Sigue implementada así hasta que el equipo decida.
+- **Confirmación (2026-12-08)**: permitir la revisión en días sin hábitos programados se tomó en autonomía (`docs/reports/fase2-session-report.md` §4) y **el equipo humano lo confirmó de forma explícita el 2026-12-08**.
 - **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
 
 ### D-006 · Onboarding de 1 pantalla (< 30 s)
@@ -126,7 +126,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 - **Decisión**: una pantalla con nombre (1-24 caracteres), hora de la revisión matutina (pasos de 30 min, 07:30 por defecto), **1 hábito propio obligatorio** (título + área + tipo, No negociable por defecto) y plantillas opcionales activables en 1 toque, sin preselección. Máximo 5 hábitos, sin títulos repetidos. El catálogo incluye hábitos accionables de Tiempo: «Definir las 3 prioridades del día» y «Sin redes sociales la 1.ª hora despierto». Todos los hábitos empiezan diarios.
 - **Alternativas descartadas**: preseleccionar plantillas (el usuario no elige de verdad; invita a aceptar sin pensar).
 - **Consecuencias**: elegir días concretos y editar hábitos queda para un bloque posterior (el dominio ya lo soporta, D-002).
-- **Pendiente de confirmación humana**: el máximo de 5 hábitos fue una decisión tomada en autonomía (`docs/reports/fase2-session-report.md` §4) y nadie la ha confirmado todavía. Sigue implementado así (`ONBOARDING_MAX_HABITS`) hasta que el equipo decida.
+- **Confirmación (2026-12-08)**: el máximo de 5 hábitos (`ONBOARDING_MAX_HABITS`) se tomó en autonomía (`docs/reports/fase2-session-report.md` §4) y **el equipo humano lo confirmó de forma explícita el 2026-12-08**.
 - **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
 
 ### D-005 · XP por tipo de hábito y cero XP vacía
