@@ -76,7 +76,7 @@ Codex tiene varios modelos y hay que elegir el adecuado según la tarea. La regl
 | **Eficiente** | Tareas pequeñas y repetitivas: renombrados, cambios de texto, formato, dudas rápidas, generar datos de prueba | Bajo |
 | **Generación de imágenes** | Assets visuales (referencia del personaje, ilustraciones, iconos), siempre en blanco y negro y con formas rectas | — |
 
-Referencia a diciembre de 2026, **sin verificar en la documentación oficial**: según guías de terceros, el modelo más capaz es `gpt-6.2-astra`, el por defecto `gpt-6.2-sol` y el eficiente `gpt-6-luna`. Antes de usar un nombre, compruébalo en el selector de modelos de Codex (`/model` en la CLI) o en la documentación oficial de OpenAI, y actualiza esta línea si ha cambiado.
+Referencia **verificada el 2026-12-08** en el catálogo de Codex CLI 0.174.0 (`codex debug models`): el modelo más capaz es `gpt-6.2-astra`, el por defecto `gpt-6.2-sol` y el eficiente `gpt-6-luna`. Antes de usar un nombre, compruébalo otra vez con `codex debug models` o con `/model` en la CLI, y actualiza esta línea si ha cambiado.
 
 Criterios:
 
