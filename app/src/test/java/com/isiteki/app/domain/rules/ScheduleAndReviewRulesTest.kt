@@ -40,6 +40,24 @@ class ScheduleAndReviewRulesTest {
         assertThat(scheduleOn(schedules, NOV30.previousDay())).isNull()
     }
 
+    @Test
+    fun `reprogramar dos veces el mismo dia sustituye la version de ese dia y conserva las anteriores`() {
+        val h = habit()
+        val first = reschedule(h.schedules, "h1", setOf(DayOfWeek.MONDAY), today = dec(7))
+        val second = reschedule(first, "h1", setOf(DayOfWeek.TUESDAY), today = dec(7))
+        assertThat(second).hasSize(2)
+        assertThat(second.single { it.effectiveFrom == dec(7) }.daysOfWeek).containsExactly(DayOfWeek.TUESDAY)
+        assertThat(second.single { it.effectiveFrom == NOV30 }.daysOfWeek).isEqualTo(EVERY_DAY)
+    }
+
+    @Test
+    fun `reprogramar el dia del alta sustituye la version inicial`() {
+        val h = habit(createdOn = dec(7))
+        val result = reschedule(h.schedules, "h1", WEEKDAYS, today = dec(7))
+        assertThat(result).hasSize(1)
+        assertThat(result.single().daysOfWeek).isEqualTo(WEEKDAYS)
+    }
+
     @Test(expected = IllegalArgumentException::class)
     fun `no se puede reprogramar sin dias`() {
         reschedule(emptyList(), "h1", emptySet(), today = dec(7))

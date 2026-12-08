@@ -5,9 +5,11 @@ import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.HabitScheduleEntity
 import com.isiteki.app.data.local.SyncColumns
 import com.isiteki.app.data.local.TransactionRunner
+import com.isiteki.app.data.local.toDomain
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.HabitWriteResult
+import com.isiteki.app.domain.rules.reschedule
 import com.isiteki.app.domain.rules.scheduleId
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
@@ -42,14 +44,17 @@ class RoomHabitRepository(
             if (habit.archivedOn != null) return@inTransaction HabitWriteResult.AlreadyArchived
             val today = dates.currentDate()
             val now = dates.nowMillis()
-            val id = scheduleId(habitId, today)
-            val existing = scheduleDao.getForHabit(habitId).firstOrNull { it.effectiveFrom == today }
+            val stored = scheduleDao.getForHabit(habitId)
+            // La regla vive en `domain` (D-002): aquí solo se persiste la versión de hoy que devuelve.
+            val version = reschedule(stored.map { it.toDomain() }, habitId, days, today)
+                .single { it.effectiveFrom == today }
+            val existing = stored.firstOrNull { it.effectiveFrom == today }
             scheduleDao.upsert(
                 HabitScheduleEntity(
-                    id = id,
-                    habitId = habitId,
-                    effectiveFrom = today,
-                    daysOfWeek = days,
+                    id = scheduleId(habitId, today),
+                    habitId = version.habitId,
+                    effectiveFrom = version.effectiveFrom,
+                    daysOfWeek = version.daysOfWeek,
                     sync = existing?.sync?.touched(now) ?: SyncColumns.new(now),
                 ),
             )

@@ -35,7 +35,8 @@ fun anyScheduled(items: Collection<HabitWithSchedules>, date: LocalDate): Boolea
 /**
  * Nuevas versiones de programación al cambiar los días de un hábito desde [today].
  * Si ya hay una versión con esa fecha efectiva, se sustituye (como mucho una por día).
- * Las versiones anteriores no se tocan.
+ * Las versiones anteriores no se tocan. Es la única copia de la regla: el repositorio la usa y
+ * persiste solo la versión con `effectiveFrom == today`.
  */
 fun reschedule(
     current: Collection<HabitSchedule>,
