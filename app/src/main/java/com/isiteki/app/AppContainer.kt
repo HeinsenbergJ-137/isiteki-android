@@ -10,11 +10,13 @@ import com.isiteki.app.data.preferences.PreferencesStore
 import com.isiteki.app.data.preferences.isitekiDataStore
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
+import com.isiteki.app.data.repository.RoomJournalRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
+import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.ProfileRepository
 import kotlinx.coroutines.CoroutineScope
@@ -54,6 +56,16 @@ class AppContainer(context: Context) {
             database.morningReviewDao(),
             tx,
             dateProvider,
+        )
+    }
+
+    val journalRepository: JournalRepository by lazy {
+        RoomJournalRepository(
+            dateProvider,
+            database.profileDao(),
+            database.habitDao(),
+            database.habitLogDao(),
+            database.morningReviewDao(),
         )
     }
 

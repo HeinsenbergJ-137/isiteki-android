@@ -19,7 +19,7 @@ object MonthFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            MonthViewModel(c.dateProvider, c.habitRepository, c.habitLogRepository, c.morningReviewRepository)
+            MonthViewModel(c.dateProvider, c.journalRepository)
         }
     }
 

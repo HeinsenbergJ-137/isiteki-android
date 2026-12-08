@@ -4,10 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.HabitLogRepository
-import com.isiteki.app.domain.repository.HabitRepository
+import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LogResult
-import com.isiteki.app.domain.repository.MorningReviewRepository
-import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.ReviewAvailability
@@ -61,21 +59,14 @@ data class TodayUiState(
 /** Pantalla Hoy: hábitos programados hoy, XP, nivel y racha en vivo. */
 class TodayViewModel(
     private val dates: DateProvider,
-    profiles: ProfileRepository,
-    habits: HabitRepository,
+    journal: JournalRepository,
     private val logs: HabitLogRepository,
-    reviews: MorningReviewRepository,
 ) : ViewModel() {
 
     private val notice = MutableStateFlow<String?>(null)
 
-    val state: StateFlow<TodayUiState> = combine(
-        dates.today,
-        profiles.observeProfile(),
-        habits.observeHabits(),
-        logs.observeLogs(),
-        combine(reviews.observeReviews(), notice) { r, n -> r to n },
-    ) { today, profile, allHabits, allLogs, (allReviews, currentNotice) ->
+    val state: StateFlow<TodayUiState> = combine(journal.observe(), notice) { j, currentNotice ->
+        val (today, profile, allHabits, allLogs, allReviews) = j
         val progress = computeProgress(allHabits, allLogs, allReviews, today)
         val logsToday = allLogs.filter { it.localDate == today }.associateBy { it.habitId }
         val yesterday = today.previousDay()

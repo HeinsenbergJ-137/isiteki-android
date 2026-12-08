@@ -45,7 +45,7 @@ class TodayViewModelTest {
         return repos.habit.observeHabits().first().single().habit.id
     }
 
-    private fun today() = TodayViewModel(dates, repos.profile, repos.habit, repos.log, repos.review)
+    private fun today() = TodayViewModel(dates, repos.journal, repos.log)
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
     private fun TestScope.collect(flow: kotlinx.coroutines.flow.Flow<*>) {

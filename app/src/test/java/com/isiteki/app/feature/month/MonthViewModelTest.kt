@@ -58,7 +58,7 @@ class MonthViewModelTest {
         repos.review.confirm(ReviewDraft(dec(1), setOf(id), setOf(id), 7.5f, "Primer día"))
         dates.set(dec(4)) // el 2 queda cerrado y fallado; el 3 abierto
 
-        val vm = MonthViewModel(dates, repos.habit, repos.log, repos.review)
+        val vm = MonthViewModel(dates, repos.journal)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
 

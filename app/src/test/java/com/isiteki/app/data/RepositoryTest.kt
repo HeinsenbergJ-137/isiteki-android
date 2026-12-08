@@ -93,6 +93,19 @@ class RepositoryTest {
         assertThat(emissions.flatten().all { it.schedules.isNotEmpty() }).isTrue()
     }
 
+    @Test
+    fun `journal reune dia, perfil, habitos, registros y revisiones`() = runTest {
+        assertThat(repos.journal.observe().first().profile).isNull()
+        val (own) = setUp()
+        repos.log.setDone(own, dec(1), true)
+        val journal = repos.journal.observe().first()
+        assertThat(journal.today).isEqualTo(dec(1))
+        assertThat(journal.profile?.name).isEqualTo("Neo")
+        assertThat(journal.habits.map { it.habit.id }).contains(own)
+        assertThat(journal.logs.map { it.habitId }).containsExactly(own)
+        assertThat(journal.reviews).isEmpty()
+    }
+
     // ---- Registro en Hoy ----
 
     @Test

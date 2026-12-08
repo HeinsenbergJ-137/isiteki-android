@@ -3,9 +3,7 @@ package com.isiteki.app.feature.month
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.domain.repository.HabitLogRepository
-import com.isiteki.app.domain.repository.HabitRepository
-import com.isiteki.app.domain.repository.MorningReviewRepository
+import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.rules.CellState
 import com.isiteki.app.domain.rules.buildMonthGrid
 import com.isiteki.app.domain.time.DateProvider
@@ -56,9 +54,7 @@ data class MonthUiState(
 /** Pestaña Mes: cuadrícula hábitos × días, sueño en el mismo eje y momento memorable. */
 class MonthViewModel(
     dates: DateProvider,
-    habits: HabitRepository,
-    logs: HabitLogRepository,
-    reviews: MorningReviewRepository,
+    journal: JournalRepository,
 ) : ViewModel() {
 
     /** Primer día del mes mostrado; `null` = mes en curso. */
@@ -67,12 +63,11 @@ class MonthViewModel(
     private val today = dates.today
 
     val state: StateFlow<MonthUiState> = combine(
-        dates.today,
-        habits.observeHabits(),
-        logs.observeLogs(),
-        reviews.observeReviews(),
-        combine(shownMonth, selectedDate) { m, s -> m to s },
-    ) { today, allHabits, allLogs, allReviews, (shown, selected) ->
+        journal.observe(),
+        shownMonth,
+        selectedDate,
+    ) { j, shown, selected ->
+        val (today, _, allHabits, allLogs, allReviews) = j
         val currentMonth = LocalDate(today.year, today.month, 1)
         val monthStart = shown ?: currentMonth
         val grid = buildMonthGrid(monthStart.year, monthStart.month, allHabits, allLogs, allReviews, today)

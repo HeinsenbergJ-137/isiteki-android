@@ -19,7 +19,7 @@ object TodayFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            TodayViewModel(c.dateProvider, c.profileRepository, c.habitRepository, c.habitLogRepository, c.morningReviewRepository)
+            TodayViewModel(c.dateProvider, c.journalRepository, c.habitLogRepository)
         }
     }
 

@@ -17,10 +17,7 @@ object CharacterFeature : Feature {
     override val tab = Tab(Routes.CHARACTER, "PERSONAJE", R.drawable.ic_tab_character)
 
     val Factory: ViewModelProvider.Factory = viewModelFactory {
-        initializer {
-            val c = container()
-            CharacterViewModel(c.dateProvider, c.profileRepository, c.habitRepository, c.habitLogRepository, c.morningReviewRepository)
-        }
+        initializer { CharacterViewModel(container().journalRepository) }
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {

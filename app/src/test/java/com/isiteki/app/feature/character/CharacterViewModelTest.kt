@@ -51,7 +51,7 @@ class CharacterViewModelTest {
     @Test
     fun `personaje refleja nivel global y atributos reales`() = runTest(dispatcher) {
         val id = onboard()
-        val vm = CharacterViewModel(dates, repos.profile, repos.habit, repos.log, repos.review)
+        val vm = CharacterViewModel(repos.journal)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         repos.log.setDone(id, dec(1), done = true)
         advanceUntilIdle()

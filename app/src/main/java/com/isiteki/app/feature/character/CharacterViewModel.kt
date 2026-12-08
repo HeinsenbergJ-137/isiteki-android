@@ -3,16 +3,12 @@ package com.isiteki.app.feature.character
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.Area
-import com.isiteki.app.domain.repository.HabitLogRepository
-import com.isiteki.app.domain.repository.HabitRepository
-import com.isiteki.app.domain.repository.MorningReviewRepository
-import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.rules.computeProgress
-import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.label
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 data class AttributeUi(
@@ -37,25 +33,13 @@ data class CharacterUiState(
 )
 
 /** Personaje: nivel global y los 4 atributos, solo a partir de registros reales. */
-class CharacterViewModel(
-    dates: DateProvider,
-    profiles: ProfileRepository,
-    habits: HabitRepository,
-    logs: HabitLogRepository,
-    reviews: MorningReviewRepository,
-) : ViewModel() {
+class CharacterViewModel(journal: JournalRepository) : ViewModel() {
 
-    val state: StateFlow<CharacterUiState> = combine(
-        dates.today,
-        profiles.observeProfile(),
-        habits.observeHabits(),
-        logs.observeLogs(),
-        reviews.observeReviews(),
-    ) { today, profile, allHabits, allLogs, allReviews ->
-        val progress = computeProgress(allHabits, allLogs, allReviews, today)
+    val state: StateFlow<CharacterUiState> = journal.observe().map { j ->
+        val progress = computeProgress(j.habits, j.logs, j.reviews, j.today)
         CharacterUiState(
             loading = false,
-            name = profile?.name.orEmpty(),
+            name = j.profile?.name.orEmpty(),
             level = progress.global.level,
             totalXp = progress.totalXp,
             xpIntoLevel = progress.global.xpIntoLevel,

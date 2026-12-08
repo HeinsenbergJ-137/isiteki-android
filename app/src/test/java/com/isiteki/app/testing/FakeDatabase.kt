@@ -14,6 +14,7 @@ import com.isiteki.app.data.local.ProfileEntity
 import com.isiteki.app.data.local.TransactionRunner
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
+import com.isiteki.app.data.repository.RoomJournalRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.domain.time.DateProvider
@@ -165,6 +166,7 @@ class FakeDatabase {
         habit = RoomHabitRepository(habitDao, scheduleDao, tx, dates),
         log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
         review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
+        journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao),
     )
 
     data class Repos(
@@ -172,5 +174,6 @@ class FakeDatabase {
         val habit: RoomHabitRepository,
         val log: RoomHabitLogRepository,
         val review: RoomMorningReviewRepository,
+        val journal: RoomJournalRepository,
     )
 }
