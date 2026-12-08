@@ -14,6 +14,7 @@ import com.isiteki.app.feature.onboarding.OnboardingViewModel
 import com.isiteki.app.feature.review.MorningReviewViewModel
 import com.isiteki.app.feature.review.ReviewPhase
 import com.isiteki.app.feature.today.TodayViewModel
+import com.isiteki.app.navigation.Routes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -176,7 +177,7 @@ class ViewModelTest {
     fun `restaurar el martes una revision abierta para el domingo la marca expirada`() = runTest(dispatcher) {
         onboard()
         dates.set(dec(8)) // martes: el proceso se recrea con la ruta guardada
-        val vm = review(SavedStateHandle(mapOf(MorningReviewViewModel.TARGET_ARG to dec(6).toString())))
+        val vm = review(SavedStateHandle(mapOf(Routes.REVIEW_DATE_ARG to dec(6).toString())))
         collect(vm.state)
         advanceUntilIdle()
         assertThat(vm.target).isEqualTo(dec(6))

@@ -31,7 +31,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.ui.AppViewModelProvider
 import com.isiteki.app.ui.components.DoneBox
 import com.isiteki.app.ui.components.HabitTypeGlyph
 import com.isiteki.app.ui.components.IsitekiTextField
@@ -49,7 +48,7 @@ import com.isiteki.app.ui.theme.Spacing
 fun OnboardingScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: OnboardingViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    viewModel: OnboardingViewModel = viewModel(factory = OnboardingFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }

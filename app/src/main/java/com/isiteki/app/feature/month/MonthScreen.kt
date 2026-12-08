@@ -43,7 +43,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.domain.rules.CellState
-import com.isiteki.app.ui.AppViewModelProvider
 import com.isiteki.app.ui.components.HabitTypeGlyph
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SectionLabel
@@ -60,7 +59,7 @@ private const val SLEEP_SCALE_MAX = 12f
 @Composable
 fun MonthScreen(
     modifier: Modifier = Modifier,
-    viewModel: MonthViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    viewModel: MonthViewModel = viewModel(factory = MonthFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     MonthContent(state, viewModel::previousMonth, viewModel::nextMonth, viewModel::selectDay, modifier)

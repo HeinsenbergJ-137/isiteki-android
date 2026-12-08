@@ -32,7 +32,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.ui.AppViewModelProvider
 import com.isiteki.app.ui.components.DoneBox
 import com.isiteki.app.ui.components.HabitTypeGlyph
 import com.isiteki.app.ui.components.ProgressBar
@@ -51,7 +50,7 @@ import kotlinx.datetime.LocalDate
 fun TodayScreen(
     onOpenReview: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: TodayViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    viewModel: TodayViewModel = viewModel(factory = TodayFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.notice) {

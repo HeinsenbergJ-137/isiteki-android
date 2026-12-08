@@ -9,5 +9,6 @@ class IsitekiApp : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        Features.forEach { it.onAppStart(container) }
     }
 }

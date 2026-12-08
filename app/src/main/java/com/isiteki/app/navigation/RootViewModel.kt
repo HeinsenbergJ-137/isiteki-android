@@ -1,7 +1,11 @@
-package com.isiteki.app.ui.navigation
+package com.isiteki.app.navigation
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.isiteki.app.container
 import com.isiteki.app.domain.repository.ProfileRepository
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -15,4 +19,10 @@ class RootViewModel(profiles: ProfileRepository) : ViewModel() {
     val state: StateFlow<RootState> = profiles.observeProfile()
         .map { if (it == null) RootState.NEEDS_ONBOARDING else RootState.READY }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RootState.LOADING)
+
+    companion object {
+        val Factory: ViewModelProvider.Factory = viewModelFactory {
+            initializer { RootViewModel(container().profileRepository) }
+        }
+    }
 }

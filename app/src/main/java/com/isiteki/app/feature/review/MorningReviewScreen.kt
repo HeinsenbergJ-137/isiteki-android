@@ -27,7 +27,6 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.isiteki.app.ui.AppViewModelProvider
 import com.isiteki.app.ui.components.DoneBox
 import com.isiteki.app.ui.components.HabitTypeGlyph
 import com.isiteki.app.ui.components.IsitekiTextField
@@ -48,7 +47,7 @@ private val QuickSleep = listOf(5f, 6f, 7f, 8f, 9f)
 fun MorningReviewScreen(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: MorningReviewViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    viewModel: MorningReviewViewModel = viewModel(factory = ReviewFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current

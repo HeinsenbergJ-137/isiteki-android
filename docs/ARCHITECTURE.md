@@ -29,7 +29,7 @@ Estructura **mixta**: el núcleo se organiza **por capa** (todas las pantallas l
 com.isiteki.app/
 ├── IsitekiApp.kt            Application
 ├── MainActivity.kt
-├── AppContainer.kt          dependencias manuales (hoy dentro de IsitekiApp.kt)
+├── AppContainer.kt          dependencias manuales
 ├── Features.kt              REGISTRO: la lista de features activas
 │
 ├── navigation/              cáscara de la app
@@ -42,7 +42,7 @@ com.isiteki.app/
 │   ├── model/               Models.kt
 │   ├── rules/               XpRules, ScheduleRules, ReviewRules, MonthRules, OnboardingRules, Progress, Ids
 │   ├── repository/          contratos y resultados tipados (un archivo por repositorio)
-│   └── time/                DateProvider.kt (hoy dentro de repository/Repositories.kt)
+│   └── time/                DateProvider.kt
 │
 ├── data/                    NÚCLEO. Implementaciones
 │   ├── local/               IsitekiDatabase, Entities, Daos, Converters, Migrations, TransactionRunner
@@ -55,7 +55,7 @@ com.isiteki.app/
 │   ├── components/          Components.kt, ScreenHeader.kt
 │   └── Format.kt            formato de fechas, horas y etiquetas
 │
-└── feature/                 hoy: ui/screens/
+└── feature/
     ├── onboarding/          OnboardingFeature · OnboardingScreen · OnboardingViewModel
     ├── today/               TodayFeature · TodayScreen · TodayViewModel
     ├── review/              ReviewFeature · MorningReviewScreen · MorningReviewViewModel

@@ -28,7 +28,7 @@ Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-010).
 - Kotlin + Jetpack Compose (Material 3), un solo módulo `app`, Gradle Kotlin DSL y version catalog (`gradle/libs.versions.toml`).
 - AGP 9 con Kotlin integrado (no se aplica `org.jetbrains.kotlin.android`).
 - Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001); DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
-- Sin framework de DI: `AppContainer` en `IsitekiApp`; los ViewModels se crean con `ui/AppViewModelProvider` (el paso 7 de `docs/ARCHITECTURE.md` §9 lo sustituye por la `Factory` de cada feature).
+- Sin framework de DI: `AppContainer` (`AppContainer.kt`, creado en `IsitekiApp`); cada feature crea sus ViewModels con la `Factory` de su `feature/<x>/XFeature.kt`, registrado en `Features.kt` (navegación en `navigation/`, rutas en `navigation/Routes.kt`).
 - Más adelante: **Supabase** con `supabase-kt`.
 - Tests: JUnit 4, `kotlinx-coroutines-test`, Truth.
 

@@ -6,7 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.isiteki.app.ui.navigation.IsitekiNavHost
+import com.isiteki.app.navigation.IsitekiNavHost
 import com.isiteki.app.ui.theme.IsitekiTheme
 
 class MainActivity : ComponentActivity() {

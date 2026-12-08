@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.R
-import com.isiteki.app.ui.AppViewModelProvider
 import com.isiteki.app.ui.components.ProgressBar
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SectionLabel
@@ -62,7 +61,7 @@ private val InvertColors = ColorFilter.colorMatrix(
 @Composable
 fun CharacterScreen(
     modifier: Modifier = Modifier,
-    viewModel: CharacterViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    viewModel: CharacterViewModel = viewModel(factory = CharacterFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     Column(modifier.fillMaxSize().background(IsitekiColors.Black)) {

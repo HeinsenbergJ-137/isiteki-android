@@ -17,6 +17,7 @@ import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.scheduledOn
 import com.isiteki.app.domain.time.DateProvider
+import com.isiteki.app.navigation.Routes
 import com.isiteki.app.ui.formatDay
 import com.isiteki.app.ui.formatSleep
 import com.isiteki.app.ui.label
@@ -78,8 +79,8 @@ private data class Draft(
 
 /**
  * Revisión matutina de ayer en 1 pantalla (D-003, D-007). La fecha objetivo se fija al abrir y
- * viaja en la ruta ([TARGET_ARG]), así que sobrevive a la muerte del proceso; si la ventana se
- * cierra con la pantalla abierta (o al restaurarla otro día), pasa a [ReviewPhase.EXPIRED].
+ * viaja en la ruta ([Routes.REVIEW_DATE_ARG]), así que sobrevive a la muerte del proceso; si la
+ * ventana se cierra con la pantalla abierta (o al restaurarla otro día), pasa a [ReviewPhase.EXPIRED].
  */
 class MorningReviewViewModel(
     savedState: SavedStateHandle,
@@ -91,8 +92,8 @@ class MorningReviewViewModel(
 ) : ViewModel() {
 
     /** Día revisado, fijado al abrir la pantalla. */
-    val target: LocalDate = savedState.get<String>(TARGET_ARG)?.let(LocalDate::parse)
-        ?: dates.currentDate().previousDay().also { savedState[TARGET_ARG] = it.toString() }
+    val target: LocalDate = savedState.get<String>(Routes.REVIEW_DATE_ARG)?.let(LocalDate::parse)
+        ?: dates.currentDate().previousDay().also { savedState[Routes.REVIEW_DATE_ARG] = it.toString() }
 
     private val draft = MutableStateFlow(Draft())
     private val outcome = MutableStateFlow<ReviewPhase?>(null)
@@ -200,8 +201,6 @@ class MorningReviewViewModel(
     }
 
     companion object {
-        /** Argumento de navegación con el día revisado, en ISO `YYYY-MM-DD`. */
-        const val TARGET_ARG = "date"
         private const val DEFAULT_SLEEP = 7f
     }
 }

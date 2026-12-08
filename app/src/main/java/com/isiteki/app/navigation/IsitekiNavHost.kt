@@ -1,6 +1,5 @@
-package com.isiteki.app.ui.navigation
+package com.isiteki.app.navigation
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,39 +25,15 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.isiteki.app.R
-import com.isiteki.app.feature.character.CharacterScreen
-import com.isiteki.app.feature.month.MonthScreen
-import com.isiteki.app.feature.onboarding.OnboardingScreen
-import com.isiteki.app.feature.review.MorningReviewScreen
-import com.isiteki.app.feature.review.MorningReviewViewModel
-import com.isiteki.app.feature.today.TodayScreen
-import com.isiteki.app.ui.AppViewModelProvider
+import com.isiteki.app.Features
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 
-private object Routes {
-    const val ONBOARDING = "onboarding"
-    const val TODAY = "today"
-    const val MONTH = "month"
-    const val CHARACTER = "character"
-    const val REVIEW = "review/{${MorningReviewViewModel.TARGET_ARG}}"
-
-    fun review(target: kotlinx.datetime.LocalDate) = "review/$target"
-}
-
-private enum class Tab(val route: String, val label: String, @DrawableRes val icon: Int) {
-    TODAY(Routes.TODAY, "HOY", R.drawable.ic_tab_today),
-    MONTH(Routes.MONTH, "MES", R.drawable.ic_tab_month),
-    CHARACTER(Routes.CHARACTER, "PERSONAJE", R.drawable.ic_tab_character),
-}
-
-/** Onboarding, revisión matutina y 3 pestañas (Hoy, Mes, Personaje). */
+/** Cáscara de la app: recorre el registro `Features` para los destinos y las pestañas. */
 @Composable
-fun IsitekiNavHost(rootViewModel: RootViewModel = viewModel(factory = AppViewModelProvider.Factory)) {
+fun IsitekiNavHost(rootViewModel: RootViewModel = viewModel(factory = RootViewModel.Factory)) {
     val rootState by rootViewModel.state.collectAsStateWithLifecycle()
     if (rootState == RootState.LOADING) {
         // Fondo negro mientras se lee el perfil: sin parpadeo de la pantalla equivocada.
@@ -74,13 +49,16 @@ fun IsitekiNavHost(rootViewModel: RootViewModel = viewModel(factory = AppViewMod
 private fun IsitekiScaffold(startDestination: String, navController: NavHostController = rememberNavController()) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val showBottomBar = Tab.entries.any { tab -> currentDestination?.hierarchy?.any { it.route == tab.route } == true }
+    val navigator = remember(navController) { Navigator(navController) }
+    val tabs = remember { Features.mapNotNull { it.tab } }
+    val showBottomBar = tabs.any { tab -> currentDestination?.hierarchy?.any { it.route == tab.route } == true }
 
     Scaffold(
         containerColor = IsitekiColors.Black,
         bottomBar = {
             if (showBottomBar) {
                 IsitekiBottomBar(
+                    tabs = tabs,
                     isSelected = { tab -> currentDestination?.hierarchy?.any { it.route == tab.route } == true },
                     onSelect = { tab ->
                         navController.navigate(tab.route) {
@@ -99,36 +77,21 @@ private fun IsitekiScaffold(startDestination: String, navController: NavHostCont
             startDestination = startDestination,
             modifier = Modifier.padding(padding),
         ) {
-            composable(Routes.ONBOARDING) {
-                OnboardingScreen(
-                    onFinished = {
-                        navController.navigate(Routes.TODAY) {
-                            popUpTo(Routes.ONBOARDING) { inclusive = true }
-                        }
-                    },
-                )
-            }
-            composable(Routes.TODAY) {
-                TodayScreen(onOpenReview = { target -> navController.navigate(Routes.review(target)) { launchSingleTop = true } })
-            }
-            composable(Routes.MONTH) { MonthScreen() }
-            composable(Routes.CHARACTER) { CharacterScreen() }
-            composable(Routes.REVIEW) {
-                MorningReviewScreen(onClose = { navController.popBackStack(Routes.TODAY, inclusive = false) })
-            }
+            Features.forEach { it.register(this, navigator) }
         }
     }
 }
 
 @Composable
 private fun IsitekiBottomBar(
+    tabs: List<Tab>,
     isSelected: (Tab) -> Boolean,
     onSelect: (Tab) -> Unit,
 ) {
     Column {
         HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
         NavigationBar(containerColor = IsitekiColors.Black, tonalElevation = 0.dp) {
-            Tab.entries.forEach { tab ->
+            tabs.forEach { tab ->
                 NavigationBarItem(
                     selected = isSelected(tab),
                     onClick = { onSelect(tab) },
