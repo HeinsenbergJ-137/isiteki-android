@@ -81,6 +81,10 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.datetime)
+    // Alinea kotlinx-serialization (llega por dependencias transitivas en 1.7.3) con la 1.8.1 que
+    // exige room-testing: los tests instrumentados heredan las versiones de la app y, con 1.7.3,
+    // MigrationTest falla al leer los esquemas con AbstractMethodError.
+    implementation(platform(libs.kotlinx.serialization.bom))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
