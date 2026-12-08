@@ -18,6 +18,7 @@ import com.isiteki.app.domain.rules.xpOn
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.formatDay
 import com.isiteki.app.ui.label
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -125,6 +126,11 @@ class TodayViewModel(
             try {
                 val result = logs.setDone(habitId, shownDate, !done)
                 if (result is LogResult.Rejected) notice.value = noticeFor(result.reason)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // La transacción se deshizo: la marca sigue como estaba y se puede volver a tocar.
+                notice.value = "// NO SE PUDO GUARDAR. VUELVE A TOCAR."
             } finally {
                 inFlight.remove(habitId)
             }

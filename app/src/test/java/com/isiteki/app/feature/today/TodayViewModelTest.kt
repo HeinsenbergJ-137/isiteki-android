@@ -3,6 +3,8 @@ package com.isiteki.app.feature.today
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.HabitLogRepository
+import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.rules.CustomHabitInput
 import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.OnboardingInput
@@ -19,6 +21,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.After
 import org.junit.Before
@@ -94,6 +97,33 @@ class TodayViewModelTest {
             assertThat(habits.single().xp).isEqualTo(12)
             assertThat(xpToday).isEqualTo(12)
         }
+    }
+
+    @Test
+    fun `un fallo inesperado al marcar avisa y deja volver a tocar`() = runTest(dispatcher) {
+        val id = onboard()
+        var failNext = true
+        val flaky = object : HabitLogRepository by repos.log {
+            override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult {
+                if (failNext) {
+                    failNext = false
+                    error("Fallo simulado de disco")
+                }
+                return repos.log.setDone(habitId, date, done)
+            }
+        }
+        val vm = TodayViewModel(dates, repos.journal, flaky)
+        collect(vm.state)
+
+        vm.toggle(id)
+        advanceUntilIdle()
+        assertThat(db.logs.value).isEmpty()
+        assertThat(vm.state.value.habits.single().done).isFalse()
+        assertThat(vm.state.value.notice).contains("NO SE PUDO GUARDAR")
+
+        vm.toggle(id) // reintento: el toque fallido no quedó bloqueado como «en curso»
+        advanceUntilIdle()
+        assertThat(vm.state.value.habits.single().done).isTrue()
     }
 
     @Test

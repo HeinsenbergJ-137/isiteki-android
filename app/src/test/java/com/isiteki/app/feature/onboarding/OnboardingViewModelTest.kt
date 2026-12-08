@@ -1,6 +1,9 @@
 package com.isiteki.app.feature.onboarding
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.domain.repository.SetupResult
+import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.dec
@@ -46,6 +49,37 @@ class OnboardingViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.finished).isTrue()
         assertThat(repos.habit.observeHabits().first()).hasSize(2)
+    }
+
+    @Test
+    fun `un fallo inesperado al empezar no deja el onboarding guardando para siempre`() = runTest(dispatcher) {
+        var failNext = true
+        val flaky = object : ProfileRepository by repos.profile {
+            override suspend fun completeOnboarding(input: OnboardingInput): SetupResult {
+                if (failNext) {
+                    failNext = false
+                    error("Fallo simulado de disco")
+                }
+                return repos.profile.completeOnboarding(input)
+            }
+        }
+        val vm = OnboardingViewModel(flaky)
+        vm.setName("Neo")
+        vm.setHabitTitle("Leer 10 páginas")
+
+        vm.start()
+        advanceUntilIdle()
+        with(vm.state.value) {
+            assertThat(saving).isFalse()
+            assertThat(finished).isFalse()
+            assertThat(error).contains("NO SE PUDO GUARDAR")
+        }
+        assertThat(db.profiles.value).isEmpty()
+
+        vm.start() // reintento
+        advanceUntilIdle()
+        assertThat(vm.state.value.finished).isTrue()
+        assertThat(db.profiles.value).hasSize(1)
     }
 
     @Test

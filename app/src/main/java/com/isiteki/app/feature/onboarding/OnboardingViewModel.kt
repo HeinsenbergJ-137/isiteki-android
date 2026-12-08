@@ -17,6 +17,7 @@ import com.isiteki.app.domain.rules.canAddTemplate
 import com.isiteki.app.domain.rules.validateOnboarding
 import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.label
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -89,7 +90,16 @@ class OnboardingViewModel(private val profiles: ProfileRepository) : ViewModel()
         }
         _state.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
-            when (val result = profiles.completeOnboarding(input)) {
+            val result = try {
+                profiles.completeOnboarding(input)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // La transacción se deshizo entera: se puede reintentar sin duplicar nada.
+                _state.update { it.copy(saving = false, error = "// NO SE PUDO GUARDAR. NO SE CAMBIÓ NADA. REINTENTA.") }
+                return@launch
+            }
+            when (result) {
                 is SetupResult.Ok, SetupResult.AlreadySetUp -> _state.update { it.copy(saving = false, finished = true) }
                 is SetupResult.Invalid -> _state.update { it.copy(saving = false, error = messageFor(result.errors)) }
             }
