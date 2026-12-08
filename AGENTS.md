@@ -14,7 +14,7 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-012).
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-013).
 
 - Modelos (`domain/model/Models.kt`): `Area` (`TIME` "Tiempo", `HEALTH` "Salud", `STUDY_WORK` "Estudio y trabajo", `HOBBIES` "Hobbies"), `HabitType` (`NON_NEGOTIABLE`, `ASPIRATIONAL`, `AVOID`), `Habit`, `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile`.
 - **XP por hábito** (`XpRules.kt`): no negociable 20, aspiracional 15, negativo evitado 15. **La revisión matutina no da XP.** La XP y el área se congelan en cada registro. Los registros con fecha futura no dan XP hasta su día (D-011).
@@ -109,5 +109,5 @@ Cómo aplicarlo:
 - **Fase 1 (hecha)**: proyecto base, tema, dominio con tests, pantallas placeholder.
 - **Fase 2 · Bloque 1 (hecho, rama `feat/fase2-v01`)**: Room v2 preparado para sync, onboarding de 1 pantalla, Hoy y revisión matutina atómica. Plan en `docs/plans/fase2-bloque1.md`; auditoría de Codex y su resolución en `docs/audit/`.
 - **Fase 2 · Bloque 2 (en curso)**: Mes (cuadrícula hábitos × días, sueño en el mismo eje, momento memorable) y Personaje con datos reales, hechos. Pendiente: animación del personaje y notificación de la revisión matutina.
-- **Refactor de arquitectura (rama `refactor/arquitectura`)**: plan en `docs/ARCHITECTURE.md` §9. Bloques A y B hechos; Bloque C (datos) en curso: `JournalRepository`, tests instrumentados de Room y migraciones reales (D-012).
+- **Refactor de arquitectura (rama `refactor/arquitectura`)**: plan en `docs/ARCHITECTURE.md` §9. Bloques A, B y C (datos) hechos: `JournalRepository`, tests instrumentados de Room, migraciones reales (D-012) y copias de seguridad solo por traspaso entre dispositivos (D-013). Pendientes los bloques D y E.
 - `res/drawable/referencia_personaje.png` es una silueta provisional; se sustituye por la referencia real con el mismo nombre.

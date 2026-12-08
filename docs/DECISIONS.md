@@ -22,6 +22,21 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-013 · Copias de seguridad: traspaso entre dispositivos sí, nube no
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada
+- **Contexto**: hallazgo H-2 de `docs/reports/analisis-estado-actual.md`. Con `android:allowBackup="true"` y sin reglas, la copia automática de Google subía a la nube toda la base de datos (hábitos, sueño, momentos memorables). Pero hasta que exista la sincronización con Supabase, cambiar de móvil sin ninguna copia sería perder todo el progreso. Decisión D-1 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: **solo traspaso entre dispositivos, sin copia en la nube.** Se traspasan la base Room (`isiteki.db` con sus `-wal` y `-shm`) y los ajustes de DataStore (`files/datastore`); nada más.
+  - **Android 12+ (API 31+)**: `android:dataExtractionRules` → `res/xml/data_extraction_rules.xml`. `<cloud-backup>` excluye todos los dominios (si la sección faltara, la nube quedaría activada entera) y `<device-transfer>` incluye solo esos archivos. En estas versiones `fullBackupContent` se ignora.
+  - **Android 9 a 11 (API 28-30)**: `android:fullBackupContent` → `res/xml-v28/backup_rules.xml`, con esos mismos archivos en `<include ... requireFlags="deviceToDeviceTransfer"/>`. Al haber solo `<include>`, la copia en la nube no contiene nada.
+  - **Android 8.x (API 26-27)**: `requireFlags` no existe antes de API 28, y la documentación avisa de que añadirlo «prevents backups from working on previous Android versions» y pide recursos alternativos. Sin ese atributo no se puede distinguir la nube del traspaso, así que `res/xml/backup_rules.xml` lo excluye todo: **en Android 8 no hay ni nube ni traspaso**. Se prioriza la privacidad. Los móviles del equipo tienen versiones más recientes.
+- **Alternativas descartadas**: `allowBackup="false"` (cambiar de móvil perdería todo hasta que haya sync; además, según la documentación, en algunos fabricantes no desactiva el traspaso en Android 12+); dejar la copia en la nube (datos personales en la cuenta de Google sin que el usuario lo decida).
+- **Consecuencias**: al cambiar de móvil con el asistente de Android (cable o transferencia directa) el progreso viaja; una restauración desde la nube instala la app vacía. Cuando exista Supabase, la sync será la vía de recuperación y esto se revisa. No se ha probado un traspaso real en un dispositivo; las reglas pasan `lintDebug` sin avisos.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5).
+- **Fuentes**: https://developer.android.com/identity/data/autobackup y https://developer.android.com/about/versions/12/behavior-changes-12 (consultadas el 2026-12-08).
+
 ### D-012 · Migraciones reales de Room desde 2026-12-08
 
 - **Fecha**: 2026-12-08
