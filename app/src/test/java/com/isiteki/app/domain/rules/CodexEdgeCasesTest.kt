@@ -2,6 +2,13 @@ package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.testing.EVERY_DAY
+import com.isiteki.app.testing.NOV30
+import com.isiteki.app.testing.WEEKDAYS
+import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.habit
+import com.isiteki.app.testing.logOf
+import com.isiteki.app.testing.review
 import org.junit.Test
 
 /**

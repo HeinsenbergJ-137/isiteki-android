@@ -1,4 +1,4 @@
-package com.isiteki.app.domain.rules
+package com.isiteki.app.testing
 
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Habit
@@ -7,6 +7,7 @@ import com.isiteki.app.domain.model.HabitSchedule
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
+import com.isiteki.app.domain.rules.xpFor
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 

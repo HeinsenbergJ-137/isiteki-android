@@ -1,0 +1,121 @@
+package com.isiteki.app.feature.today
+
+import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.rules.CustomHabitInput
+import com.isiteki.app.domain.rules.DayStatus
+import com.isiteki.app.domain.rules.OnboardingInput
+import com.isiteki.app.testing.FakeDatabase
+import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.dec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalTime
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TodayViewModelTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val db = FakeDatabase()
+    private val dates = FakeDateProvider(dec(6)) // domingo
+    private val repos = db.repositories(dates)
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private suspend fun onboard(): String {
+        repos.profile.completeOnboarding(
+            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.HEALTH, HabitType.NON_NEGOTIABLE), emptySet()),
+        )
+        return repos.habit.observeHabits().first().single().habit.id
+    }
+
+    private fun today() = TodayViewModel(dates, repos.profile, repos.habit, repos.log, repos.review)
+
+    /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
+    private fun TestScope.collect(flow: kotlinx.coroutines.flow.Flow<*>) {
+        backgroundScope.launch(dispatcher) { flow.collect {} }
+    }
+
+    @Test
+    fun `hoy marca en 1 toque y actualiza xp, nivel y racha en vivo`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+
+        assertThat(vm.state.value.habits.single().done).isFalse()
+        assertThat(vm.state.value.todayStatus).isEqualTo(DayStatus.PENDING)
+
+        vm.toggle(id)
+        advanceUntilIdle()
+        with(vm.state.value) {
+            assertThat(habits.single().done).isTrue()
+            assertThat(xpToday).isEqualTo(20)
+            assertThat(xpIntoLevel).isEqualTo(20)
+            assertThat(streak).isEqualTo(1)
+            assertThat(todayStatus).isEqualTo(DayStatus.DONE)
+        }
+
+        vm.toggle(id) // desmarcar el último del día
+        advanceUntilIdle()
+        assertThat(vm.state.value.streak).isEqualTo(0)
+        assertThat(vm.state.value.todayStatus).isEqualTo(DayStatus.PENDING)
+    }
+
+    @Test
+    fun `hoy cambia de dia al cruzar la medianoche y ofrece la revision`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.reviewAvailable).isFalse() // primer día: no hay ayer que revisar
+
+        dates.set(dec(7))
+        advanceUntilIdle()
+        assertThat(vm.state.value.date).isEqualTo(dec(7))
+        assertThat(vm.state.value.reviewAvailable).isTrue()
+        assertThat(vm.state.value.yesterdayStatus).isEqualTo(DayStatus.PENDING)
+    }
+
+    @Test
+    fun `toque a las 00 00 05 con la pantalla de ayer no escribe en ayer`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.date).isEqualTo(dec(6))
+
+        dates.advanceClockOnly(dec(7)) // medianoche, antes del refresco de la pantalla
+        vm.toggle(id)
+        advanceUntilIdle()
+
+        assertThat(db.logs.value).isEmpty() // ni ayer ni hoy: el toque se descarta
+        assertThat(vm.state.value.date).isEqualTo(dec(7)) // la lista se actualizó
+        assertThat(vm.state.value.notice).contains("NUEVO DÍA")
+        vm.toggle(id) // segundo toque, ya sobre el día correcto
+        advanceUntilIdle()
+        assertThat(db.activeLogs().single().localDate).isEqualTo(dec(7))
+    }
+
+    @Test
+    fun `la revision se abre para ayer segun el reloj actual`() = runTest(dispatcher) {
+        onboard()
+        val vm = today()
+        collect(vm.state)
+        dates.advanceClockOnly(dec(8))
+        assertThat(vm.reviewTarget()).isEqualTo(dec(7))
+    }
+}

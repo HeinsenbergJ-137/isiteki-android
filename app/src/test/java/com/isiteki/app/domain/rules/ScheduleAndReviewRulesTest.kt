@@ -3,6 +3,12 @@ package com.isiteki.app.domain.rules
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.testing.EVERY_DAY
+import com.isiteki.app.testing.NOV30
+import com.isiteki.app.testing.WEEKDAYS
+import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.habit
+import com.isiteki.app.testing.review
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
 import org.junit.Test

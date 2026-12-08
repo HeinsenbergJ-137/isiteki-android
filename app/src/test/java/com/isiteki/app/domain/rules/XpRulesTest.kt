@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.testing.dec
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import org.junit.Test

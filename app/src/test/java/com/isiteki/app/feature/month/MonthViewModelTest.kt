@@ -1,17 +1,15 @@
-package com.isiteki.app.ui
+package com.isiteki.app.feature.month
 
 import com.google.common.truth.Truth.assertThat
-import com.isiteki.app.data.FakeDatabase
-import com.isiteki.app.data.FakeDateProvider
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.rules.CellState
 import com.isiteki.app.domain.rules.CustomHabitInput
 import com.isiteki.app.domain.rules.OnboardingInput
-import com.isiteki.app.domain.rules.dec
-import com.isiteki.app.feature.character.CharacterViewModel
-import com.isiteki.app.feature.month.MonthViewModel
+import com.isiteki.app.testing.FakeDatabase
+import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.dec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -27,7 +25,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class MonthCharacterViewModelTest {
+class MonthViewModelTest {
 
     private val dispatcher = UnconfinedTestDispatcher()
     private val db = FakeDatabase()
@@ -88,22 +86,5 @@ class MonthCharacterViewModelTest {
         assertThat(vm.state.value.title).isEqualTo("Noviembre 2026")
         assertThat(vm.state.value.rows).isEmpty()
         assertThat(vm.state.value.canGoNext).isTrue()
-    }
-
-    @Test
-    fun `personaje refleja nivel global y atributos reales`() = runTest(dispatcher) {
-        val id = onboard()
-        val vm = CharacterViewModel(dates, repos.profile, repos.habit, repos.log, repos.review)
-        backgroundScope.launch(dispatcher) { vm.state.collect {} }
-        repos.log.setDone(id, dec(1), done = true)
-        advanceUntilIdle()
-
-        val s = vm.state.value
-        assertThat(s.name).isEqualTo("Neo")
-        assertThat(s.level).isEqualTo(1)
-        assertThat(s.totalXp).isEqualTo(20)
-        assertThat(s.attributes.map { it.area }).containsExactlyElementsIn(Area.entries).inOrder()
-        assertThat(s.attributes.first { it.area == Area.TIME }.xpIntoLevel).isEqualTo(20)
-        assertThat(s.attributes.first { it.area == Area.HEALTH }.xpIntoLevel).isEqualTo(0)
     }
 }
