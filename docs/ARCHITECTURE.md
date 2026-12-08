@@ -480,6 +480,8 @@ La opinión de Codex es un aporte; decide el equipo humano.
 
 ## 9. Plan de migración
 
+> **Estado: COMPLETADO el 2026-12-08** en la rama `refactor/arquitectura`. Se aplicaron los 27 pasos salvo el 19 (no necesario, ver §5.4). Adaptaciones: en el paso 25 un test destapó un bug de la cuadrícula del mes (un hábito archivado el mismo día del alta y sin registros ocupaba fila), arreglado en un commit `fix(month)` aparte; en el paso 26 `checkLog` se mantiene como regla general de la ventana de 2 días, que la revisión sigue usando para ayer en `planReviewWrites`, y Hoy (`setDone`) valida con la función nueva `checkTodayLog` (D-014). La tabla se conserva como registro.
+
 27 pasos. Cada uno es **un commit** que compila y pasa los tests. Salvo que se indique una dependencia, son independientes dentro de su bloque; el orden recomendado es el de la lista. Las referencias «H-n» son los hallazgos de `docs/reports/analisis-estado-actual.md`, sección 3.
 
 Marcas: **◆** toca `domain/rules` → revisión de Codex en el nivel más capaz. **⛔ D-n** bloqueado hasta la decisión humana n de §10.
