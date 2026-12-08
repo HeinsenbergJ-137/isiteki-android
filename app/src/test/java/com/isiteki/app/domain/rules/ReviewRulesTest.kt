@@ -57,6 +57,55 @@ class ReviewRulesTest {
         assertThat(reviewItems(listOf(h), emptyList(), target = dec(6)).habits).isEmpty()
     }
 
+    // ---- Momento memorable por grafemas ----
+
+    private val smile = "😀" // 1 grafema, 2 unidades UTF-16
+    private val family = "👨‍👩‍👧" // 1 grafema con ZWJ
+    private val accented = "é" // é con acento combinado: 1 grafema, 2 caracteres
+
+    @Test
+    fun `takeGraphemes corta por lo que se ve y no parte emojis ni acentos combinados`() {
+        assertThat(takeGraphemes("abc", 2)).isEqualTo("ab")
+        assertThat(takeGraphemes("abc", 3)).isEqualTo("abc")
+        assertThat(takeGraphemes("abc", 10)).isEqualTo("abc")
+        assertThat(takeGraphemes("abc", 0)).isEmpty()
+        assertThat(takeGraphemes("", 5)).isEmpty()
+        assertThat(takeGraphemes("a$smile" + "b", 2)).isEqualTo("a$smile")
+        assertThat(takeGraphemes("a$family" + "b", 2)).isEqualTo("a$family")
+        assertThat(takeGraphemes("a$accented" + "b", 2)).isEqualTo("a$accented")
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun `takeGraphemes no admite un maximo negativo`() {
+        takeGraphemes("abc", -1)
+    }
+
+    @Test
+    fun `el momento no parte un emoji en el limite`() {
+        val text = "x".repeat(MEMORABLE_MOMENT_MAX - 1) + smile + "zzz"
+        assertThat(normalizeMoment(text)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1) + smile)
+        assertThat(limitMoment(text)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1) + smile)
+        val zwj = "x".repeat(MEMORABLE_MOMENT_MAX - 1) + family + "zzz"
+        assertThat(normalizeMoment(zwj)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1) + family)
+    }
+
+    @Test
+    fun `el momento recorta despues de cortar y nunca acaba en espacio`() {
+        val text = "x".repeat(MEMORABLE_MOMENT_MAX - 1) + " siguiente"
+        assertThat(normalizeMoment(text)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1))
+        // Los espacios iniciales no gastan el límite.
+        assertThat(normalizeMoment("   " + "y".repeat(MEMORABLE_MOMENT_MAX))).hasLength(MEMORABLE_MOMENT_MAX)
+        assertThat(normalizeMoment(" \n ")).isNull()
+        assertThat(normalizeMoment("")).isNull()
+    }
+
+    @Test
+    fun `mientras se escribe el momento queda en una linea y conserva el espacio final`() {
+        assertThat(limitMoment("Cena\ncon\r\namigos ")).isEqualTo("Cena con  amigos ")
+        assertThat(limitMoment("x".repeat(200))).hasLength(MEMORABLE_MOMENT_MAX)
+        assertThat(limitMoment("")).isEmpty()
+    }
+
     // ---- planReviewWrites ----
 
     @Test

@@ -136,4 +136,22 @@ class MorningReviewViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.items.single().done).isTrue()
     }
+
+    @Test
+    fun `el momento no parte un emoji en el limite y se guarda sin espacio final`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+
+        val emoji = "😀" // 2 unidades UTF-16, 1 grafema
+        vm.setMoment("x".repeat(79) + emoji + "zzz")
+        assertThat(vm.state.value.moment).isEqualTo("x".repeat(79) + emoji)
+        vm.setMoment("Cena con ") // escribir un espacio al final sigue siendo posible
+        assertThat(vm.state.value.moment).isEqualTo("Cena con ")
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(repos.review.observeReviews().first().single().memorableMoment).isEqualTo("Cena con")
+    }
 }

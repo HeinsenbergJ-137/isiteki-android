@@ -3,6 +3,7 @@ package com.isiteki.app.domain.rules
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
+import java.text.BreakIterator
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -90,15 +91,45 @@ fun reviewAvailability(
     else -> ReviewAvailability.AVAILABLE
 }
 
-/** Máximo de caracteres del momento memorable (1 línea). */
+/** Máximo de caracteres visibles (grafemas) del momento memorable (1 línea). */
 const val MEMORABLE_MOMENT_MAX = 80
 
 /** Horas de sueño admitidas: de 0 a 16, en pasos de media hora. */
 const val SLEEP_HOURS_MAX = 16f
 
-/** Momento memorable en 1 línea: sin saltos de línea, recortado y `null` si queda vacío. */
-fun normalizeMoment(text: String?): String? =
-    text?.replace(Regex("\\s+"), " ")?.trim()?.take(MEMORABLE_MOMENT_MAX)?.ifEmpty { null }
+/**
+ * Primeros [max] grafemas de [text] (lo que el usuario ve como un carácter): nunca parte un emoji,
+ * un par sustituto ni una letra de su acento combinado.
+ */
+fun takeGraphemes(text: String, max: Int): String {
+    require(max >= 0) { "El máximo no puede ser negativo" }
+    val boundaries = BreakIterator.getCharacterInstance().apply { setText(text) }
+    var end = 0
+    repeat(max) {
+        val next = boundaries.next()
+        if (next == BreakIterator.DONE) return text
+        end = next
+    }
+    return text.substring(0, end)
+}
+
+/**
+ * Momento memorable mientras se escribe: 1 línea (los saltos pasan a espacio) y como mucho
+ * [MEMORABLE_MOMENT_MAX] grafemas. No recorta espacios, para no impedir escribir la palabra siguiente;
+ * eso lo hace [normalizeMoment] al guardar.
+ */
+fun limitMoment(text: String): String = takeGraphemes(text.replace(Regex("[\\r\\n]"), " "), MEMORABLE_MOMENT_MAX)
+
+/**
+ * Momento memorable al guardar: espacios colapsados, como mucho [MEMORABLE_MOMENT_MAX] grafemas
+ * (sin partir emojis), recortado **después** de cortar para que nunca acabe en espacio, y `null`
+ * si queda vacío.
+ */
+fun normalizeMoment(text: String?): String? {
+    if (text == null) return null
+    val oneLine = text.replace(Regex("\\s+"), " ").trimStart()
+    return takeGraphemes(oneLine, MEMORABLE_MOMENT_MAX).trim().ifEmpty { null }
+}
 
 /** Horas de sueño redondeadas a la media hora y acotadas a [0, 16]; `null` si no se indican. */
 fun normalizeSleepHours(hours: Float?): Float? =

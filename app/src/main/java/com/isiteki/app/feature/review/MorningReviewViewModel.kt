@@ -10,8 +10,8 @@ import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
-import com.isiteki.app.domain.rules.MEMORABLE_MOMENT_MAX
 import com.isiteki.app.domain.rules.ReviewAvailability
+import com.isiteki.app.domain.rules.limitMoment
 import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
@@ -156,7 +156,7 @@ class MorningReviewViewModel(
 
     fun adjustSleep(delta: Float) = editDraft { d -> d.copy(sleep = normalizeSleepHours((d.sleep ?: DEFAULT_SLEEP) + delta)) }
 
-    fun setMoment(text: String) = editDraft { d -> d.copy(moment = text.replace('\n', ' ').take(MEMORABLE_MOMENT_MAX)) }
+    fun setMoment(text: String) = editDraft { d -> d.copy(moment = limitMoment(text)) }
 
     fun confirm() {
         // Guarda síncrona: `outcome` cambia antes de lanzar la corrutina, así un doble toque
