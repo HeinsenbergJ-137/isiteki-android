@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.review
+package com.isiteki.app.feature.review
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel

@@ -10,8 +10,8 @@ import com.isiteki.app.domain.rules.CellState
 import com.isiteki.app.domain.rules.CustomHabitInput
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.dec
-import com.isiteki.app.ui.screens.character.CharacterViewModel
-import com.isiteki.app.ui.screens.month.MonthViewModel
+import com.isiteki.app.feature.character.CharacterViewModel
+import com.isiteki.app.feature.month.MonthViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first

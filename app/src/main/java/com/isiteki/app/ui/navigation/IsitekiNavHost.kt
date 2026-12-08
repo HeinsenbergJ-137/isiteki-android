@@ -30,13 +30,13 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.isiteki.app.R
+import com.isiteki.app.feature.character.CharacterScreen
+import com.isiteki.app.feature.month.MonthScreen
+import com.isiteki.app.feature.onboarding.OnboardingScreen
+import com.isiteki.app.feature.review.MorningReviewScreen
+import com.isiteki.app.feature.review.MorningReviewViewModel
+import com.isiteki.app.feature.today.TodayScreen
 import com.isiteki.app.ui.AppViewModelProvider
-import com.isiteki.app.ui.screens.character.CharacterScreen
-import com.isiteki.app.ui.screens.month.MonthScreen
-import com.isiteki.app.ui.screens.onboarding.OnboardingScreen
-import com.isiteki.app.ui.screens.review.MorningReviewScreen
-import com.isiteki.app.ui.screens.review.MorningReviewViewModel
-import com.isiteki.app.ui.screens.today.TodayScreen
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 

@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.review
+package com.isiteki.app.feature.review
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

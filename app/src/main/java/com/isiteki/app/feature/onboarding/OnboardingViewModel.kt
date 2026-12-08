@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.onboarding
+package com.isiteki.app.feature.onboarding
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.onboarding
+package com.isiteki.app.feature.onboarding
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

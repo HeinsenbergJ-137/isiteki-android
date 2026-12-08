@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.month
+package com.isiteki.app.feature.month
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.character
+package com.isiteki.app.feature.character
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

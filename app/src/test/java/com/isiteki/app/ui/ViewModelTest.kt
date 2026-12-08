@@ -10,10 +10,10 @@ import com.isiteki.app.domain.rules.CustomHabitInput
 import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.dec
-import com.isiteki.app.ui.screens.onboarding.OnboardingViewModel
-import com.isiteki.app.ui.screens.review.MorningReviewViewModel
-import com.isiteki.app.ui.screens.review.ReviewPhase
-import com.isiteki.app.ui.screens.today.TodayViewModel
+import com.isiteki.app.feature.onboarding.OnboardingViewModel
+import com.isiteki.app.feature.review.MorningReviewViewModel
+import com.isiteki.app.feature.review.ReviewPhase
+import com.isiteki.app.feature.today.TodayViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first

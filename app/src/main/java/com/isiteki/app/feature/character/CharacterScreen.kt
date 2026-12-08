@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.character
+package com.isiteki.app.feature.character
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background

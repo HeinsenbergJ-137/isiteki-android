@@ -5,12 +5,12 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.isiteki.app.container
+import com.isiteki.app.feature.character.CharacterViewModel
+import com.isiteki.app.feature.month.MonthViewModel
+import com.isiteki.app.feature.onboarding.OnboardingViewModel
+import com.isiteki.app.feature.review.MorningReviewViewModel
+import com.isiteki.app.feature.today.TodayViewModel
 import com.isiteki.app.ui.navigation.RootViewModel
-import com.isiteki.app.ui.screens.character.CharacterViewModel
-import com.isiteki.app.ui.screens.month.MonthViewModel
-import com.isiteki.app.ui.screens.onboarding.OnboardingViewModel
-import com.isiteki.app.ui.screens.review.MorningReviewViewModel
-import com.isiteki.app.ui.screens.today.TodayViewModel
 
 /** Crea los ViewModels con las dependencias de [com.isiteki.app.AppContainer] (sin Hilt ni Koin). */
 object AppViewModelProvider {

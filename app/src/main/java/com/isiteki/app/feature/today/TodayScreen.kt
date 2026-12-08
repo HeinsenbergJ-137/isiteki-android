@@ -1,4 +1,4 @@
-package com.isiteki.app.ui.screens.today
+package com.isiteki.app.feature.today
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
