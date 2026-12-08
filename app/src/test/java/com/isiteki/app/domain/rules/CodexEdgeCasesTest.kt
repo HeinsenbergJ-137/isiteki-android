@@ -50,7 +50,7 @@ class CodexEdgeCasesTest {
         val before = habit(days = EVERY_DAY)
         val after = HabitWithSchedules(
             habit = before.habit,
-            schedules = reschedule(before.schedules, "h1", WEEKDAYS, today = dec(7)),
+            schedules = reschedule(before.schedules, "h1", WEEKDAYS, from = dec(7)),
         )
         // Cumplido del 30/11 al 4/12, sáb 5 fallado (escudo), dom 6 fallado (rompe),
         // luego cumplido lun 7 a vie 11.
@@ -79,8 +79,8 @@ class CodexEdgeCasesTest {
     @Test
     fun `reprogramar dos veces el mismo dia deja una sola version`() {
         val h = habit()
-        val once = reschedule(h.schedules, "h1", WEEKDAYS, today = dec(7))
-        val twice = reschedule(once, "h1", setOf(kotlinx.datetime.DayOfWeek.MONDAY), today = dec(7))
+        val once = reschedule(h.schedules, "h1", WEEKDAYS, from = dec(7))
+        val twice = reschedule(once, "h1", setOf(kotlinx.datetime.DayOfWeek.MONDAY), from = dec(7))
         assertThat(twice.filter { it.effectiveFrom == dec(7) }).hasSize(1)
         assertThat(twice).hasSize(2)
     }

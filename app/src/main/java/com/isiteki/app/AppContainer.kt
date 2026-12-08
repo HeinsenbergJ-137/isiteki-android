@@ -44,7 +44,14 @@ class AppContainer(context: Context) {
     }
 
     val habitRepository: HabitRepository by lazy {
-        RoomHabitRepository(database.habitDao(), database.habitScheduleDao(), tx, dateProvider)
+        RoomHabitRepository(
+            database.profileDao(),
+            database.habitDao(),
+            database.habitScheduleDao(),
+            database.morningReviewDao(),
+            tx,
+            dateProvider,
+        )
     }
 
     val habitLogRepository: HabitLogRepository by lazy {

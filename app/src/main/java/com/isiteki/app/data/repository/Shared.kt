@@ -42,6 +42,12 @@ internal suspend fun reviewedDates(profileDao: ProfileDao, reviewDao: MorningRev
     return if (reviewDao.find(profile.id, date).isConfirmed()) setOf(date) else emptySet()
 }
 
+/** Último día cerrado por una revisión confirmada, o `null`. Alimenta `firstEditableDate` (D-003). */
+internal suspend fun lastReviewedDate(profileDao: ProfileDao, reviewDao: MorningReviewDao): LocalDate? {
+    val profile = profileDao.get() ?: return null
+    return reviewDao.latestConfirmedDate(profile.id)
+}
+
 /**
  * Escribe (o tumba) el registro de un hábito en un día reutilizando siempre la misma fila
  * (id determinista): marcar, desmarcar y volver a marcar nunca duplica XP.

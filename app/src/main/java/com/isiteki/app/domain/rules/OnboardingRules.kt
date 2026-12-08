@@ -2,6 +2,7 @@ package com.isiteki.app.domain.rules
 
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
+import java.text.Normalizer
 import kotlinx.datetime.LocalTime
 
 // Onboarding de 1 pantalla, objetivo < 30 s (D-006): nombre, hora de la revisión matutina,
@@ -75,9 +76,11 @@ fun canAddTemplate(selectedCount: Int): Boolean = 1 + selectedCount < ONBOARDING
 /**
  * Título de hábito normalizado: espacios (incluidos saltos de línea y tabuladores) colapsados en
  * uno y sin espacios al principio ni al final. Es la forma con la que se compara y se guarda:
- * «Leer  10» y « Leer 10 » son el mismo hábito que «Leer 10».
+ * «Leer  10» y « Leer 10 » son el mismo hábito que «Leer 10». Antes se pasa a Unicode NFC, para que
+ * una «á» escrita como «a» + acento combinante sea el mismo título que la «á» precompuesta.
  */
-fun normalizeTitle(title: String): String = title.replace(Regex("\\s+"), " ").trim()
+fun normalizeTitle(title: String): String =
+    Normalizer.normalize(title, Normalizer.Form.NFC).replace(Regex("\\s+"), " ").trim()
 
 /** Errores del formulario; vacío si se puede iniciar. */
 fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet {

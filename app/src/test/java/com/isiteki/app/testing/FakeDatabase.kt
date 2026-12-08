@@ -157,13 +157,15 @@ class FakeDatabase {
             }
             reviews.value += review.id to review
         }
+        override suspend fun latestConfirmedDate(profileId: String) =
+            reviews.value.values.filter { it.profileId == profileId && !it.sync.isDeleted }.maxOfOrNull { it.localDate }
     }
 
     fun activeLogs() = logs.value.values.filter { !it.sync.isDeleted }
 
     fun repositories(dates: DateProvider) = Repos(
         profile = RoomProfileRepository(profileDao, habitDao, scheduleDao, tx, dates),
-        habit = RoomHabitRepository(habitDao, scheduleDao, tx, dates),
+        habit = RoomHabitRepository(profileDao, habitDao, scheduleDao, reviewDao, tx, dates),
         log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
         review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
         journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao),

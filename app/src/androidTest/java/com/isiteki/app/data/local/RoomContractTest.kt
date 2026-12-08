@@ -53,7 +53,14 @@ class RoomContractTest {
     private val dates = TestDates(LocalDate(2026, 12, 6))
     private val tx = RoomTransactionRunner(db)
     private val profiles = RoomProfileRepository(db.profileDao(), db.habitDao(), db.habitScheduleDao(), tx, dates)
-    private val habits = RoomHabitRepository(db.habitDao(), db.habitScheduleDao(), tx, dates)
+    private val habits = RoomHabitRepository(
+        db.profileDao(),
+        db.habitDao(),
+        db.habitScheduleDao(),
+        db.morningReviewDao(),
+        tx,
+        dates,
+    )
 
     private fun reviews(reviewDao: MorningReviewDao = db.morningReviewDao()) = RoomMorningReviewRepository(
         db.profileDao(),
@@ -117,6 +124,17 @@ class RoomContractTest {
         // Las altas de registros escritas antes del fallo se deshicieron con la transacción.
         assertThat(db.habitLogDao().getActiveOn(LocalDate(2026, 12, 6))).isEmpty()
         assertThat(db.morningReviewDao().observeAll().first()).isEmpty()
+    }
+
+    @Test
+    fun latestConfirmedDate_devuelve_el_ultimo_dia_revisado_como_fecha() = runBlocking<Unit> {
+        profiles.completeOnboarding(input)
+        val profileId = db.profileDao().get()!!.id
+        assertThat(db.morningReviewDao().latestConfirmedDate(profileId)).isNull()
+        dates.date = LocalDate(2026, 12, 7)
+        assertThat(reviews().confirm(ReviewDraft(LocalDate(2026, 12, 6), emptySet(), emptySet(), null, null)))
+            .isEqualTo(ReviewResult.Ok)
+        assertThat(db.morningReviewDao().latestConfirmedDate(profileId)).isEqualTo(LocalDate(2026, 12, 6))
     }
 
     @Test

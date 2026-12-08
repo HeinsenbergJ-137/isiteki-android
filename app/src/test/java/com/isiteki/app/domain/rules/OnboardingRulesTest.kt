@@ -54,6 +54,15 @@ class OnboardingRulesTest {
     }
 
     @Test
+    fun `un acento combinante no esquiva el control de duplicados`() {
+        // «á» escrita como «a» + U+0301: se ve igual que la plantilla «Leer 10 páginas».
+        val decomposed = "Leer 10 páginas"
+        assertThat(normalizeTitle(decomposed)).isEqualTo("Leer 10 páginas")
+        val dup = input.copy(mainHabit = input.mainHabit.copy(title = decomposed), templateKeys = setOf("study_read"))
+        assertThat(validateOnboarding(dup)).contains(OnboardingError.DUPLICATE_TITLE)
+    }
+
+    @Test
     fun `un titulo solo con espacios cuenta como vacio`() {
         val blank = input.copy(mainHabit = input.mainHabit.copy(title = " \n\t "))
         assertThat(validateOnboarding(blank)).containsExactly(OnboardingError.HABIT_EMPTY)

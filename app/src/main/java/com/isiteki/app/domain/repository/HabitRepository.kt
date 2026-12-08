@@ -19,9 +19,12 @@ interface HabitRepository {
     /** Todos los hábitos, archivados incluidos (hacen falta para el historial y la racha). */
     fun observeHabits(): Flow<List<HabitWithSchedules>>
 
-    /** Archiva desde hoy. Los días anteriores conservan historia y XP. */
+    /**
+     * Archiva desde hoy. Los días anteriores conservan historia y XP. Si una revisión ya cerró hoy
+     * o un día posterior (reloj que retrocede), desde el día siguiente al cierre (D-003).
+     */
     suspend fun archive(habitId: String): HabitWriteResult
 
-    /** Nueva versión de programación desde hoy (D-002). */
+    /** Nueva versión de programación desde hoy (D-002), con el mismo límite de cierre que [archive]. */
     suspend fun reschedule(habitId: String, days: Set<DayOfWeek>): HabitWriteResult
 }

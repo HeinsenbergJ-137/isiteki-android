@@ -140,6 +140,22 @@ class RepositoryTest {
     }
 
     @Test
+    fun `si la medianoche cae a mitad de la escritura se deshace todo - D-014`() = runTest {
+        val (h) = setUp()
+        // Marcar: la comprobación ve el día 1, pero al terminar de escribir ya es el día 2.
+        dates.advanceAfterReads(1, dec(2))
+        assertThat(repos.log.setDone(h, dec(1), done = true)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
+        assertThat(db.logs.value).isEmpty()
+
+        // Desmarcar: lo mismo, y la marca previa sigue intacta.
+        dates.set(dec(3))
+        assertThat(repos.log.setDone(h, dec(3), done = true)).isEqualTo(LogResult.Ok)
+        dates.advanceAfterReads(1, dec(4))
+        assertThat(repos.log.setDone(h, dec(3), done = false)).isEqualTo(LogResult.Rejected(LogCheck.NOT_TODAY))
+        assertThat(db.activeLogs().map { it.localDate }).containsExactly(dec(3))
+    }
+
+    @Test
     fun `la revision sigue siendo la via para escribir en ayer`() = runTest {
         val (own) = setUp()
         dates.set(dec(2))
@@ -327,6 +343,25 @@ class RepositoryTest {
         assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs()).isEmpty()
         assertThat(db.logs.value.values.single().sync.isDeleted).isTrue()
+    }
+
+    @Test
+    fun `archivar o reprogramar nunca afecta a un dia ya cerrado por la revision`() = runTest {
+        val (own, other) = setUp() // alta el día 1
+        dates.set(dec(3))
+        assertThat(repos.review.confirm(ReviewDraft(dec(2), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        // Un cambio de zona horaria devuelve el reloj al día 2, ya cerrado.
+        dates.set(dec(2))
+
+        assertThat(repos.habit.archive(own)).isEqualTo(HabitWriteResult.Ok)
+        assertThat(repos.habit.reschedule(other, setOf(DayOfWeek.MONDAY))).isEqualTo(HabitWriteResult.Ok)
+
+        val items = repos.habit.observeHabits().first().associateBy { it.habit.id }
+        assertThat(items.getValue(own).habit.archivedOn).isEqualTo(dec(3))
+        assertThat(items.getValue(other).schedules.maxOf { it.effectiveFrom }).isEqualTo(dec(3))
+        // El día 2 (miércoles) sigue programado para los dos, como cuando se confirmó.
+        assertThat(isScheduled(items.getValue(own), dec(2))).isTrue()
+        assertThat(isScheduled(items.getValue(other), dec(2))).isTrue()
     }
 
     @Test

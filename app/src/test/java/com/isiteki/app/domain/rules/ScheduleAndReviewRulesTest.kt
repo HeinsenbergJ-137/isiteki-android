@@ -9,8 +9,15 @@ import com.isiteki.app.testing.WEEKDAYS
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.habit
 import com.isiteki.app.testing.review
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atStartOfDayIn
+import kotlinx.datetime.toLocalDateTime
 import org.junit.Test
 
 class ScheduleAndReviewRulesTest {
@@ -34,7 +41,7 @@ class ScheduleAndReviewRulesTest {
     @Test
     fun `la version vigente es la ultima con fecha efectiva anterior o igual`() {
         val h = habit()
-        val schedules = reschedule(h.schedules, "h1", setOf(DayOfWeek.MONDAY), today = dec(7))
+        val schedules = reschedule(h.schedules, "h1", setOf(DayOfWeek.MONDAY), from = dec(7))
         assertThat(scheduleOn(schedules, dec(6))!!.daysOfWeek).isEqualTo(EVERY_DAY)
         assertThat(scheduleOn(schedules, dec(7))!!.daysOfWeek).containsExactly(DayOfWeek.MONDAY)
         assertThat(scheduleOn(schedules, NOV30.previousDay())).isNull()
@@ -43,8 +50,8 @@ class ScheduleAndReviewRulesTest {
     @Test
     fun `reprogramar dos veces el mismo dia sustituye la version de ese dia y conserva las anteriores`() {
         val h = habit()
-        val first = reschedule(h.schedules, "h1", setOf(DayOfWeek.MONDAY), today = dec(7))
-        val second = reschedule(first, "h1", setOf(DayOfWeek.TUESDAY), today = dec(7))
+        val first = reschedule(h.schedules, "h1", setOf(DayOfWeek.MONDAY), from = dec(7))
+        val second = reschedule(first, "h1", setOf(DayOfWeek.TUESDAY), from = dec(7))
         assertThat(second).hasSize(2)
         assertThat(second.single { it.effectiveFrom == dec(7) }.daysOfWeek).containsExactly(DayOfWeek.TUESDAY)
         assertThat(second.single { it.effectiveFrom == NOV30 }.daysOfWeek).isEqualTo(EVERY_DAY)
@@ -53,14 +60,14 @@ class ScheduleAndReviewRulesTest {
     @Test
     fun `reprogramar el dia del alta sustituye la version inicial`() {
         val h = habit(createdOn = dec(7))
-        val result = reschedule(h.schedules, "h1", WEEKDAYS, today = dec(7))
+        val result = reschedule(h.schedules, "h1", WEEKDAYS, from = dec(7))
         assertThat(result).hasSize(1)
         assertThat(result.single().daysOfWeek).isEqualTo(WEEKDAYS)
     }
 
     @Test(expected = IllegalArgumentException::class)
     fun `no se puede reprogramar sin dias`() {
-        reschedule(emptyList(), "h1", emptySet(), today = dec(7))
+        reschedule(emptyList(), "h1", emptySet(), from = dec(7))
     }
 
     @Test
@@ -189,5 +196,41 @@ class ScheduleAndReviewRulesTest {
         assertThat(java.util.UUID.fromString(a).version()).isEqualTo(5)
         assertThat(reviewId("p", dec(7))).isNotEqualTo(logId("p", dec(7)))
         assertThat(java.util.UUID.fromString(randomId()).version()).isEqualTo(4)
+    }
+
+    // ---- Cierre por revisión y cambios de hábito ----
+
+    @Test
+    fun `los cambios de habito empiezan tras el ultimo dia cerrado`() {
+        assertThat(firstEditableDate(today = dec(7), lastReviewedDate = null)).isEqualTo(dec(7))
+        assertThat(firstEditableDate(today = dec(7), lastReviewedDate = dec(6))).isEqualTo(dec(7))
+        // Reloj que retrocede a un día ya cerrado (o anterior): el cambio empieza tras el cierre.
+        assertThat(firstEditableDate(today = dec(7), lastReviewedDate = dec(7))).isEqualTo(dec(8))
+        assertThat(firstEditableDate(today = dec(6), lastReviewedDate = dec(7))).isEqualTo(dec(8))
+    }
+
+    // ---- Ventana de revisión con horario de verano ----
+
+    private val madrid = TimeZone.of("Europe/Madrid")
+
+    private fun localDateAfter(day: LocalDate, elapsed: Duration): LocalDate =
+        day.atStartOfDayIn(madrid).plus(elapsed).toLocalDateTime(madrid).date
+
+    @Test
+    fun `la ventana se mide en dias calendario aunque cambie la hora - primavera`() {
+        // 2027-03-28: los relojes saltan de 02:00 a 03:00. De D (27) a las 00:00 de D+2 hay 47 h.
+        val d = LocalDate(2027, 3, 27)
+        assertThat(isWithinEditWindow(d, localDateAfter(d, 47.hours - 1.seconds))).isTrue()
+        assertThat(localDateAfter(d, 47.hours)).isEqualTo(LocalDate(2027, 3, 29))
+        assertThat(isWithinEditWindow(d, localDateAfter(d, 47.hours))).isFalse()
+    }
+
+    @Test
+    fun `la ventana se mide en dias calendario aunque cambie la hora - otono`() {
+        // 2027-10-31: los relojes vuelven de 03:00 a 02:00. De D (30) a las 00:00 de D+2 hay 49 h.
+        val d = LocalDate(2027, 10, 30)
+        assertThat(isWithinEditWindow(d, localDateAfter(d, 48.hours))).isTrue() // D+1, 23:00
+        assertThat(isWithinEditWindow(d, localDateAfter(d, 49.hours - 1.seconds))).isTrue()
+        assertThat(isWithinEditWindow(d, localDateAfter(d, 49.hours))).isFalse()
     }
 }

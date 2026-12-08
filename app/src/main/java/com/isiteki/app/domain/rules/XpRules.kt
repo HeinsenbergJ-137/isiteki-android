@@ -79,15 +79,16 @@ fun earnedLogs(logs: Collection<HabitLog>, today: LocalDate): List<HabitLog> = l
 /** XP total de los registros. Para la XP ganada hasta hoy, filtrar antes con [earnedLogs]. */
 fun totalXp(logs: Collection<HabitLog>): Int = logs.sumOf { it.xpAwarded }
 
-/** Nivel global: toda la XP sumada. */
-fun globalLevel(logs: Collection<HabitLog>): LevelInfo = levelFromXp(totalXp(logs))
+/** Nivel global visto desde [today]: la XP ya ganada (D-011, ver [earnedLogs]). */
+fun globalLevel(logs: Collection<HabitLog>, today: LocalDate): LevelInfo = levelFromXp(totalXp(earnedLogs(logs, today)))
 
 /**
- * Nivel por área (atributo), con la misma fórmula que el global. Usa el área congelada en
- * cada registro ([HabitLog.areaAtLog]). Devuelve todas las áreas, también las que no tienen XP.
+ * Nivel por área (atributo) visto desde [today], con la misma fórmula que el global y solo con la
+ * XP ya ganada (D-011, ver [earnedLogs]). Usa el área congelada en cada registro
+ * ([HabitLog.areaAtLog]). Devuelve todas las áreas, también las que no tienen XP.
  */
-fun areaLevels(logs: Collection<HabitLog>): Map<Area, LevelInfo> {
-    val xpByArea = logs.groupBy { it.areaAtLog }.mapValues { (_, l) -> totalXp(l) }
+fun areaLevels(logs: Collection<HabitLog>, today: LocalDate): Map<Area, LevelInfo> {
+    val xpByArea = earnedLogs(logs, today).groupBy { it.areaAtLog }.mapValues { (_, l) -> totalXp(l) }
     return Area.entries.associateWith { levelFromXp(xpByArea[it] ?: 0) }
 }
 
@@ -139,13 +140,14 @@ data class StreakInfo(
  *   anterior, nunca el de la nueva.
  *
  * @param completionDates fechas con al menos un registro (se admiten duplicados).
- * @param isOpenDay si el día sigue abierto. Por defecto solo `today`; ver [isDayOpen].
+ * @param isOpenDay si el día sigue abierto. Es obligatorio: ayer sigue abierto hasta que se
+ *   confirma su revisión, y solo quien conoce las revisiones puede decirlo (ver [isDayOpen]).
  */
 fun computeStreak(
     completionDates: Collection<LocalDate>,
     today: LocalDate,
+    isOpenDay: (LocalDate) -> Boolean,
     isScheduledDay: (LocalDate) -> Boolean = { true },
-    isOpenDay: (LocalDate) -> Boolean = { it == today },
 ): StreakInfo {
     val done = completionDates.filter { it <= today }.toSet()
     val first = done.minOrNull()

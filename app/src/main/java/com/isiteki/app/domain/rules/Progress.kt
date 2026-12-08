@@ -46,7 +46,7 @@ fun computeProgress(
         today = today,
         totalXp = total,
         global = levelFromXp(total),
-        areas = areaLevels(earned),
+        areas = areaLevels(logs, today),
         streak = computeStreak(
             completionDates = earned.map { it.localDate },
             today = today,

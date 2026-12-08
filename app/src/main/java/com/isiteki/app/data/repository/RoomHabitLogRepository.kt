@@ -33,13 +33,23 @@ class RoomHabitLogRepository(
     override fun observeLogs(): Flow<List<HabitLog>> =
         logDao.observeActive().map { list -> list.map { it.toDomain() } }
 
-    override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult = tx.inTransaction {
-        val item = loadHabit(habitDao, scheduleDao, habitId) ?: return@inTransaction LogResult.UnknownHabit
-        val today = dates.currentDate()
-        // Solo hoy (D-014): ayer se corrige únicamente en la revisión matutina.
-        val check = checkTodayLog(item, date, today, reviewedDates(profileDao, reviewDao, date))
-        if (check != LogCheck.OK) return@inTransaction LogResult.Rejected(check)
-        writeLog(logDao, item, date, done, fromReview = false, now = dates.nowMillis())
-        LogResult.Ok
+    override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult = try {
+        tx.inTransaction {
+            val item = loadHabit(habitDao, scheduleDao, habitId) ?: return@inTransaction LogResult.UnknownHabit
+            val today = dates.currentDate()
+            // Solo hoy (D-014): ayer se corrige únicamente en la revisión matutina.
+            val check = checkTodayLog(item, date, today, reviewedDates(profileDao, reviewDao, date))
+            if (check != LogCheck.OK) return@inTransaction LogResult.Rejected(check)
+            writeLog(logDao, item, date, done, fromReview = false, now = dates.nowMillis())
+            // El instante decisivo es el final de la escritura: si la medianoche cayó mientras se
+            // escribía, se deshace todo y el toque se recupera en la revisión (D-014).
+            if (dates.currentDate() != today) throw DayChangedDuringWrite()
+            LogResult.Ok
+        }
+    } catch (_: DayChangedDuringWrite) {
+        LogResult.Rejected(LogCheck.NOT_TODAY)
     }
+
+    /** Fuerza el rollback de la transacción cuando el día cambia a mitad de la escritura. */
+    private class DayChangedDuringWrite : RuntimeException()
 }

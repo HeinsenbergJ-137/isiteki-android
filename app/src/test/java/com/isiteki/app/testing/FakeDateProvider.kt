@@ -26,7 +26,27 @@ class FakeDateProvider(start: LocalDate) : DateProvider {
         clock = date
     }
 
+    private var advanceAfterReads: Pair<Int, LocalDate>? = null
+
+    /**
+     * Cambia el reloj a [date] justo después de la lectura número [reads] (contando desde ahora):
+     * simula una medianoche que cae a mitad de una operación.
+     */
+    fun advanceAfterReads(reads: Int, date: LocalDate) {
+        advanceAfterReads = reads to date
+    }
+
     /** Como el real: lee el reloj y publica el resultado. */
-    override fun currentDate(): LocalDate = clock.also { _today.value = it }
+    override fun currentDate(): LocalDate = clock.also {
+        _today.value = it
+        advanceAfterReads?.let { (left, next) ->
+            if (left <= 1) {
+                clock = next
+                advanceAfterReads = null
+            } else {
+                advanceAfterReads = left - 1 to next
+            }
+        }
+    }
     override fun nowMillis(): Long = ++millis
 }

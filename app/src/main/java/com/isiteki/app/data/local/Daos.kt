@@ -80,6 +80,10 @@ interface MorningReviewDao {
     @Query("SELECT * FROM morning_reviews WHERE profile_id = :profileId AND local_date = :date")
     suspend fun find(profileId: String, date: LocalDate): MorningReviewEntity?
 
+    /** Último día cerrado por una revisión confirmada (las fechas ISO se ordenan como texto). */
+    @Query("SELECT MAX(local_date) FROM morning_reviews WHERE profile_id = :profileId AND is_deleted = 0")
+    suspend fun latestConfirmedDate(profileId: String): LocalDate?
+
     @Upsert
     suspend fun upsert(review: MorningReviewEntity)
 }
