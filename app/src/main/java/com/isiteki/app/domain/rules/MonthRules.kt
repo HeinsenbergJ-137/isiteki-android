@@ -78,7 +78,8 @@ fun completionPercent(cells: Collection<CellState>): Int? {
 
 /**
  * Construye la cuadrícula del mes. Aparecen los hábitos activos en algún día del mes
- * (alta antes de fin de mes y sin archivar antes de su inicio) y los que tengan registros en él.
+ * (alta antes de fin de mes y archivo posterior al inicio del mes **y** a su alta: uno archivado el
+ * mismo día del alta no estuvo activo nunca) y los que tengan registros en él.
  */
 fun buildMonthGrid(
     year: Int,
@@ -97,7 +98,7 @@ fun buildMonthGrid(
     val rows = habits
         .filter { item ->
             val h = item.habit
-            val activeInMonth = h.createdOn <= last && (h.archivedOn == null || h.archivedOn > first)
+            val activeInMonth = h.createdOn <= last && (h.archivedOn == null || h.archivedOn > maxOf(first, h.createdOn))
             val loggedInMonth = doneByHabit[h.id].orEmpty().any { it in first..last }
             activeInMonth || loggedInMonth
         }

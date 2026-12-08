@@ -114,4 +114,14 @@ class MonthRulesTest {
         assertThat(january.sleep[0]).isEqualTo(7f)
         assertThat(january.moments).isEmpty()
     }
+
+    @Test
+    fun `un habito archivado el mismo dia del alta solo ocupa fila si tiene registros`() {
+        // Nunca estuvo programado (D-002): sin registros, su fila serían solo puntos de «no programado».
+        val empty = habit(id = "e", createdOn = dec(7), archivedOn = dec(7))
+        val logged = habit(id = "l", createdOn = dec(7), archivedOn = dec(7))
+        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(empty, logged), listOf(logOf(logged, dec(7))), emptyList(), today = dec(9))
+        assertThat(grid.rows.map { it.habit.habit.id }).containsExactly("l")
+        assertThat(grid.rows.single().cells[6]).isEqualTo(CellState.DONE)
+    }
 }
