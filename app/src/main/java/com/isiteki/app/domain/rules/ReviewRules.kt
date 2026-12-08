@@ -1,5 +1,6 @@
 package com.isiteki.app.domain.rules
 
+import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
 import kotlinx.datetime.DateTimeUnit
@@ -123,3 +124,66 @@ data class ReviewChanges(
  */
 fun reviewCorrections(initiallyDone: Set<String>, desiredDone: Set<String>): ReviewChanges =
     ReviewChanges(toAdd = desiredDone - initiallyDone, toRemove = initiallyDone - desiredDone)
+
+/**
+ * Qué muestra la revisión de un día.
+ *
+ * @property habits hábitos que aparecen, en el orden de la pantalla Hoy.
+ * @property done ids de [habits] con registro activo ese día: lo que el usuario **ve** al abrir y
+ * la base de [reviewCorrections].
+ */
+data class ReviewItems(
+    val habits: List<HabitWithSchedules>,
+    val done: Set<String>,
+)
+
+/**
+ * Hábitos que aparecen en la revisión de [target]: los programados ese día más cualquiera con un
+ * registro activo ese día, aunque después se archivara o se reprogramara. Así un registro que
+ * cuenta XP nunca desaparece del editor y se puede retirar (D-002, D-007).
+ *
+ * @param logs registros activos (de cualquier día: solo se usan los de [target]).
+ */
+fun reviewItems(
+    habits: Collection<HabitWithSchedules>,
+    logs: Collection<HabitLog>,
+    target: LocalDate,
+): ReviewItems {
+    val loggedIds = logs.filter { it.localDate == target }.map { it.habitId }.toSet()
+    val shown = habits
+        .filter { isScheduled(it, target) || it.habit.id in loggedIds }
+        .sortedWith(compareBy({ it.habit.sortOrder }, { it.habit.title }))
+    return ReviewItems(habits = shown, done = loggedIds intersect shown.map { it.habit.id }.toSet())
+}
+
+/** Escrituras que aplica la confirmación de una revisión, ya filtradas por las reglas. */
+data class ReviewWrites(
+    val toAdd: List<HabitWithSchedules>,
+    val toRemove: List<HabitWithSchedules>,
+)
+
+/**
+ * Qué correcciones de [changes] se aplican al confirmar la revisión de [target] visto desde [today].
+ *
+ * - **Altas**: solo hábitos conocidos que [checkLog] acepta ese día (misma regla que en Hoy; la
+ *   revisión aún no está confirmada, así que el día cuenta como abierto).
+ * - **Bajas**: cualquier hábito conocido con registro activo ese día ([activeLogIds]), aunque se
+ *   archivara después: el usuario lo vio en la revisión y puede retirarlo. La ventana la valida
+ *   antes [reviewAvailability].
+ *
+ * Los ids desconocidos se ignoran. Nunca se escribe nada que no sea una corrección explícita (D-003).
+ */
+fun planReviewWrites(
+    changes: ReviewChanges,
+    habits: Collection<HabitWithSchedules>,
+    activeLogIds: Set<String>,
+    target: LocalDate,
+    today: LocalDate,
+): ReviewWrites {
+    val byId = habits.associateBy { it.habit.id }
+    return ReviewWrites(
+        toAdd = changes.toAdd.mapNotNull { byId[it] }
+            .filter { checkLog(it, target, today, reviewedDates = emptySet()) == LogCheck.OK },
+        toRemove = changes.toRemove.filter { it in activeLogIds }.mapNotNull { byId[it] },
+    )
+}

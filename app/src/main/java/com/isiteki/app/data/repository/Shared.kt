@@ -6,12 +6,14 @@ import com.isiteki.app.data.local.HabitLogDao
 import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.HabitScheduleEntity
+import com.isiteki.app.data.local.MorningReviewDao
+import com.isiteki.app.data.local.MorningReviewEntity
+import com.isiteki.app.data.local.ProfileDao
 import com.isiteki.app.data.local.SyncColumns
 import com.isiteki.app.data.local.toDomain
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.domain.rules.xpFor
-import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 
 // Ayudantes compartidos por las implementaciones Room de los repositorios. Las reglas las decide
@@ -26,6 +28,18 @@ internal fun combineHabits(habits: List<HabitEntity>, schedules: List<HabitSched
 internal suspend fun loadHabit(habitDao: HabitDao, scheduleDao: HabitScheduleDao, id: String): HabitWithSchedules? {
     val habit = habitDao.get(id) ?: return null
     return HabitWithSchedules(habit.toDomain(), scheduleDao.getForHabit(id).map { it.toDomain() })
+}
+
+/** Si la fila es una revisión confirmada: un tombstone no cierra el día. */
+internal fun MorningReviewEntity?.isConfirmed(): Boolean = this != null && !sync.isDeleted
+
+/**
+ * Días cerrados por una revisión confirmada que importan para escribir en [date]: `{date}` o nada.
+ * Alimenta `checkLog` / `isDayOpen` (D-003).
+ */
+internal suspend fun reviewedDates(profileDao: ProfileDao, reviewDao: MorningReviewDao, date: LocalDate): Set<LocalDate> {
+    val profile = profileDao.get() ?: return emptySet()
+    return if (reviewDao.find(profile.id, date).isConfirmed()) setOf(date) else emptySet()
 }
 
 /**

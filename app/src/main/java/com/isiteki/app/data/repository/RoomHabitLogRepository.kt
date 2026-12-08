@@ -36,12 +36,7 @@ class RoomHabitLogRepository(
     override suspend fun setDone(habitId: String, date: LocalDate, done: Boolean): LogResult = tx.inTransaction {
         val item = loadHabit(habitDao, scheduleDao, habitId) ?: return@inTransaction LogResult.UnknownHabit
         val today = dates.currentDate()
-        val reviewed = profileDao.get()
-            ?.let { reviewDao.find(it.id, date) }
-            ?.takeIf { !it.sync.isDeleted }
-            ?.let { setOf(date) }
-            .orEmpty()
-        val check = checkLog(item, date, today, reviewed)
+        val check = checkLog(item, date, today, reviewedDates(profileDao, reviewDao, date))
         if (check != LogCheck.OK) return@inTransaction LogResult.Rejected(check)
         writeLog(logDao, item, date, done, fromReview = false, now = dates.nowMillis())
         LogResult.Ok

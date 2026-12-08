@@ -15,7 +15,7 @@ import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
-import com.isiteki.app.domain.rules.scheduledOn
+import com.isiteki.app.domain.rules.reviewItems
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.ui.formatDay
@@ -101,22 +101,15 @@ class MorningReviewViewModel(
 
     init {
         viewModelScope.launch {
-            val allHabits = habits.observeHabits().first()
-            val doneOnTarget = logs.observeLogs().first().filter { it.localDate == target }.map { it.habitId }.toSet()
-            // Programados ese día + cualquiera con registro activo (aunque se archivara después):
-            // un registro que cuenta XP nunca desaparece del editor.
-            val scheduledIds = scheduledOn(allHabits, target).map { it.habit.id }.toSet()
-            val shown = allHabits
-                .filter { it.habit.id in scheduledIds || it.habit.id in doneOnTarget }
-                .sortedWith(compareBy({ it.habit.sortOrder }, { it.habit.title }))
-            val initial = doneOnTarget intersect shown.map { it.habit.id }.toSet()
+            // Foto fija a propósito: el borrador parte de lo que había al abrir (D-003).
+            val shown = reviewItems(habits.observeHabits().first(), logs.observeLogs().first(), target)
             draft.value = Draft(
                 loaded = true,
-                items = shown.map {
+                items = shown.habits.map {
                     ReviewItem(it.habit.id, it.habit.title, it.habit.type, it.habit.area.label(), done = false)
                 },
-                initialDone = initial,
-                done = initial,
+                initialDone = shown.done,
+                done = shown.done,
             )
         }
     }
