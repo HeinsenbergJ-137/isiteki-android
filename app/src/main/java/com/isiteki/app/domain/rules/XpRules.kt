@@ -146,8 +146,8 @@ data class StreakInfo(
 fun computeStreak(
     completionDates: Collection<LocalDate>,
     today: LocalDate,
-    isOpenDay: (LocalDate) -> Boolean,
     isScheduledDay: (LocalDate) -> Boolean = { true },
+    isOpenDay: (LocalDate) -> Boolean,
 ): StreakInfo {
     val done = completionDates.filter { it <= today }.toSet()
     val first = done.minOrNull()

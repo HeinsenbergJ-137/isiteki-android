@@ -17,6 +17,18 @@
 
 Verificación tras las correcciones: `ktlintCheck testDebugUnitTest assembleDebug assembleDebugAndroidTest` pasa, 167 tests unitarios (antes 159). Los instrumentados compilan; falta ejecutarlos en el móvil.
 
+## Verificación de Codex de las correcciones
+
+Codex (`gpt-6.2-astra`, esfuerzo alto, solo lectura) revisó el commit de correcciones: **los 6 hallazgos quedan resueltos (SÍ en todos)**. Encontró 3 regresiones de gravedad baja introducidas por ese commit, corregidas también con test:
+
+| Regresión | Corrección | Test |
+|---|---|---|
+| Mes atenuaba y reordenaba un hábito con archivo de efecto futuro (tras un día cerrado). | `MonthRow.archived` se calcula en el dominio como `archivedOn <= today`, y el orden usa el mismo criterio. | `MonthRulesTest`: «un archivo con efecto futuro aun no atenua ni reordena la fila». |
+| Con NFC, un título podía caber en el campo y superar el límite en la validación, sin explicar por qué. | Nueva regla `habitTitleInput`: el campo recorta en NFC, la misma forma que mide `validateOnboarding`. | `OnboardingRulesTest`: «el campo recorta el titulo en la misma forma que mide la validacion». |
+| `computeStreak` había invertido el orden de dos parámetros del mismo tipo. | Se recupera el orden original (`isScheduledDay`, `isOpenDay`); solo se quita el valor por defecto de `isOpenDay`. | Compilación. |
+
+Verificación final: `ktlintCheck testDebugUnitTest assembleDebug assembleDebugAndroidTest` pasa, 169 tests unitarios.
+
 ## Informe original de Codex
 
 1. **MEDIA · D-014 permite una escritura de ayer si la medianoche cae dentro de la transacción.** `setDone` lee `currentDate()`, consulta el cierre y después llama a `writeLog`, que todavía busca la fila antes de escribirla. Si la primera lectura ocurre a las 23:59:59 y el día cambia durante esas consultas, la marca puede guardarse para ayer y devolver `Ok`. El test actual adelanta el reloj **antes** de entrar en `setDone`. Propongo fijar como instante decisivo la mutación de la fila, comprobar allí la fecha y devolver `NOT_TODAY` sin cambios si ya pasó la medianoche. El test debe mover el reloj dentro de la operación y cubrir tanto marcar como desmarcar. [HabitLogRepository.kt:23](../../app/src/main/java/com/isiteki/app/domain/repository/HabitLogRepository.kt:23) · [RoomHabitLogRepository.kt:38](../../app/src/main/java/com/isiteki/app/data/repository/RoomHabitLogRepository.kt:38) · [RepositoryTest.kt:125](../../app/src/test/java/com/isiteki/app/data/RepositoryTest.kt:125)

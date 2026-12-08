@@ -63,6 +63,16 @@ class OnboardingRulesTest {
     }
 
     @Test
+    fun `el campo recorta el titulo en la misma forma que mide la validacion`() {
+        // U+0958 ocupa 1 unidad, pero en NFC se descompone en 2: el campo ya recorta en NFC.
+        val field = habitTitleInput("x".repeat(HABIT_TITLE_MAX - 1) + "क़")
+        assertThat(field.length).isAtMost(HABIT_TITLE_MAX)
+        val form = input.copy(mainHabit = input.mainHabit.copy(title = field))
+        assertThat(validateOnboarding(form)).doesNotContain(OnboardingError.HABIT_TOO_LONG)
+        assertThat(habitTitleInput("Leer\n10")).isEqualTo("Leer 10")
+    }
+
+    @Test
     fun `un titulo solo con espacios cuenta como vacio`() {
         val blank = input.copy(mainHabit = input.mainHabit.copy(title = " \n\t "))
         assertThat(validateOnboarding(blank)).containsExactly(OnboardingError.HABIT_EMPTY)

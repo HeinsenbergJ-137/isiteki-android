@@ -34,6 +34,11 @@ data class MonthRow(
     val cells: List<CellState>,
     /** Cumplidos / (cumplidos + fallados) del mes, en %, o `null` si aún no hay días cerrados. */
     val percent: Int?,
+    /**
+     * Si el hábito ya está archivado visto desde hoy. Un archivo con efecto futuro (tras un día ya
+     * cerrado por la revisión, ver [firstEditableDate]) aún no cuenta.
+     */
+    val archived: Boolean,
 )
 
 data class MonthGrid(
@@ -102,11 +107,11 @@ fun buildMonthGrid(
             val loggedInMonth = doneByHabit[h.id].orEmpty().any { it in first..last }
             activeInMonth || loggedInMonth
         }
-        .sortedWith(compareBy({ it.habit.archivedOn != null }, { it.habit.sortOrder }, { it.habit.title }))
+        .sortedWith(compareBy({ isArchivedBy(it, today) }, { it.habit.sortOrder }, { it.habit.title }))
         .map { item ->
             val done = doneByHabit[item.habit.id].orEmpty()
             val cells = days.map { cellState(item, it, today, done, reviewedDates) }
-            MonthRow(item, cells, completionPercent(cells))
+            MonthRow(item, cells, completionPercent(cells), archived = isArchivedBy(item, today))
         }
 
     val sleepMap = sleepByWakeDate(reviews)
@@ -121,3 +126,7 @@ fun buildMonthGrid(
             .associate { it.reviewedDate to it.memorableMoment!! },
     )
 }
+
+/** Si [item] ya está archivado en [today]: su baja tiene efecto hoy o antes. */
+private fun isArchivedBy(item: HabitWithSchedules, today: LocalDate): Boolean =
+    item.habit.archivedOn?.let { it <= today } ?: false

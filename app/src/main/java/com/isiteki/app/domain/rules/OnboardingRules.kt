@@ -82,6 +82,14 @@ fun canAddTemplate(selectedCount: Int): Boolean = 1 + selectedCount < ONBOARDING
 fun normalizeTitle(title: String): String =
     Normalizer.normalize(title, Normalizer.Form.NFC).replace(Regex("\\s+"), " ").trim()
 
+/**
+ * Lo que admite el campo del título mientras se escribe: sin saltos de línea, en NFC y recortado a
+ * [HABIT_TITLE_MAX] sobre esa misma forma, la que mide [validateOnboarding]. Así el campo nunca
+ * acepta un título que la validación rechace por largo sin decir por qué.
+ */
+fun habitTitleInput(raw: String): String =
+    Normalizer.normalize(raw.replace('\n', ' '), Normalizer.Form.NFC).take(HABIT_TITLE_MAX)
+
 /** Errores del formulario; vacío si se puede iniciar. */
 fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet {
     val name = input.name.trim()

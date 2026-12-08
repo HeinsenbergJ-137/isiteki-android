@@ -7,13 +7,13 @@ import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.SetupResult
 import com.isiteki.app.domain.rules.CustomHabitInput
-import com.isiteki.app.domain.rules.HABIT_TITLE_MAX
 import com.isiteki.app.domain.rules.HabitTemplates
 import com.isiteki.app.domain.rules.ONBOARDING_MAX_HABITS
 import com.isiteki.app.domain.rules.OnboardingError
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.PROFILE_NAME_MAX
 import com.isiteki.app.domain.rules.canAddTemplate
+import com.isiteki.app.domain.rules.habitTitleInput
 import com.isiteki.app.domain.rules.validateOnboarding
 import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.label
@@ -62,7 +62,7 @@ class OnboardingViewModel(private val profiles: ProfileRepository) : ViewModel()
 
     fun setName(value: String) = edit { it.copy(name = value.take(PROFILE_NAME_MAX)) }
 
-    fun setHabitTitle(value: String) = edit { it.copy(habitTitle = value.replace('\n', ' ').take(HABIT_TITLE_MAX)) }
+    fun setHabitTitle(value: String) = edit { it.copy(habitTitle = habitTitleInput(value)) }
 
     fun setArea(area: Area) = edit { it.copy(habitArea = area) }
 

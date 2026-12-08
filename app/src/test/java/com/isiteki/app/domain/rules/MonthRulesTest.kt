@@ -60,6 +60,20 @@ class MonthRulesTest {
     }
 
     @Test
+    fun `un archivo con efecto futuro aun no atenua ni reordena la fila`() {
+        // Archivado con efecto el día 8 (tras un día ya cerrado), visto el día 7.
+        val first = habit(id = "a", archivedOn = dec(8)).let { it.copy(habit = it.habit.copy(sortOrder = 0)) }
+        val second = habit(id = "b").let { it.copy(habit = it.habit.copy(sortOrder = 1)) }
+        val before = buildMonthGrid(2026, Month.DECEMBER, listOf(second, first), emptyList(), emptyList(), today = dec(7))
+        assertThat(before.rows.map { it.habit.habit.id }).containsExactly("a", "b").inOrder()
+        assertThat(before.rows.first().archived).isFalse()
+
+        val after = buildMonthGrid(2026, Month.DECEMBER, listOf(second, first), emptyList(), emptyList(), today = dec(8))
+        assertThat(after.rows.map { it.habit.habit.id }).containsExactly("b", "a").inOrder()
+        assertThat(after.rows.last().archived).isTrue()
+    }
+
+    @Test
     fun `sueno alineado con el dia en que uno se despierta y momentos por dia`() {
         val h = habit()
         val reviews = listOf(

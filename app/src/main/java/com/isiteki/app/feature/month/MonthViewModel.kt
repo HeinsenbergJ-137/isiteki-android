@@ -84,7 +84,7 @@ class MonthViewModel(
                     id = row.habit.habit.id,
                     title = row.habit.habit.title,
                     type = row.habit.habit.type,
-                    archived = row.habit.habit.archivedOn != null,
+                    archived = row.archived,
                     cells = row.cells,
                     percentLabel = row.percent?.let { "$it%" } ?: "--%",
                 )
