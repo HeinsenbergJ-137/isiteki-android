@@ -202,7 +202,7 @@ private fun Grid(state: MonthUiState, onSelectDay: (Int) -> Unit) {
     }
 }
 
-/** Formas B/N: ■ cumplido · ⊠ fallado · □ sin registro · · no programado · (vacío) futuro. */
+/** Formas B/N: ■ cumplido · ⊠ fallado · □ sin registro · ▪ no programado · (vacío) futuro. */
 private fun DrawScope.drawCell(state: CellState, topLeft: Offset, cell: Float) {
     val inset = cell * 0.2f
     val box = cell - inset * 2
@@ -216,14 +216,15 @@ private fun DrawScope.drawCell(state: CellState, topLeft: Offset, cell: Float) {
             drawLine(IsitekiColors.Secondary, Offset(origin.x + box, origin.y), Offset(origin.x, origin.y + box), stroke)
         }
         CellState.PENDING -> drawRect(IsitekiColors.Secondary, origin, Size(box, box), style = Stroke(stroke))
-        CellState.NOT_SCHEDULED -> drawCircle(
-            IsitekiColors.Muted,
-            radius = 1.dp.toPx(),
-            center = Offset(
-                topLeft.x + cell / 2,
-                topLeft.y + cell / 2,
-            ),
-        )
+        CellState.NOT_SCHEDULED -> {
+            // Punto cuadrado de 2 dp centrado: formas rectas, nada de círculos (AGENTS.md).
+            val dot = 2.dp.toPx()
+            drawRect(
+                IsitekiColors.Muted,
+                Offset(topLeft.x + (cell - dot) / 2, topLeft.y + (cell - dot) / 2),
+                Size(dot, dot),
+            )
+        }
         CellState.FUTURE -> Unit
     }
 }

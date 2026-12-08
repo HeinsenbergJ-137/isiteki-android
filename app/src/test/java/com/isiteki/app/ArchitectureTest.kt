@@ -78,6 +78,13 @@ class ArchitectureTest {
     )
 
     @Test
+    fun `formas redondas y colores literales solo en ui theme`() = assertNone(
+        root.walkTopDown().filter { it.extension == "kt" && !it.invariantSeparatorsPath.contains("/ui/theme/") },
+        Regex("""Color\(0x|RoundedCornerShape|CircleShape|drawCircle|drawArc|drawOval"""),
+        "Fuera de ui/theme: colores solo de IsitekiColors y formas rectas (AGENTS.md, ARCHITECTURE.md §6.6)",
+    )
+
+    @Test
     fun `cada feature tiene su XFeature registrado en Features`() {
         val registry = File(root, "Features.kt").readText()
         File(root, "feature").listFiles { f -> f.isDirectory }.orEmpty().forEach { dir ->
