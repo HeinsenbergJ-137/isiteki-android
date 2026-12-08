@@ -53,3 +53,6 @@ val IsitekiTypography = Typography(
     labelMedium = mono(FontWeight.Normal, 12, 16, 1.0),
     labelSmall = mono(FontWeight.Normal, 10, 12, 1.0),
 )
+
+/** Cifras grandes (horas, contadores) en JetBrains Mono, al tamaño de `headlineMedium`. */
+val MonoHeadline = mono(FontWeight.Bold, 28, 32)

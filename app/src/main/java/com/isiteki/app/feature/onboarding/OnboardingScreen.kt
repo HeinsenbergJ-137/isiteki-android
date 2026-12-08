@@ -41,6 +41,7 @@ import com.isiteki.app.ui.components.SelectChip
 import com.isiteki.app.ui.label
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
+import com.isiteki.app.ui.theme.MonoHeadline
 import com.isiteki.app.ui.theme.Spacing
 
 /** Onboarding en 1 pantalla: nombre, hora de revisión, hábito propio y plantillas de 1 toque. */
@@ -85,7 +86,7 @@ fun OnboardingScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SelectChip("−", selected = false, onClick = { viewModel.shiftReviewTime(-1) })
                     Spacer(Modifier.width(Spacing.l))
-                    Text(state.reviewTimeLabel, style = MaterialTheme.typography.headlineMedium, color = IsitekiColors.White)
+                    Text(state.reviewTimeLabel, style = MonoHeadline, color = IsitekiColors.White)
                     Spacer(Modifier.width(Spacing.l))
                     SelectChip("+", selected = false, onClick = { viewModel.shiftReviewTime(1) })
                 }
