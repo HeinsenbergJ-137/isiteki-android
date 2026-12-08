@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.data.local.SyncStatus
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.ReviewDraft
@@ -21,7 +22,11 @@ import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.NOV30
 import com.isiteki.app.testing.dec
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalTime
@@ -74,6 +79,18 @@ class RepositoryTest {
         assertThat(repos.profile.completeOnboarding(input)).isEqualTo(SetupResult.AlreadySetUp)
         assertThat(db.profiles.value).hasSize(1)
         assertThat(db.habits.value).hasSize(2)
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `observeHabits nunca emite un habito sin su programacion`() = runTest {
+        val emissions = mutableListOf<List<HabitWithSchedules>>()
+        val job = launch(UnconfinedTestDispatcher(testScheduler)) { repos.habit.observeHabits().toList(emissions) }
+        setUp()
+        job.cancel()
+        assertThat(emissions.first()).isEmpty()
+        assertThat(emissions.last()).hasSize(2)
+        assertThat(emissions.flatten().all { it.schedules.isNotEmpty() }).isTrue()
     }
 
     // ---- Registro en Hoy ----

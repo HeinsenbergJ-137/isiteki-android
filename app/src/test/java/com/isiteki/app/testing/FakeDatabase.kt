@@ -6,6 +6,7 @@ import com.isiteki.app.data.local.HabitLogDao
 import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.HabitScheduleEntity
+import com.isiteki.app.data.local.HabitWithScheduleRows
 import com.isiteki.app.data.local.MorningReviewDao
 import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileDao
@@ -18,20 +19,54 @@ import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 
+/** Las cinco tablas en un único valor: una transacción se publica entera o no se publica. */
+data class Tables(
+    val profiles: Map<String, ProfileEntity> = emptyMap(),
+    val habits: Map<String, HabitEntity> = emptyMap(),
+    val schedules: Map<String, HabitScheduleEntity> = emptyMap(),
+    val logs: Map<String, HabitLogEntity> = emptyMap(),
+    val reviews: Map<String, MorningReviewEntity> = emptyMap(),
+)
+
 /**
  * Base de datos en memoria con las mismas restricciones que Room que importan aquí
- * (clave primaria, filtros de tombstone) y transacciones con rollback real: si el bloque
- * lanza, todas las tablas vuelven a su estado anterior.
+ * (clave primaria, filtros de tombstone) y transacciones como las de Room: las escrituras de
+ * una transacción se ven dentro de ella, se publican **juntas** al terminar (los observadores
+ * nunca ven un estado intermedio) y, si el bloque lanza, se descartan.
  */
 class FakeDatabase {
-    val profiles = MutableStateFlow<Map<String, ProfileEntity>>(emptyMap())
-    val habits = MutableStateFlow<Map<String, HabitEntity>>(emptyMap())
-    val schedules = MutableStateFlow<Map<String, HabitScheduleEntity>>(emptyMap())
-    val logs = MutableStateFlow<Map<String, HabitLogEntity>>(emptyMap())
-    val reviews = MutableStateFlow<Map<String, MorningReviewEntity>>(emptyMap())
+    private val state = MutableStateFlow(Tables())
+
+    /** Copia de trabajo de la transacción en curso; `null` fuera de una transacción. */
+    private var working: Tables? = null
+
+    private var current: Tables
+        get() = working ?: state.value
+        set(value) {
+            if (working != null) working = value else state.value = value
+        }
+
+    /** Vista mutable de una tabla (`db.logs.value += id to fila` sigue funcionando en los tests). */
+    inner class Table<E>(private val read: (Tables) -> Map<String, E>, private val write: (Tables, Map<String, E>) -> Tables) {
+        var value: Map<String, E>
+            get() = read(current)
+            set(rows) {
+                current = write(current, rows)
+            }
+    }
+
+    val profiles = Table({ it.profiles }, { t, r -> t.copy(profiles = r) })
+    val habits = Table({ it.habits }, { t, r -> t.copy(habits = r) })
+    val schedules = Table({ it.schedules }, { t, r -> t.copy(schedules = r) })
+    val logs = Table({ it.logs }, { t, r -> t.copy(logs = r) })
+    val reviews = Table({ it.reviews }, { t, r -> t.copy(reviews = r) })
+
+    /** Observa lo publicado (confirmado), como el InvalidationTracker de Room. */
+    private fun <T> published(read: (Tables) -> T): Flow<T> = state.map(read).distinctUntilChanged()
 
     /** Si es `true`, la siguiente escritura de revisión lanza (simula un fallo a mitad de transacción). */
     var failNextReviewWrite = false
@@ -41,28 +76,24 @@ class FakeDatabase {
 
     val tx = object : TransactionRunner {
         override suspend fun <R> inTransaction(block: suspend () -> R): R {
+            // Transacción anidada: se une a la exterior, como withTransaction.
+            if (working != null) return block()
             transactions++
-            val snapshot = listOf(profiles.value, habits.value, schedules.value, logs.value, reviews.value)
+            working = state.value
             return try {
-                block()
-            } catch (e: Throwable) {
-                @Suppress("UNCHECKED_CAST")
-                run {
-                    profiles.value = snapshot[0] as Map<String, ProfileEntity>
-                    habits.value = snapshot[1] as Map<String, HabitEntity>
-                    schedules.value = snapshot[2] as Map<String, HabitScheduleEntity>
-                    logs.value = snapshot[3] as Map<String, HabitLogEntity>
-                    reviews.value = snapshot[4] as Map<String, MorningReviewEntity>
-                }
-                throw e
+                val result = block()
+                state.value = working!!
+                result
+            } finally {
+                working = null
             }
         }
     }
 
     val profileDao = object : ProfileDao {
-        private fun first() = profiles.value.values.filter { !it.sync.isDeleted }.minByOrNull { it.sync.createdAt }
-        override fun observe(): Flow<ProfileEntity?> = profiles.map { first() }
-        override suspend fun get(): ProfileEntity? = first()
+        private fun first(t: Tables) = t.profiles.values.filter { !it.sync.isDeleted }.minByOrNull { it.sync.createdAt }
+        override fun observe(): Flow<ProfileEntity?> = published { first(it) }
+        override suspend fun get(): ProfileEntity? = first(current)
         override suspend fun insert(profile: ProfileEntity) {
             check(profile.id !in profiles.value) { "PK duplicada" }
             profiles.value += profile.id to profile
@@ -70,9 +101,14 @@ class FakeDatabase {
     }
 
     val habitDao = object : HabitDao {
-        private fun active() = habits.value.values.filter { !it.sync.isDeleted }.sortedWith(compareBy({ it.sortOrder }, { it.title }))
-        override fun observeAll(): Flow<List<HabitEntity>> = habits.map { active() }
-        override suspend fun getAll(): List<HabitEntity> = active()
+        private fun active(t: Tables) = t.habits.values.filter { !it.sync.isDeleted }.sortedWith(compareBy({ it.sortOrder }, { it.title }))
+
+        // Un único estado: hábitos y programación salen del mismo valor, como la consulta @Transaction.
+        override fun observeWithSchedules(): Flow<List<HabitWithScheduleRows>> = published { t ->
+            val byHabit = t.schedules.values.groupBy { it.habitId }
+            active(t).map { HabitWithScheduleRows(it, byHabit[it.id].orEmpty()) }
+        }
+        override suspend fun getAll(): List<HabitEntity> = active(current)
         override suspend fun get(id: String): HabitEntity? = habits.value[id]?.takeIf { !it.sync.isDeleted }
         override suspend fun upsert(habit: HabitEntity) {
             habits.value += habit.id to habit
@@ -83,7 +119,6 @@ class FakeDatabase {
         private fun active() = schedules.value.values.filter {
             !it.sync.isDeleted
         }.sortedWith(compareBy({ it.habitId }, { it.effectiveFrom }))
-        override fun observeAll(): Flow<List<HabitScheduleEntity>> = schedules.map { active() }
         override suspend fun getAll(): List<HabitScheduleEntity> = active()
         override suspend fun getForHabit(habitId: String) = active().filter { it.habitId == habitId }
         override suspend fun upsert(schedule: HabitScheduleEntity) {
@@ -97,7 +132,7 @@ class FakeDatabase {
 
     val logDao = object : HabitLogDao {
         override fun observeActive(): Flow<List<HabitLogEntity>> =
-            logs.map { m -> m.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
+            published { t -> t.logs.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
         override suspend fun getActiveOn(date: LocalDate) =
             logs.value.values.filter { it.localDate == date && !it.sync.isDeleted }
         override suspend fun find(habitId: String, date: LocalDate) =
@@ -111,7 +146,7 @@ class FakeDatabase {
 
     val reviewDao = object : MorningReviewDao {
         override fun observeAll(): Flow<List<MorningReviewEntity>> =
-            reviews.map { m -> m.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
+            published { t -> t.reviews.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
         override suspend fun find(profileId: String, date: LocalDate) =
             reviews.value.values.firstOrNull { it.profileId == profileId && it.localDate == date }
         override suspend fun upsert(review: MorningReviewEntity) {

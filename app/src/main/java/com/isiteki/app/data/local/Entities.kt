@@ -6,11 +6,13 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import androidx.room.Relation
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Habit
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitSchedule
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.domain.model.Profile
 import kotlinx.datetime.DayOfWeek
@@ -128,6 +130,17 @@ data class MorningReviewEntity(
     @Embedded val sync: SyncColumns,
 )
 
+/**
+ * Hábito con todas sus versiones de programación, leído en **una sola consulta** `@Transaction`
+ * (`HabitDao.observeWithSchedules`): nunca se observa un hábito sin las versiones escritas en la
+ * misma transacción. No es una tabla: no cambia el esquema.
+ */
+data class HabitWithScheduleRows(
+    @Embedded val habit: HabitEntity,
+    @Relation(parentColumn = "id", entityColumn = "habit_id")
+    val schedules: List<HabitScheduleEntity>,
+)
+
 fun ProfileEntity.toDomain() = Profile(id = id, name = name, startDate = startDate, reviewTime = reviewTime)
 
 fun HabitEntity.toDomain() = Habit(
@@ -147,3 +160,9 @@ fun HabitLogEntity.toDomain() = HabitLog(habitId = habitId, localDate = localDat
 
 fun MorningReviewEntity.toDomain() =
     MorningReview(reviewedDate = localDate, sleepHours = sleepHours, memorableMoment = memorableMoment)
+
+/** `@Relation` no filtra ni ordena: se quitan los tombstones y se ordena como hacía la consulta de la tabla. */
+fun HabitWithScheduleRows.toDomain() = HabitWithSchedules(
+    habit = habit.toDomain(),
+    schedules = schedules.filter { !it.sync.isDeleted }.sortedBy { it.effectiveFrom }.map { it.toDomain() },
+)

@@ -13,7 +13,7 @@ import com.isiteki.app.domain.rules.reschedule
 import com.isiteki.app.domain.rules.scheduleId
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
 import kotlinx.datetime.DayOfWeek
 
 // Implementación Room. Las reglas las decide `domain`; aquí solo se aplican dentro de
@@ -27,7 +27,7 @@ class RoomHabitRepository(
 ) : HabitRepository {
 
     override fun observeHabits(): Flow<List<HabitWithSchedules>> =
-        combine(habitDao.observeAll(), scheduleDao.observeAll(), ::combineHabits)
+        habitDao.observeWithSchedules().map { rows -> rows.map { it.toDomain() } }
 
     override suspend fun archive(habitId: String): HabitWriteResult = tx.inTransaction {
         val habit = habitDao.get(habitId) ?: return@inTransaction HabitWriteResult.UnknownHabit

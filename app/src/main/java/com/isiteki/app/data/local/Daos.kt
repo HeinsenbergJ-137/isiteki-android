@@ -3,6 +3,7 @@ package com.isiteki.app.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
@@ -25,8 +26,13 @@ interface ProfileDao {
 
 @Dao
 interface HabitDao {
+    /**
+     * Hábitos con su programación en una sola consulta: Room lee ambas tablas en la misma
+     * transacción y vuelve a emitir cuando cambia cualquiera de las dos, sin estados intermedios.
+     */
+    @Transaction
     @Query("SELECT * FROM habits WHERE is_deleted = 0 ORDER BY sort_order, title")
-    fun observeAll(): Flow<List<HabitEntity>>
+    fun observeWithSchedules(): Flow<List<HabitWithScheduleRows>>
 
     @Query("SELECT * FROM habits WHERE is_deleted = 0 ORDER BY sort_order, title")
     suspend fun getAll(): List<HabitEntity>
@@ -40,9 +46,6 @@ interface HabitDao {
 
 @Dao
 interface HabitScheduleDao {
-    @Query("SELECT * FROM habit_schedules WHERE is_deleted = 0 ORDER BY habit_id, effective_from")
-    fun observeAll(): Flow<List<HabitScheduleEntity>>
-
     @Query("SELECT * FROM habit_schedules WHERE is_deleted = 0 ORDER BY habit_id, effective_from")
     suspend fun getAll(): List<HabitScheduleEntity>
 
