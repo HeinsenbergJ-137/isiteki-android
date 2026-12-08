@@ -56,7 +56,7 @@ fun TodayScreen(
     LaunchedEffect(state.notice) {
         if (state.notice != null) {
             delay(3_000)
-            viewModel.dismissNotice()
+            viewModel.onNoticeShown()
         }
     }
     TodayContent(

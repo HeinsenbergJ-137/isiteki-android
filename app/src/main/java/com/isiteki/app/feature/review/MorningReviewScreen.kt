@@ -59,7 +59,47 @@ fun MorningReviewScreen(
             onClose()
         }
     }
+    MorningReviewContent(
+        state = state,
+        onToggle = viewModel::toggle,
+        onSetSleep = viewModel::setSleep,
+        onAdjustSleep = viewModel::adjustSleep,
+        onMomentChange = viewModel::setMoment,
+        onConfirm = viewModel::confirm,
+        onClose = onClose,
+        modifier = modifier,
+    )
+}
 
+/** Callbacks del editor de la revisión; agrupados para no arrastrar cinco lambdas por cada nivel. */
+private class EditorActions(
+    val onToggle: (String) -> Unit,
+    val onSetSleep: (Float) -> Unit,
+    val onAdjustSleep: (Float) -> Unit,
+    val onMomentChange: (String) -> Unit,
+)
+
+@Composable
+private fun MorningReviewContent(
+    state: ReviewUiState,
+    onToggle: (String) -> Unit,
+    onSetSleep: (Float) -> Unit,
+    onAdjustSleep: (Float) -> Unit,
+    onMomentChange: (String) -> Unit,
+    onConfirm: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptic = LocalHapticFeedback.current
+    val actions = EditorActions(
+        onToggle = { id ->
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            onToggle(id)
+        },
+        onSetSleep = onSetSleep,
+        onAdjustSleep = onAdjustSleep,
+        onMomentChange = onMomentChange,
+    )
     Column(
         modifier
             .fillMaxSize()
@@ -77,9 +117,7 @@ fun MorningReviewScreen(
             SectionLabel("// AYER · ${state.targetLabel}")
             when (state.phase) {
                 ReviewPhase.LOADING -> SectionLabel("// CARGANDO…")
-                ReviewPhase.EDITING, ReviewPhase.SAVING -> Editor(state, viewModel, onToggleHaptic = {
-                    haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                })
+                ReviewPhase.EDITING, ReviewPhase.SAVING -> Editor(state, actions)
                 ReviewPhase.CONFIRMED -> Closed("REVISIÓN GUARDADA", "// AYER QUEDA CERRADO", onClose)
                 ReviewPhase.EXPIRED -> Closed(
                     "REVISIÓN EXPIRADA",
@@ -91,7 +129,7 @@ fun MorningReviewScreen(
             }
         }
         if (state.phase == ReviewPhase.EDITING || state.phase == ReviewPhase.SAVING) {
-            ConfirmBar(state, viewModel::confirm)
+            ConfirmBar(state, onConfirm)
         }
     }
 }
@@ -116,7 +154,7 @@ private fun ConfirmBar(state: ReviewUiState, onConfirm: () -> Unit) {
 }
 
 @Composable
-private fun Editor(state: ReviewUiState, viewModel: MorningReviewViewModel, onToggleHaptic: () -> Unit) {
+private fun Editor(state: ReviewUiState, actions: EditorActions) {
     Spacer(Modifier.height(Spacing.xl))
     SectionLabel("// 01 MISIONES DE AYER")
     Spacer(Modifier.height(Spacing.s))
@@ -127,10 +165,7 @@ private fun Editor(state: ReviewUiState, viewModel: MorningReviewViewModel, onTo
         Row(
             Modifier
                 .fillMaxWidth()
-                .clickable(role = Role.Checkbox) {
-                    onToggleHaptic()
-                    viewModel.toggle(item.id)
-                }
+                .clickable(role = Role.Checkbox) { actions.onToggle(item.id) }
                 .padding(vertical = Spacing.m),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -154,12 +189,12 @@ private fun Editor(state: ReviewUiState, viewModel: MorningReviewViewModel, onTo
     Spacer(Modifier.height(Spacing.s))
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         QuickSleep.forEach { h ->
-            SelectChip("${h.toInt()}", selected = state.sleepHours == h, onClick = { viewModel.setSleep(h) })
+            SelectChip("${h.toInt()}", selected = state.sleepHours == h, onClick = { actions.onSetSleep(h) })
         }
     }
     Spacer(Modifier.height(Spacing.s))
     Row(verticalAlignment = Alignment.CenterVertically) {
-        SelectChip("−0.5", selected = false, onClick = { viewModel.adjustSleep(-0.5f) })
+        SelectChip("−0.5", selected = false, onClick = { actions.onAdjustSleep(-0.5f) })
         Spacer(Modifier.width(Spacing.l))
         Text(
             state.sleepLabel,
@@ -167,13 +202,13 @@ private fun Editor(state: ReviewUiState, viewModel: MorningReviewViewModel, onTo
             color = IsitekiColors.White,
         )
         Spacer(Modifier.width(Spacing.l))
-        SelectChip("+0.5", selected = false, onClick = { viewModel.adjustSleep(0.5f) })
+        SelectChip("+0.5", selected = false, onClick = { actions.onAdjustSleep(0.5f) })
     }
 
     Spacer(Modifier.height(Spacing.xl))
     SectionLabel("// 03 MOMENTO MEMORABLE (1 LÍNEA, OPCIONAL)")
     Spacer(Modifier.height(Spacing.s))
-    IsitekiTextField(value = state.moment, onValueChange = viewModel::setMoment, placeholder = "Lo mejor de ayer")
+    IsitekiTextField(value = state.moment, onValueChange = actions.onMomentChange, placeholder = "Lo mejor de ayer")
 
     Spacer(Modifier.height(Spacing.xl))
 }

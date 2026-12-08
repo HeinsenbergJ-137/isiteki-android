@@ -142,7 +142,8 @@ class TodayViewModel(
 
     private val inFlight = mutableSetOf<String>()
 
-    fun dismissNotice() {
+    /** La pantalla ya mostró el aviso: se consume (efecto de un solo uso, ARCHITECTURE.md §3.5). */
+    fun onNoticeShown() {
         notice.value = null
     }
 

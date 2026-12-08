@@ -53,7 +53,31 @@ fun OnboardingScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     LaunchedEffect(state.finished) { if (state.finished) onFinished() }
+    OnboardingContent(
+        state = state,
+        onNameChange = viewModel::setName,
+        onShiftReviewTime = viewModel::shiftReviewTime,
+        onHabitTitleChange = viewModel::setHabitTitle,
+        onAreaSelect = viewModel::setArea,
+        onTypeSelect = viewModel::setType,
+        onToggleTemplate = viewModel::toggleTemplate,
+        onStart = viewModel::start,
+        modifier = modifier,
+    )
+}
 
+@Composable
+private fun OnboardingContent(
+    state: OnboardingUiState,
+    onNameChange: (String) -> Unit,
+    onShiftReviewTime: (Int) -> Unit,
+    onHabitTitleChange: (String) -> Unit,
+    onAreaSelect: (Area) -> Unit,
+    onTypeSelect: (HabitType) -> Unit,
+    onToggleTemplate: (String) -> Unit,
+    onStart: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Column(
         modifier
             .fillMaxSize()
@@ -76,7 +100,7 @@ fun OnboardingScreen(
             Block("// 01 OPERADOR") {
                 IsitekiTextField(
                     value = state.name,
-                    onValueChange = viewModel::setName,
+                    onValueChange = onNameChange,
                     placeholder = "Tu nombre",
                     capitalization = KeyboardCapitalization.Words,
                 )
@@ -84,50 +108,24 @@ fun OnboardingScreen(
 
             Block("// 02 REVISIÓN MATUTINA") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    SelectChip("−", selected = false, onClick = { viewModel.shiftReviewTime(-1) })
+                    SelectChip("−", selected = false, onClick = { onShiftReviewTime(-1) })
                     Spacer(Modifier.width(Spacing.l))
                     Text(state.reviewTimeLabel, style = MonoHeadline, color = IsitekiColors.White)
                     Spacer(Modifier.width(Spacing.l))
-                    SelectChip("+", selected = false, onClick = { viewModel.shiftReviewTime(1) })
+                    SelectChip("+", selected = false, onClick = { onShiftReviewTime(1) })
                 }
             }
 
             Block("// 03 TU HÁBITO PRINCIPAL (OBLIGATORIO)") {
-                IsitekiTextField(value = state.habitTitle, onValueChange = viewModel::setHabitTitle, placeholder = "Ej.: Entrenar 20 min")
+                IsitekiTextField(value = state.habitTitle, onValueChange = onHabitTitleChange, placeholder = "Ej.: Entrenar 20 min")
                 Spacer(Modifier.height(Spacing.m))
-                ChipRow(Area.entries, { it.label() }, { it == state.habitArea }, viewModel::setArea)
+                ChipRow(Area.entries, { it.label() }, { it == state.habitArea }, onAreaSelect)
                 Spacer(Modifier.height(Spacing.s))
-                ChipRow(HabitType.entries, { it.label() }, { it == state.habitType }, viewModel::setType)
+                ChipRow(HabitType.entries, { it.label() }, { it == state.habitType }, onTypeSelect)
             }
 
             Block("// 04 PLANTILLAS OPCIONALES · 1 TOQUE") {
-                state.templates.forEach { t ->
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = t.enabled, role = Role.Checkbox) { viewModel.toggleTemplate(t.key) }
-                            .padding(vertical = Spacing.s),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        HabitTypeGlyph(t.type, color = if (t.enabled) IsitekiColors.White else IsitekiColors.Muted)
-                        Spacer(Modifier.width(Spacing.m))
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                t.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (t.selected) {
-                                    IsitekiColors.White
-                                } else if (t.enabled) {
-                                    IsitekiColors.Secondary
-                                } else {
-                                    IsitekiColors.Muted
-                                },
-                            )
-                            SectionLabel("${t.areaLabel} · ${t.type.label()}")
-                        }
-                        DoneBox(t.selected, size = 20.dp)
-                    }
-                }
+                state.templates.forEach { t -> TemplateRow(t, onClick = { onToggleTemplate(t.key) }) }
             }
 
             Spacer(Modifier.height(Spacing.l))
@@ -141,10 +139,39 @@ fun OnboardingScreen(
             }
             PrimaryButton(
                 text = if (state.saving) "INICIANDO…" else "INICIAR SISTEMA",
-                onClick = viewModel::start,
+                onClick = onStart,
                 enabled = state.canStart && !state.saving,
             )
         }
+    }
+}
+
+@Composable
+private fun TemplateRow(t: TemplateItem, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = t.enabled, role = Role.Checkbox, onClick = onClick)
+            .padding(vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        HabitTypeGlyph(t.type, color = if (t.enabled) IsitekiColors.White else IsitekiColors.Muted)
+        Spacer(Modifier.width(Spacing.m))
+        Column(Modifier.weight(1f)) {
+            Text(
+                t.title,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (t.selected) {
+                    IsitekiColors.White
+                } else if (t.enabled) {
+                    IsitekiColors.Secondary
+                } else {
+                    IsitekiColors.Muted
+                },
+            )
+            SectionLabel("${t.areaLabel} · ${t.type.label()}")
+        }
+        DoneBox(t.selected, size = 20.dp)
     }
 }
 
