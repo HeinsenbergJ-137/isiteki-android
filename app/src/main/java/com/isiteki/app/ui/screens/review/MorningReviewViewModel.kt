@@ -4,7 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.domain.repository.DateProvider
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
@@ -17,6 +16,7 @@ import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.scheduledOn
+import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.formatDay
 import com.isiteki.app.ui.formatSleep
 import com.isiteki.app.ui.label

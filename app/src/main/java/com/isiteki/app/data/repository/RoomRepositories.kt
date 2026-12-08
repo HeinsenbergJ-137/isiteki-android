@@ -17,7 +17,6 @@ import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.domain.model.Profile
-import com.isiteki.app.domain.repository.DateProvider
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.HabitWriteResult
@@ -42,6 +41,7 @@ import com.isiteki.app.domain.rules.reviewId
 import com.isiteki.app.domain.rules.scheduleId
 import com.isiteki.app.domain.rules.validateOnboarding
 import com.isiteki.app.domain.rules.xpFor
+import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map

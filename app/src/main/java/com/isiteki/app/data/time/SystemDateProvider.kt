@@ -1,6 +1,6 @@
 package com.isiteki.app.data.time
 
-import com.isiteki.app.domain.repository.DateProvider
+import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
