@@ -13,6 +13,7 @@ import com.isiteki.app.domain.rules.ONBOARDING_MAX_HABITS
 import com.isiteki.app.domain.rules.OnboardingError
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.PROFILE_NAME_MAX
+import com.isiteki.app.domain.rules.canAddTemplate
 import com.isiteki.app.domain.rules.validateOnboarding
 import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.label
@@ -109,7 +110,7 @@ class OnboardingViewModel(private val profiles: ProfileRepository) : ViewModel()
 
     private fun recompute() {
         val chosen = selected.value
-        val roomLeft = 1 + chosen.size < ONBOARDING_MAX_HABITS
+        val roomLeft = canAddTemplate(chosen.size)
         _state.update { s ->
             s.copy(
                 templates = HabitTemplates.map { t ->

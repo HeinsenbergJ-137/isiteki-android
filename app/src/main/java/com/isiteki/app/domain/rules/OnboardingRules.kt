@@ -66,13 +66,26 @@ data class NewHabit(
     val templateKey: String?,
 )
 
+/**
+ * Si aún cabe otra plantilla con [selectedCount] ya elegidas: el hábito propio cuenta como uno
+ * más y el total no puede pasar de [ONBOARDING_MAX_HABITS].
+ */
+fun canAddTemplate(selectedCount: Int): Boolean = 1 + selectedCount < ONBOARDING_MAX_HABITS
+
+/**
+ * Título de hábito normalizado: espacios (incluidos saltos de línea y tabuladores) colapsados en
+ * uno y sin espacios al principio ni al final. Es la forma con la que se compara y se guarda:
+ * «Leer  10» y « Leer 10 » son el mismo hábito que «Leer 10».
+ */
+fun normalizeTitle(title: String): String = title.replace(Regex("\\s+"), " ").trim()
+
 /** Errores del formulario; vacío si se puede iniciar. */
 fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet {
     val name = input.name.trim()
     if (name.isEmpty()) add(OnboardingError.NAME_EMPTY)
     if (name.length > PROFILE_NAME_MAX) add(OnboardingError.NAME_TOO_LONG)
 
-    val title = input.mainHabit.title.trim()
+    val title = normalizeTitle(input.mainHabit.title)
     if (title.isEmpty()) add(OnboardingError.HABIT_EMPTY)
     if (title.length > HABIT_TITLE_MAX) add(OnboardingError.HABIT_TOO_LONG)
 
@@ -80,15 +93,18 @@ fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet 
     if (templates.any { it == null }) add(OnboardingError.UNKNOWN_TEMPLATE)
     if (1 + input.templateKeys.size > ONBOARDING_MAX_HABITS) add(OnboardingError.TOO_MANY_HABITS)
 
-    val titles = listOf(title) + templates.filterNotNull().map { it.title }
+    val titles = (listOf(title) + templates.filterNotNull().map { it.title }).map(::normalizeTitle)
     if (title.isNotEmpty() && titles.map { it.lowercase() }.toSet().size != titles.size) {
         add(OnboardingError.DUPLICATE_TITLE)
     }
 }
 
-/** Hábitos a crear, en orden: primero el propio, luego las plantillas en el orden del catálogo. */
+/**
+ * Hábitos a crear, en orden: primero el propio (con su título normalizado, ver [normalizeTitle]),
+ * luego las plantillas en el orden del catálogo.
+ */
 fun habitsToCreate(input: OnboardingInput): List<NewHabit> {
-    val main = NewHabit(input.mainHabit.title.trim(), input.mainHabit.area, input.mainHabit.type, null)
+    val main = NewHabit(normalizeTitle(input.mainHabit.title), input.mainHabit.area, input.mainHabit.type, null)
     val templates = HabitTemplates
         .filter { it.key in input.templateKeys }
         .map { NewHabit(it.title, it.area, it.type, it.key) }
