@@ -1,5 +1,7 @@
 # Plan técnico · Fase 2 · Bloque 1
 
+> **Documento histórico.** Se conserva como registro del plan del Bloque 1. Partes quedaron sustituidas: el onboarding de 5 pasos (D-006), el «Mes placeholder» (D-008) y las pestañas, el perfil en Room y la migración destructiva temporal (D-009). La estructura de código vigente está en `docs/ARCHITECTURE.md`; las decisiones, en `docs/DECISIONS.md`.
+
 **Alcance**: capa de datos + onboarding de 1 pantalla (< 30 s) + pantalla Hoy + revisión matutina de ayer.
 **Estado**: APROBADO con cambios tras la auditoría de Codex CLI (2026-12-07). La sección **«Cambios aprobados tras la auditoría»** manda sobre el resto del documento cuando haya contradicción.
 **Fecha**: 2026-12-07
