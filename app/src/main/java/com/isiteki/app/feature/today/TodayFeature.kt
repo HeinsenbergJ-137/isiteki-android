@@ -42,6 +42,7 @@ object TodayFeature : Feature {
                 onOpenSettings = { nav.open(Routes.SETTINGS) },
                 onOpenReview = { target -> nav.open(Routes.review(target)) },
                 onOpenPlan = { date -> nav.open(Routes.plan(date)) },
+                onOpenMonth = { nav.openTab(Routes.MONTH) },
                 resultNotice = resultNotice,
                 onResultNoticeShown = { handle[Routes.NOTICE_RESULT] = null },
             )

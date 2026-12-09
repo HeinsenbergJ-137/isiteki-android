@@ -87,9 +87,9 @@ internal fun TodayPage(state: TodayUiState, actions: TodayActions, streakFx: Str
         if (state.planToday && date != null) {
             item { PlanLine("PLANIFICA HOY · 30 s ›", IsitekiColors.White) { actions.openPlan(date) } }
         }
-        item { SectionTitle("HOY  ${state.todayCount}", action = "+ AÑADIR", onAction = actions.add) }
-        if (!state.loading && state.habits.isEmpty() && state.weekly.isEmpty() && state.skipped.isEmpty()) {
-            item { EmptyToday(actions.add) }
+        item { SectionTitle("HOY  ${state.todayCount}") }
+        if (state.noHabitsToday) {
+            item { EmptyToday(actions.openMonth) }
         }
         items(state.habits, key = { "d-${it.id}" }) { row(it) }
         if (state.weekly.isNotEmpty()) {

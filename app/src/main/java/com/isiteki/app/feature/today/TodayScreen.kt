@@ -51,6 +51,7 @@ fun TodayScreen(
     onOpenSettings: () -> Unit,
     onOpenReview: (LocalDate) -> Unit,
     onOpenPlan: (LocalDate) -> Unit,
+    onOpenMonth: () -> Unit,
     resultNotice: String?,
     onResultNoticeShown: () -> Unit,
     modifier: Modifier = Modifier,
@@ -68,7 +69,7 @@ fun TodayScreen(
         actions = TodayActions(
             toggle = viewModel::toggle,
             openSolo = viewModel::openSolo,
-            add = viewModel::openNewHabit,
+            openMonth = onOpenMonth,
             openSettings = onOpenSettings,
             openFullReview = onOpenReview,
             openPlan = onOpenPlan,
@@ -116,7 +117,8 @@ internal class TodayActions(
     val toggle: (String, LocalDate, Boolean, Boolean) -> Unit,
     /** Toque en el nombre de un hábito de HOY: hoja «Solo hoy». */
     val openSolo: (String) -> Unit,
-    val add: () -> Unit,
+    /** `IR A MES` del estado vacío: los hábitos se gestionan en Mes (D-031). */
+    val openMonth: () -> Unit,
     val openSettings: () -> Unit,
     /** Abre la revisión del día que muestra la pestaña AYER (capturado al pintarla). */
     val openFullReview: (LocalDate) -> Unit,

@@ -489,35 +489,27 @@ class TodayViewModelTest {
     // ---- Añadir, editar y archivar ----
 
     @Test
-    fun `añadir un habito con los valores por defecto`() = runTest(dispatcher) {
-        onboard()
+    fun `sin habitos hoy sale el estado vacio que lleva a Mes`() = runTest(dispatcher) {
+        val id = onboard()
         val vm = today()
         collect(vm.state)
-        vm.openNewHabit()
-        with(vm.state.value.editor!!) {
-            assertThat(isNew).isTrue()
-            assertThat(errors).containsExactly(HabitDraftError.NAME_EMPTY)
-            assertThat(draft.area).isEqualTo(Area.MIND)
-            assertThat(draft.type).isEqualTo(HabitType.ASPIRATIONAL)
-            assertThat(draft.minutes).isEqualTo(30)
+        assertThat(vm.state.value.noHabitsToday).isFalse()
+        vm.openEditHabit(id)
+        vm.askArchive()
+        vm.confirmArchive()
+        advanceUntilIdle()
+        with(vm.state.value) {
+            assertThat(habits).isEmpty()
+            assertThat(noHabitsToday).isTrue()
         }
-        vm.saveEditor() // sin nombre no guarda
-        assertThat(repos.habit.observeHabits().first()).hasSize(1)
-
-        vm.updateDraft(vm.state.value.editor!!.draft.copy(name = "Leer", cadence = Cadence.TimesPerWeek(3)))
-        vm.saveEditor()
-        assertThat(vm.state.value.editor).isNull()
-        // Creado en domingo: semana parcial (D-020), d = 1 y ceil(3 × 1 / 7) = 1.
-        assertThat(vm.state.value.weekly.single { it.title == "Leer" }.weekly).isEqualTo("0/1")
-        assertThat(vm.state.value.weekly.single { it.title == "Leer" }.partialWeek).isTrue()
     }
 
     @Test
     fun `el nombre se corta a 40 caracteres mientras se escribe`() = runTest(dispatcher) {
-        onboard()
+        val id = onboard()
         val vm = today()
         collect(vm.state)
-        vm.openNewHabit()
+        vm.openEditHabit(id)
         vm.updateDraft(vm.state.value.editor!!.draft.copy(name = "x".repeat(50)))
         assertThat(vm.state.value.editor!!.draft.name).hasLength(40)
     }
@@ -639,23 +631,26 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun `un doble toque en GUARDAR crea un solo habito`() = runTest(dispatcher) {
-        onboard()
+    fun `un doble toque en GUARDAR guarda una sola vez`() = runTest(dispatcher) {
+        val id = onboard()
+        var calls = 0
         val slow = object : HabitRepository by repos.habit {
-            override suspend fun create(draft: HabitDraft): HabitWriteResult {
+            override suspend fun update(habitId: String, draft: HabitDraft): HabitWriteResult {
+                calls += 1
                 delay(100)
-                return repos.habit.create(draft)
+                return repos.habit.update(habitId, draft)
             }
         }
         val vm = today(habits = slow)
         collect(vm.state)
-        vm.openNewHabit()
+        vm.openEditHabit(id)
         vm.updateDraft(vm.state.value.editor!!.draft.copy(name = "Leer"))
         vm.saveEditor()
         assertThat(vm.state.value.editor!!.canSave).isFalse()
         vm.saveEditor()
         advanceUntilIdle()
-        assertThat(repos.habit.observeHabits().first()).hasSize(2)
+        assertThat(calls).isEqualTo(1)
+        assertThat(repos.habit.observeHabits().first().single().habit.title).isEqualTo("Leer")
     }
 
     @Test
