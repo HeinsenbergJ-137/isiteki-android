@@ -27,6 +27,7 @@ object TodayFeature : Feature {
                 c.habitRepository,
                 c.dayPlanRepository,
                 c.settingsRepository,
+                c.soundPlayer,
                 c.dateProvider,
             )
         }

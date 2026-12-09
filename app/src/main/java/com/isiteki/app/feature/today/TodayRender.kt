@@ -89,7 +89,9 @@ internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
         streakHelpOpen = t.streakHelpOpen,
         editor = t.editor,
         micro = t.micro,
+        dayCounts = t.dayCounts,
         fullDay = t.fullDay,
+        celebrationNotice = t.celebrationNotice,
         notice = t.notice,
     )
 }

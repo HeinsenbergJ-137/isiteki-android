@@ -69,7 +69,7 @@ internal fun DayTabs(selected: Int, yesterdayDot: Boolean, onSelect: (Int) -> Un
 }
 
 @Composable
-internal fun TodayPage(state: TodayUiState, actions: TodayActions, streakScale: Float) {
+internal fun TodayPage(state: TodayUiState, actions: TodayActions, streakFx: StreakFx) {
     val date = state.date
     val row: @Composable (HabitRowUi) -> Unit = { row ->
         HabitRow(
@@ -83,7 +83,7 @@ internal fun TodayPage(state: TodayUiState, actions: TodayActions, streakScale: 
         )
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl)) {
-        item { StreakBlock(state, streakScale, actions.openStreakHelp) }
+        item { StreakBlock(state, streakFx, actions.openStreakHelp) }
         if (state.planToday && date != null) {
             item { PlanLine("PLANIFICA HOY · 30 s ›", IsitekiColors.White) { actions.openPlan(date) } }
         }

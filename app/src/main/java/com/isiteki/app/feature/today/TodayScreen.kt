@@ -1,7 +1,9 @@
 package com.isiteki.app.feature.today
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,9 +79,11 @@ fun TodayScreen(
             microShown = viewModel::onMicroShown,
             microHaptic = viewModel::onMicroHaptic,
             fullDayShown = viewModel::onFullDayShown,
+            dayCountsShown = viewModel::onDayCountsShown,
         ),
         modifier = modifier,
     )
+    SystemNotice(state.celebrationNotice, onShown = viewModel::onCelebrationNoticeShown)
     SystemNotice(resultNotice?.let { SystemNoticeUi(RESULT_NOTICE_ID, it) }, onShown = { onResultNoticeShown() })
     state.solo?.let { solo ->
         SoloTodaySheet(
@@ -125,23 +129,12 @@ internal class TodayActions(
     val microShown: (Long) -> Unit,
     val microHaptic: (Long) -> Unit,
     val fullDayShown: () -> Unit,
+    val dayCountsShown: () -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TodayContent(state: TodayUiState, actions: TodayActions, modifier: Modifier = Modifier) {
-    val streakScale = remember { Animatable(1f) }
-    LaunchedEffect(state.fullDay) {
-        if (state.fullDay) {
-            streakScale.animateTo(
-                1f,
-                keyframes {
-                    durationMillis = 600
-                    1.15f at 300
-                },
-            )
-        }
-    }
+    val streakFx = rememberStreakFx(state.fullDay, actions.fullDayShown)
     val pager = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
@@ -153,29 +146,62 @@ private fun TodayContent(state: TodayUiState, actions: TodayActions, modifier: M
                 onSelect = { page -> scope.launch { pager.animateScrollToPage(page) } },
             )
             HorizontalPager(state = pager, modifier = Modifier.weight(1f), verticalAlignment = Alignment.Top) { page ->
-                if (page == TAB_TODAY) TodayPage(state, actions, streakScale.value) else YesterdayPage(state, actions)
+                if (page == TAB_TODAY) {
+                    TodayPage(state, actions, streakFx)
+                } else {
+                    YesterdayPage(state, actions)
+                }
             }
             HoursBar(state)
         }
-        FullDayOverlay(state.fullDay, actions.fullDayShown)
+        FullDayOverlay(state.dayCounts, actions.dayCountsShown)
     }
-    if (state.streakHelpOpen) {
-        ModalBottomSheet(
-            onDismissRequest = actions.closeStreakHelp,
-            shape = RectangleShape,
-            containerColor = IsitekiColors.Surface,
-            dragHandle = null,
+    if (state.streakHelpOpen) StreakHelpSheet(actions.closeStreakHelp)
+}
+
+/** Hoja con la explicación de la racha. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StreakHelpSheet(onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RectangleShape,
+        containerColor = IsitekiColors.Surface,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier.padding(horizontal = SideMargin, vertical = Spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            Column(
-                Modifier.padding(horizontal = SideMargin, vertical = Spacing.xl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.m),
-            ) {
-                STREAK_EXPLANATION.forEach { line ->
-                    Text(line, style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
-                }
+            STREAK_EXPLANATION.forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
             }
         }
     }
+}
+
+/** Día completo (D-030): el número de la racha crece un instante y una franja de brillo lo recorre. */
+@Composable
+private fun rememberStreakFx(fullDay: Boolean, onShown: () -> Unit): StreakFx {
+    val streakScale = remember { Animatable(1f) }
+    val streakGlow = remember { Animatable(0f) }
+    LaunchedEffect(fullDay) {
+        if (fullDay) {
+            launch {
+                streakScale.animateTo(
+                    1f,
+                    keyframes {
+                        durationMillis = 600
+                        1.15f at 300
+                    },
+                )
+            }
+            streakGlow.snapTo(0f)
+            streakGlow.animateTo(1f, tween(900, easing = LinearEasing))
+            onShown()
+        }
+    }
+    return StreakFx(streakScale.value, streakGlow.value)
 }
 
 /** JetBrains Mono a [size] sp. */

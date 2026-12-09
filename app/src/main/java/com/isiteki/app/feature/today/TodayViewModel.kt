@@ -14,14 +14,17 @@ import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.PlanResult
 import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.repository.SoundPlayer
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.NEW_HABIT_DEFAULTS
-import com.isiteki.app.domain.rules.completionMessage
+import com.isiteki.app.domain.rules.celebrationFor
+import com.isiteki.app.domain.rules.celebrationLine
 import com.isiteki.app.domain.rules.dayCompletion
 import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.domain.rules.formatDuration
 import com.isiteki.app.domain.rules.habitNameInput
-import com.isiteki.app.domain.rules.lateCompletionMessage
+import com.isiteki.app.domain.rules.isFirstOfDay
+import com.isiteki.app.domain.rules.isLateMark
 import com.isiteki.app.domain.rules.planWithMinutes
 import com.isiteki.app.domain.rules.planWithTime
 import com.isiteki.app.domain.rules.validateHabitDraft
@@ -45,6 +48,7 @@ class TodayViewModel(
     private val habits: HabitRepository,
     private val plans: DayPlanRepository,
     private val settings: SettingsRepository,
+    private val sounds: SoundPlayer,
     dates: DateProvider,
 ) : ViewModel() {
 
@@ -58,8 +62,9 @@ class TodayViewModel(
     /** Planes vistos en el último estado (para cambiar «solo hoy» a partir del plan actual). */
     private var latestPlans: List<DayPlan> = emptyList()
 
-    /** Días ya celebrados en esta sesión: se reclaman antes de mostrar nada (dos toques seguidos, una celebración). */
+    /** Días ya celebrados en esta sesión (completo y «DÍA QUE CUENTA»): se reclaman antes de mostrar nada. */
     private val celebratedDays = mutableSetOf<LocalDate>()
+    private val countedDays = mutableSetOf<LocalDate>()
 
     val state: StateFlow<TodayUiState> = combine(
         journal.observe(),
@@ -107,31 +112,27 @@ class TodayViewModel(
 
     /**
      * Celebra a partir del estado ya escrito, no del que había al tocar: los minutos y el área son
-     * los congelados en el registro, y el «DÍA QUE CUENTA» sale aunque las dos últimas filas se
-     * marquen tan seguidas que ninguna viera la otra.
+     * los congelados en el registro, y el día completo sale aunque las dos últimas filas se marquen
+     * tan seguidas que ninguna viera la otra. El tamaño lo decide el dominio ([celebrationFor], D-030).
      */
     private suspend fun celebrate(habitId: String, date: LocalDate, fromYesterdayTab: Boolean) {
         val after = journal.observe().first()
         val log = after.logs.firstOrNull { it.habitId == habitId && it.localDate == date } ?: return
-        // Marcado tarde (ayer): recompensa menor, sin vibración y nunca «DÍA QUE CUENTA».
-        val late = fromYesterdayTab || date < after.today
-        val fullDay = !late &&
-            date == after.today &&
-            dayCompletion(after.habits, after.logs, date).isFull &&
-            latestSettings.fullDayCelebratedOn != date &&
-            celebratedDays.add(date)
-        transient.value = transient.value.copy(
-            micro = MicroCelebration(
-                id = ++celebrationSeq,
-                habitId = habitId,
-                badge = "+${formatDuration(log.minutes.toLong())}",
-                message = if (late) lateCompletionMessage(log.minutes, log.areaAtLog) else completionMessage(log.minutes, log.areaAtLog),
-                late = late,
-                date = date,
-            ),
-            fullDay = transient.value.fullDay || fullDay,
+        val c = celebrationFor(
+            late = isLateMark(date, after.today, fromYesterdayTab),
+            firstOfDay = isFirstOfDay(after.logs, date) && date !in countedDays,
+            completesDay = dayCompletion(after.habits, after.logs, date).isFull &&
+                latestSettings.fullDayCelebratedOn != date &&
+                date !in celebratedDays,
+            soundOn = latestSettings.soundsEnabled && sounds.isRingerAudible(),
         )
-        if (fullDay) settings.markFullDayCelebrated(date)
+        // Se reclaman antes de suspender: dos toques seguidos, una sola celebración por día.
+        if (c.dayCounts) countedDays.add(date)
+        if (c.fullDay) celebratedDays.add(date)
+        c.sound?.let(sounds::play)
+        val line = celebrationLine(c, after.habits.firstOrNull { it.habit.id == habitId }, after.logs, date)
+        transient.value = transient.value.withCelebration(c, log, ++celebrationSeq, line)
+        if (c.fullDay) settings.markFullDayCelebrated(date)
     }
 
     /** La fila ya vibró: no vuelve a vibrar si se recompone (p. ej., al deslizar entre pestañas). */
@@ -146,6 +147,14 @@ class TodayViewModel(
 
     fun onFullDayShown() {
         transient.value = transient.value.copy(fullDay = false)
+    }
+
+    fun onDayCountsShown() {
+        transient.value = transient.value.copy(dayCounts = false)
+    }
+
+    fun onCelebrationNoticeShown(id: Long) {
+        if (transient.value.celebrationNotice?.id == id) transient.value = transient.value.copy(celebrationNotice = null)
     }
 
     // ---- Hojas ----

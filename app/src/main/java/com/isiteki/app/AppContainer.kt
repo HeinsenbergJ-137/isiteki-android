@@ -19,6 +19,7 @@ import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
+import com.isiteki.app.data.sound.SoundPoolPlayer
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
 import com.isiteki.app.domain.repository.DayPlanRepository
@@ -31,6 +32,7 @@ import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.repository.SoundPlayer
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.reminders.ReminderReceiver
@@ -142,6 +144,9 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             dateProvider,
         )
     }
+
+    /** Sonidos de las celebraciones (D-030). */
+    val soundPlayer: SoundPlayer by lazy { SoundPoolPlayer(appContext) }
 
     // ---- Avisos (D-029) ----
 

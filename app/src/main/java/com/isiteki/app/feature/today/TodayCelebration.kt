@@ -26,7 +26,7 @@ import com.isiteki.app.ui.theme.SpaceGrotesk
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-// ---- Celebración media: «DÍA QUE CUENTA» ----
+// ---- Celebración mediana: «DÍA QUE CUENTA» (primer hábito del día, D-030) ----
 
 /** 2 s sin bloquear: una línea de brillo baja por la pantalla y el texto aparece y se desvanece solo. */
 @Composable

@@ -10,6 +10,7 @@ import com.isiteki.app.testing.EVERY_DAY
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
+import com.isiteki.app.testing.FakeSoundPlayer
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +37,7 @@ class TodayPlanViewModelTest {
     private val dates = FakeDateProvider(dec(9)) // miércoles
     private val repos = db.repositories(dates)
     private val settings = FakeSettings()
+    private val sounds = FakeSoundPlayer()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -51,7 +53,7 @@ class TodayPlanViewModelTest {
         return all.first { it.title == "Entrenar" }.id to all.first { it.title == "Leer" }.id
     }
 
-    private fun today() = TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, settings, dates)
+    private fun today() = TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, settings, sounds, dates)
 
     private fun TestScope.collect(flow: Flow<*>) {
         backgroundScope.launch(dispatcher) { flow.collect {} }

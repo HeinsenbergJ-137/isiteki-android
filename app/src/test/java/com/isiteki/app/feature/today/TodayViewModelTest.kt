@@ -12,12 +12,14 @@ import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
+import com.isiteki.app.domain.rules.CelebrationSound
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
+import com.isiteki.app.testing.FakeSoundPlayer
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +51,7 @@ class TodayViewModelTest {
     private val dates = FakeDateProvider(dec(6)) // domingo
     private val repos = db.repositories(dates)
     private val settings = FakeSettings()
+    private val sounds = FakeSoundPlayer()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -81,7 +84,7 @@ class TodayViewModelTest {
         journal: JournalRepository = repos.journal,
         logs: HabitLogRepository = repos.log,
         habits: HabitRepository = repos.habit,
-    ) = TodayViewModel(journal, logs, habits, repos.plan, settings, dates)
+    ) = TodayViewModel(journal, logs, habits, repos.plan, settings, sounds, dates)
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
     private fun TestScope.collect(flow: Flow<*>) {
@@ -409,6 +412,80 @@ class TodayViewModelTest {
         vm.tapYesterday(id)
         assertThat(vm.state.value.micro).isNotNull()
         assertThat(vm.state.value.fullDay).isFalse()
+    }
+
+    // ---- Sonido y evidencia (D-030) ----
+
+    @Test
+    fun `el primer habito suena dia que cuenta y el ultimo dia completo`() = runTest(dispatcher) {
+        val a = onboard()
+        repos.habit.create(
+            HabitDraft("Leer", Area.MIND, HabitType.ASPIRATIONAL, 20, Cadence.Days(kotlinx.datetime.DayOfWeek.entries.toSet())),
+        )
+        val vm = today()
+        collect(vm.state)
+        val title = vm.state.value.habits.first { it.id == a }.title
+        vm.tapToday(a)
+        assertThat(sounds.played).containsExactly(CelebrationSound.DAY_COUNTS)
+        assertThat(vm.state.value.dayCounts).isTrue()
+        assertThat(vm.state.value.fullDay).isFalse()
+        assertThat(vm.state.value.celebrationNotice!!.text).isEqualTo("$title · primera vez.")
+        vm.onDayCountsShown()
+
+        vm.tapToday(vm.state.value.habits.first { it.id != a }.id)
+        assertThat(sounds.played).containsExactly(CelebrationSound.DAY_COUNTS, CelebrationSound.FULL_DAY).inOrder()
+        assertThat(vm.state.value.dayCounts).isFalse()
+        assertThat(vm.state.value.fullDay).isTrue()
+        assertThat(vm.state.value.celebrationNotice!!.text).isEqualTo("Día completo. +50 min.")
+        vm.onCelebrationNoticeShown(vm.state.value.celebrationNotice!!.id)
+        assertThat(vm.state.value.celebrationNotice).isNull()
+    }
+
+    @Test
+    fun `una marca que no es la primera ni completa suena marca`() = runTest(dispatcher) {
+        val a = onboard()
+        repos.habit.create(
+            HabitDraft("Leer", Area.MIND, HabitType.ASPIRATIONAL, 20, Cadence.Days(kotlinx.datetime.DayOfWeek.entries.toSet())),
+        )
+        repos.habit.create(
+            HabitDraft("Correr", Area.BODY, HabitType.ASPIRATIONAL, 20, Cadence.Days(kotlinx.datetime.DayOfWeek.entries.toSet())),
+        )
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(a)
+        vm.tapToday(vm.state.value.habits.first { it.id != a }.id)
+        assertThat(sounds.played.last()).isEqualTo(CelebrationSound.MARK)
+    }
+
+    @Test
+    fun `sin sonido con Sonidos apagado o el movil en silencio`() = runTest(dispatcher) {
+        val id = onboard()
+        settings.setSoundsEnabled(false)
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        assertThat(sounds.played).isEmpty()
+        // La vibración se queda.
+        assertThat(vm.state.value.micro!!.haptic).isTrue()
+
+        settings.setSoundsEnabled(true)
+        sounds.ringerAudible = false
+        vm.tapToday(id)
+        vm.tapToday(id)
+        assertThat(sounds.played).isEmpty()
+    }
+
+    @Test
+    fun `desmarcar y marcar tarde no suenan`() = runTest(dispatcher) {
+        val id = onboard()
+        dates.set(dec(7))
+        val vm = today()
+        collect(vm.state)
+        vm.tapYesterday(id)
+        assertThat(sounds.played).isEmpty()
+        assertThat(vm.state.value.celebrationNotice).isNull()
+        vm.tapYesterday(id)
+        assertThat(sounds.played).isEmpty()
     }
 
     // ---- Añadir, editar y archivar ----

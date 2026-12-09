@@ -1,8 +1,14 @@
 package com.isiteki.app.feature.today
 
+import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.rules.Celebration
 import com.isiteki.app.domain.rules.DaySetting
+import com.isiteki.app.domain.rules.completionMessage
+import com.isiteki.app.domain.rules.formatDuration
+import com.isiteki.app.domain.rules.lateCompletionMessage
 import com.isiteki.app.ui.components.EditorUi
+import com.isiteki.app.ui.components.SystemNoticeUi
 import kotlinx.datetime.LocalDate
 
 /** Fila de un hábito en una lista de un día (hoy o ayer). */
@@ -98,8 +104,12 @@ data class TodayUiState(
     val streakHelpOpen: Boolean = false,
     val editor: EditorUi? = null,
     val micro: MicroCelebration? = null,
-    /** Celebración «DÍA QUE CUENTA» pendiente de mostrar (una vez por día). */
+    /** «DÍA QUE CUENTA» pendiente de mostrar: primer hábito del día (D-030). */
+    val dayCounts: Boolean = false,
+    /** Día completo pendiente de mostrar: franja de brillo en la racha (una vez por día, D-030). */
     val fullDay: Boolean = false,
+    /** `[ SISTEMA ] Entrenar · 9 de 11 este mes.` o `[ SISTEMA ] Día completo. +3 h 45 min.` (2 s). */
+    val celebrationNotice: SystemNoticeUi? = null,
     /** Aviso puntual (toque rechazado). */
     val notice: String? = null,
 )
@@ -112,6 +122,27 @@ internal data class Transient(
     val skippedOpen: Boolean = false,
     val editor: EditorUi? = null,
     val micro: MicroCelebration? = null,
+    val dayCounts: Boolean = false,
     val fullDay: Boolean = false,
+    val celebrationNotice: SystemNoticeUi? = null,
     val notice: String? = null,
+)
+
+/**
+ * [Transient] tras marcar: celebración micro de la fila (minutos y área congelados en [log]) y, si
+ * toca, «DÍA QUE CUENTA», día completo y la ventana de sistema con [line] (evidencia o día completo).
+ */
+internal fun Transient.withCelebration(c: Celebration, log: HabitLog, id: Long, line: String?): Transient = copy(
+    micro = MicroCelebration(
+        id = id,
+        habitId = log.habitId,
+        badge = "+${formatDuration(log.minutes.toLong())}",
+        message = if (c.late) lateCompletionMessage(log.minutes, log.areaAtLog) else completionMessage(log.minutes, log.areaAtLog),
+        late = c.late,
+        date = log.localDate,
+        haptic = c.vibrate,
+    ),
+    dayCounts = dayCounts || c.dayCounts,
+    fullDay = fullDay || c.fullDay,
+    celebrationNotice = line?.let { SystemNoticeUi(id, it) } ?: celebrationNotice,
 )
