@@ -17,9 +17,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.isiteki.app.navigation.Routes
 import com.isiteki.app.ui.components.HabitEditorSheet
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SystemNotice
@@ -39,9 +42,15 @@ import com.isiteki.app.ui.theme.Spacing
  * Cada cambio guardado baja la ventana `[ SISTEMA ] Ajuste guardado.`. DEPURACIÓN al final, solo en debug.
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
+fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier, focus: String? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Editing?>(null) }
+    // Llegar con una fila pedida (VIDA → `PONER FECHA`) la abre una sola vez, con los datos ya cargados.
+    var focusHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.loaded) {
+        if (state.loaded && !focusHandled && focus == Routes.SETTINGS_FOCUS_BIRTH) editing = Editing.BirthDate
+        if (state.loaded) focusHandled = true
+    }
     var showArchived by remember { mutableStateOf(false) }
     val context = LocalContext.current
     // Al volver de los ajustes del sistema, «Avisos puntuales» pudo cambiar.

@@ -10,6 +10,15 @@ object Routes {
     const val CHARACTER = "character"
     const val SETTINGS = "settings"
 
+    /** Argumento opcional de Ajustes: la fila que se abre al llegar (p. ej. desde VIDA). */
+    const val SETTINGS_FOCUS_ARG = "focus"
+    const val SETTINGS_PATTERN = "settings?$SETTINGS_FOCUS_ARG={$SETTINGS_FOCUS_ARG}"
+
+    /** Abre la fila «Fecha de nacimiento». */
+    const val SETTINGS_FOCUS_BIRTH = "birth"
+
+    fun settings(focus: String) = "settings?$SETTINGS_FOCUS_ARG=$focus"
+
     /** Argumento de la revisión con el día revisado, en ISO `YYYY-MM-DD`. */
     const val REVIEW_DATE_ARG = "date"
     const val REVIEW = "review/{$REVIEW_DATE_ARG}"
