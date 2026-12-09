@@ -131,6 +131,7 @@ private fun Stats(state: CharacterUiState) {
                     color = IsitekiColors.White,
                 )
                 SectionLabel(if (state.name.isBlank()) "// OPERADOR" else "// ${state.name.uppercase()}")
+                state.lifeWeek?.let { SectionLabel(it) }
             }
             Column(horizontalAlignment = Alignment.End) {
                 SectionLabel("HORAS ${state.totalHours.uppercase()}")
