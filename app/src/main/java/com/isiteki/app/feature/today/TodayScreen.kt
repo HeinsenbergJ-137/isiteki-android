@@ -67,6 +67,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.R
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.rules.STREAK_EXPLANATION
+import com.isiteki.app.ui.components.HabitEditorSheet
 import com.isiteki.app.ui.components.PrimaryButton
 import com.isiteki.app.ui.components.ProgressBar
 import com.isiteki.app.ui.components.drawCross

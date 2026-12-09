@@ -3,11 +3,10 @@ package com.isiteki.app.feature.character
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.domain.rules.CustomHabitInput
-import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -38,12 +37,7 @@ class CharacterViewModelTest {
 
     private suspend fun onboard(): String {
         repos.profile.completeOnboarding(
-            OnboardingInput(
-                "Neo",
-                LocalTime(7, 30),
-                CustomHabitInput("Definir 3 prioridades", Area.MIND, HabitType.NON_NEGOTIABLE),
-                emptySet(),
-            ),
+            onboardingInput(habit = "Definir 3 prioridades", area = Area.MIND),
         )
         return repos.habit.observeHabits().first().single().habit.id
     }

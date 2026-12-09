@@ -11,12 +11,13 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 - **Tipografía** (`res/font`, licencia OFL en `licenses/`): títulos en **Space Grotesk** (Medium/Bold); números, horas, rachas y etiquetas de sistema en **JetBrains Mono** (Regular/Bold).
 - **Formas rectas** (radio 0 a 2 dp), bordes de 1 dp en `Line`, espaciado en múltiplos de 4 dp (`Spacing`).
 - Las pantallas llevan título en Space Grotesk, la etiqueta `// SISTEMA ISITEKI v0.1` en mono gris y una línea fina (`ui/components/ScreenHeader.kt`).
+- Ventanas de sistema: SystemWindow y SystemNotice; los mensajes del sistema van entre corchetes y en mono.
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-023). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-026). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
 
-- Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Hoy no muestra la semana de vida).
+- Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Hoy no muestra la semana de vida), `FutureSelf` (frase y meta en horas por área, en la tabla local `future_self`, sin sync: nunca se sube).
 - **Tiempo invertido, no XP** (D-015, `TimeRules.kt`): cada hábito vale sus minutos (5 a 240, en pasos de 5). Los minutos y el área se congelan en cada registro: cambiar el valor de un hábito no toca el pasado. Los registros con fecha futura no suman hasta su día (D-011). **La revisión matutina no da horas.**
 - **Niveles**: área `2,5 h · L · (L − 1)` (nivel 2 = 5 h, 3 = 15 h, 4 = 30 h…); global `10 h · L · (L − 1)`. Desde 1.000 h un área es **DOMINIO**. Las horas hechas se redondean hacia abajo y las que faltan hacia arriba (enteras desde 10 h, con un decimal por debajo).
 - **Semana** (`WeekRules.kt`): cuenta si llega al **70 %** (días fijos programados más objetivos semanales, cada semanal topado en su objetivo). Estados: contada, no contada, sin registro, antes de la app, actual y futura.
@@ -24,6 +25,7 @@ Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-023). La especificació
 - **Reloj de vida** (`LifeClock.kt`): 52 semanas por año (80 años = 4.160); la semana 1 es la que contiene el nacimiento y sube cada lunes.
 - **Programación versionada** (`ScheduleRules.kt`): la cadencia vive en versiones con `effectiveFrom`; editar o archivar nunca reescribe el pasado.
 - **Ventana de registro** (`ReviewRules.kt`, D-016, D-022): desde Hoy (pestañas **HOY · AYER**) y Mes se marca hoy y ayer mientras siga abierto, siempre que el hábito tocara ese día (días fijos o semanal activo); lo impone el dominio con `checkLog`. Confirmar la revisión matutina cierra ayer (la pestaña AYER queda en solo lectura), y ese cierre manda sobre el reloj local. Lo marcado tarde (en AYER) da una recompensa menor: sin vibración, `Tarde, pero cuenta.` y nunca «DÍA QUE CUENTA». `isLateLog` dice si un registro se creó un día local posterior al suyo.
+- **Onboarding** (`OnboardingRules.kt`, `OnboardingDraft.kt`, D-025): 7 pasos con valor por defecto; nombre y fecha obligatorios, mínimo 3 hábitos (más de 6 solo avisa), 4 plantillas ya marcadas. El borrador se guarda en DataStore a cada cambio. Todo se cambia después desde Ajustes.
 - **Racha** (`StreakRules.kt`): un día cuenta si tiene **al menos 1 registro** (también de un hábito semanal). Un día abierto y con compromisos sin registros es **pendiente**, no fallado. Hay **1 escudo por semana** (lunes a domingo) que salva un día fallado si hay racha activa, imputado a la **semana del día fallado**. Los días sin compromisos son neutros. El récord no se pierde nunca.
 
 ## Stack
@@ -116,7 +118,7 @@ Cómo aplicarlo:
 
 ## Roadmap
 
-- **v0.1 (ahora)**: onboarding de 1 pantalla (< 30 s), pestañas **HOY · MES · PERSONAJE**, revisión matutina, personaje animado, horas y niveles (D-015), racha con escudo, notificaciones locales.
+- **v0.1 (ahora)**: onboarding de 7 pasos (< 3 min) y Ajustes, pestañas **HOY · MES · PERSONAJE**, revisión matutina, personaje animado, horas y niveles (D-015), racha con escudo, notificaciones locales.
 - Después: cuentas con Supabase, duelo semanal entre los 2 usuarios y APK firmado.
 - **Backlog**: servidor MCP para que asistentes de IA (Claude, Codex) lean y gestionen misiones y progreso.
 
@@ -128,7 +130,8 @@ Cómo aplicarlo:
   - **Fase 3**: tiempo invertido en vez de XP, 4 áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy (D-015 a D-018, `docs/audit/codex-fase3-review-2026-12-08.md`).
   - **Fase 3.1**: fuera el perfil de prueba, modo prueba y escenarios en debug (D-019), semana parcial (D-020), migración 2 → 3 explícita (D-021), pestaña AYER (D-022) y decisiones confirmadas (D-023); revisión de Codex en `docs/audit/codex-fase3b-review-2026-12-08.md`.
 - **Pendiente de la Fase 2**: notificación de la revisión matutina (llega en la **Fase 5**, revisión, tono y avisos); animación del personaje, aviso de subida de nivel y logros (llegan en la **Fase 7**, Yo y celebraciones). Tests instrumentados: ejecutar `connectedDebugAndroidTest` en el móvil al tocar `data/local`.
-- **Siguiente: Fase 4** (onboarding completo y ajustes), cuando el equipo pegue su especificación.
+- **En la rama `feat/fase4-onboarding`, pendiente de la «Prueba en el móvil»: Fase 4** (onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA, Room v5 con `future_self`; D-025 y D-026).
+- **Siguiente: Fase 5** (revisión, tono y avisos), cuando el equipo pegue su especificación.
 
 ### Ramas y fusión
 

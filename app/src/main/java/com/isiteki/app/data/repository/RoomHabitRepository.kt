@@ -101,6 +101,17 @@ class RoomHabitRepository(
         }
     }
 
+    override suspend fun reorder(habitIds: List<String>): HabitWriteResult = tx.inTransaction {
+        val all = habitDao.getAll()
+        if (habitIds.any { id -> all.none { it.id == id } }) return@inTransaction HabitWriteResult.UnknownHabit
+        val ordered = habitIds.mapNotNull { id -> all.firstOrNull { it.id == id } } + all.filter { it.id !in habitIds }
+        val now = dates.nowMillis()
+        ordered.forEachIndexed { index, habit ->
+            if (habit.sortOrder != index) habitDao.upsert(habit.copy(sortOrder = index, sync = habit.sync.touched(now)))
+        }
+        HabitWriteResult.Ok
+    }
+
     /** Nueva versión de programación con [cadence], desde el primer día editable (D-002, D-003). */
     private suspend fun writeCadence(habitId: String, cadence: Cadence) {
         val from = firstEditableDate(dates.currentDate(), lastReviewedDate(profileDao, reviewDao))

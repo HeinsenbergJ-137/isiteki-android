@@ -4,17 +4,20 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.data.local.SyncStatus
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
+import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.ProfileWriteResult
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.repository.SetupResult
-import com.isiteki.app.domain.rules.CustomHabitInput
+import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitTemplates
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.OnboardingError
-import com.isiteki.app.domain.rules.OnboardingInput
+import com.isiteki.app.domain.rules.OnboardingHabit
 import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.isScheduled
@@ -23,6 +26,7 @@ import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.NOV30
 import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
@@ -30,6 +34,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.Test
 
@@ -39,12 +44,9 @@ class RepositoryTest {
     private val dates = FakeDateProvider(dec(1))
     private val repos = db.repositories(dates)
 
-    private val input = OnboardingInput(
-        name = "Neo",
-        reviewTime = LocalTime(7, 30),
-        mainHabit = CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE),
-        templateKeys = setOf("mind_plan_day"),
-    )
+    private val input = onboardingInput().let { base ->
+        base.copy(habits = base.habits + OnboardingHabit(HabitTemplates.first().toDraft(), HabitTemplates.first().key))
+    }
 
     /** Onboarding el día 1 y devuelve los ids de los hábitos (propio primero). */
     private suspend fun setUp(): List<String> {
@@ -399,5 +401,58 @@ class RepositoryTest {
         assertThat(streak()).isEqualTo(1)
         repos.log.setDone(own, dec(1), done = false)
         assertThat(streak()).isEqualTo(0)
+    }
+
+    // ---- Ajustes (Fase 4) ----
+
+    @Test
+    fun `ajustes cambian nombre, nacimiento, horizonte y hora y dejan el perfil pendiente de subir`() = runTest {
+        setUp()
+        val before = db.profiles.value.values.single()
+        assertThat(repos.profile.updateName("  Trinity ")).isEqualTo(ProfileWriteResult.OK)
+        assertThat(repos.profile.updateBirthDate(LocalDate(1995, 6, 15))).isEqualTo(ProfileWriteResult.OK)
+        assertThat(repos.profile.updateLifeHorizon(90)).isEqualTo(ProfileWriteResult.OK)
+        assertThat(repos.profile.updateReviewTime(LocalTime(6, 45))).isEqualTo(ProfileWriteResult.OK)
+        val profile = repos.profile.observeProfile().first()!!
+        assertThat(profile.name).isEqualTo("Trinity")
+        assertThat(profile.birthDate).isEqualTo(LocalDate(1995, 6, 15))
+        assertThat(profile.lifeHorizonYears).isEqualTo(90)
+        assertThat(profile.reviewTime).isEqualTo(LocalTime(6, 45))
+        assertThat(profile.startDate).isEqualTo(dec(1)) // el inicio no cambia
+        val row = db.profiles.value.values.single()
+        assertThat(row.sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        assertThat(row.sync.updatedAt).isGreaterThan(before.sync.updatedAt)
+    }
+
+    @Test
+    fun `ajustes invalidos no escriben nada`() = runTest {
+        assertThat(repos.profile.updateName("Neo")).isEqualTo(ProfileWriteResult.NO_PROFILE)
+        setUp()
+        assertThat(repos.profile.updateName(" ")).isEqualTo(ProfileWriteResult.INVALID)
+        assertThat(repos.profile.updateBirthDate(dec(2))).isEqualTo(ProfileWriteResult.INVALID) // futuro
+        assertThat(repos.profile.updateLifeHorizon(101)).isEqualTo(ProfileWriteResult.INVALID)
+        assertThat(repos.profile.setFutureSelf(FutureSelf(Area.MIND, "x", 150))).isEqualTo(ProfileWriteResult.INVALID)
+        assertThat(repos.profile.observeProfile().first()!!.name).isEqualTo("Neo")
+        assertThat(repos.profile.observeFutureSelf().first()).isEmpty()
+    }
+
+    @Test
+    fun `el yo futuro se guarda por area y se puede cambiar`() = runTest {
+        setUp()
+        assertThat(repos.profile.setFutureSelf(FutureSelf(Area.BODY, " 75 kg ", 800))).isEqualTo(ProfileWriteResult.OK)
+        assertThat(repos.profile.setFutureSelf(FutureSelf(Area.BODY, "80 kg", 900))).isEqualTo(ProfileWriteResult.OK)
+        assertThat(repos.profile.observeFutureSelf().first()).containsExactly(FutureSelf(Area.BODY, "80 kg", 900))
+    }
+
+    @Test
+    fun `reordenar cambia solo el orden de la lista`() = runTest {
+        val ids = setUp()
+        repos.habit.create(HabitDraft("Leer", Area.MIND, HabitType.ASPIRATIONAL, 20, Cadence.TimesPerWeek(2)))
+        val all = repos.habit.observeHabits().first().map { it.habit.id }
+        assertThat(all.take(2)).isEqualTo(ids)
+        val reversed = all.reversed()
+        assertThat(repos.habit.reorder(reversed)).isEqualTo(HabitWriteResult.Ok)
+        assertThat(repos.habit.observeHabits().first().map { it.habit.id }).isEqualTo(reversed)
+        assertThat(repos.habit.reorder(listOf("nope"))).isEqualTo(HabitWriteResult.UnknownHabit)
     }
 }

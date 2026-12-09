@@ -59,5 +59,17 @@ val MIGRATION_3_4: Migration = object : Migration(3, 4) {
     }
 }
 
+/**
+ * v4 → v5 (Fase 4, D-025): tabla local `future_self` para las frases del yo futuro y sus metas.
+ * Sin columnas de sync: nunca se suben (D-024, punto 4). No toca ninguna otra tabla.
+ */
+val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `future_self` (`area` TEXT NOT NULL, `phrase` TEXT NOT NULL, `goal_hours` INTEGER NOT NULL, PRIMARY KEY(`area`))",
+        )
+    }
+}
+
 /** Todas las migraciones manuales, en orden de versión. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)

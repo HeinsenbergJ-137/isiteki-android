@@ -80,6 +80,36 @@ class MigrationTest {
     }
 
     @Test
+    fun la_migracion_4_a_5_crea_el_yo_futuro_y_no_toca_nada_mas_D025() {
+        helper.createDatabase(TEST_DB, 4).use { db ->
+            db.execSQL(
+                "INSERT INTO profiles VALUES ('p1', 'Neo', '2026-12-01', '07:30', NULL, 80, NULL, 1, 2, NULL, 'PENDING', 0)",
+            )
+            db.execSQL(
+                "INSERT INTO habits VALUES ('h1', 'p1', 'Entrenar', 'BODY', 'NON_NEGOTIABLE', 45, NULL, 0, " +
+                    "'2026-12-01', NULL, 1, 1, NULL, 'PENDING', 0)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 5, true, MIGRATION_4_5).use { db ->
+            db.query("SELECT name FROM profiles WHERE id = 'p1'").use {
+                assertThat(it.moveToFirst()).isTrue()
+                assertThat(it.getString(0)).isEqualTo("Neo")
+            }
+            db.query("SELECT COUNT(*) FROM habits").use {
+                it.moveToFirst()
+                assertThat(it.getInt(0)).isEqualTo(1)
+            }
+            db.query("SELECT COUNT(*) FROM future_self").use {
+                it.moveToFirst()
+                assertThat(it.getInt(0)).isEqualTo(0)
+            }
+            // Sin columnas de sync: el yo futuro nunca se sube (D-024, punto 4).
+            db.execSQL("INSERT INTO future_self VALUES ('MIND', 'Leo 20 libros', 500)")
+        }
+    }
+
+    @Test
     fun la_app_abre_una_base_v2_con_sus_migraciones_sin_borrado_automatico() = runBlocking<Unit> {
         helper.createDatabase(TEST_DB, 2).close()
         val room = IsitekiDatabase.build(instrumentation.targetContext, TEST_DB)

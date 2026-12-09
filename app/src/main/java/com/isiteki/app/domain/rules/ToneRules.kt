@@ -27,3 +27,18 @@ val STREAK_EXPLANATION: List<String> = listOf(
     "Tienes 1 escudo por semana: salva un día fallado él solo.",
     "Tu récord no se pierde nunca.",
 )
+
+/**
+ * Ejemplo del paso «Modo duro» del onboarding: cómo te hablará Hoy con el modo duro activado o no.
+ * `Semana 1.534 de 4.160. Esta no vuelve. Hoy tocan 4 hábitos.` · `Hoy tocan 4 hábitos. Empieza por el más fácil.`
+ * Sin semana de vida (sin fecha), el modo duro empieza por `Esta semana no vuelve.`
+ */
+fun hardModeExample(hardMode: Boolean, lifeWeek: Int?, totalWeeks: Int, habits: Int): String {
+    val today = if (habits == 1) "Hoy toca 1 hábito." else "Hoy tocan $habits hábitos."
+    if (!hardMode) return "$today Empieza por el más fácil."
+    val week = lifeWeek?.let { "${lifeWeekText(it, totalWeeks)}. Esta no vuelve." } ?: HARD_MODE_HEADER
+    return "$week $today"
+}
+
+/** Mensaje de la ventana de sistema al guardar un ajuste. */
+const val SETTING_SAVED = "Ajuste guardado."

@@ -14,6 +14,7 @@ import androidx.room.withTransaction
         HabitScheduleEntity::class,
         HabitLogEntity::class,
         MorningReviewEntity::class,
+        FutureSelfEntity::class,
     ],
     version = IsitekiDatabase.VERSION,
     exportSchema = true,
@@ -25,10 +26,11 @@ abstract class IsitekiDatabase : RoomDatabase() {
     abstract fun habitScheduleDao(): HabitScheduleDao
     abstract fun habitLogDao(): HabitLogDao
     abstract fun morningReviewDao(): MorningReviewDao
+    abstract fun futureSelfDao(): FutureSelfDao
 
     companion object {
         /** Versión del esquema. Subirla exige el JSON de `app/schemas/` y una migración (ARCHITECTURE.md §5.1). */
-        const val VERSION = 4
+        const val VERSION = 5
 
         const val NAME = "isiteki.db"
 

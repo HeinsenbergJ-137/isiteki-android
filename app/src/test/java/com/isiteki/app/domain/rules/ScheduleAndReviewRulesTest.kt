@@ -16,7 +16,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.toLocalDateTime
@@ -141,44 +140,6 @@ class ScheduleAndReviewRulesTest {
         assertThat(changes.toRemove).containsExactly("a")
         // Sin tocar nada no hay correcciones, aunque la base de datos haya cambiado mientras tanto.
         assertThat(reviewCorrections(setOf("a"), setOf("a"))).isEqualTo(ReviewChanges(emptySet(), emptySet()))
-    }
-
-    // ---- Onboarding ----
-
-    private val validInput = OnboardingInput(
-        name = "Neo",
-        reviewTime = LocalTime(7, 30),
-        mainHabit = CustomHabitInput("Entrenar 20 min", Area.BODY, HabitType.NON_NEGOTIABLE),
-        templateKeys = setOf("mind_plan_day", "mind_no_screens"),
-    )
-
-    @Test
-    fun `onboarding valido crea el habito propio y las plantillas`() {
-        assertThat(validateOnboarding(validInput)).isEmpty()
-        val habits = habitsToCreate(validInput)
-        assertThat(habits.map { it.title }).containsExactly(
-            "Entrenar 20 min",
-            "Planificar el día",
-            "Pantallas después de las 23:00",
-        ).inOrder()
-        assertThat(habits.first().templateKey).isNull()
-    }
-
-    @Test
-    fun `onboarding exige nombre y un habito propio`() {
-        val errors = validateOnboarding(validInput.copy(name = " ", mainHabit = validInput.mainHabit.copy(title = "")))
-        assertThat(errors).containsExactly(OnboardingError.NAME_EMPTY, OnboardingError.HABIT_EMPTY)
-    }
-
-    @Test
-    fun `onboarding limita a 5 habitos y sin titulos repetidos`() {
-        val all = HabitTemplates.map { it.key }.toSet()
-        assertThat(validateOnboarding(validInput.copy(templateKeys = all)))
-            .contains(OnboardingError.TOO_MANY_HABITS)
-        val dup = validInput.copy(mainHabit = validInput.mainHabit.copy(title = "leer 20 MIN"), templateKeys = setOf("mind_read"))
-        assertThat(validateOnboarding(dup)).contains(OnboardingError.DUPLICATE_TITLE)
-        assertThat(validateOnboarding(validInput.copy(templateKeys = setOf("nope"))))
-            .contains(OnboardingError.UNKNOWN_TEMPLATE)
     }
 
     @Test

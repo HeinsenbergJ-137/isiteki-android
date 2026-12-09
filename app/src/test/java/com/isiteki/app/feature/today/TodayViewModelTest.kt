@@ -12,15 +12,14 @@ import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
-import com.isiteki.app.domain.rules.CustomHabitInput
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.HabitDraftError
-import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -60,13 +59,7 @@ class TodayViewModelTest {
     /** Perfil con 1 hábito diario de 30 min («Entrenar», Cuerpo). */
     private suspend fun onboard(birthDate: LocalDate? = null): String {
         repos.profile.completeOnboarding(
-            OnboardingInput(
-                "Neo",
-                LocalTime(7, 30),
-                CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE),
-                emptySet(),
-                birthDate = birthDate,
-            ),
+            onboardingInput(birthDate = birthDate),
         )
         return repos.habit.observeHabits().first().single().habit.id
     }
@@ -78,12 +71,7 @@ class TodayViewModelTest {
     private suspend fun seedWithWeekly() {
         dates.set(LocalDate(2026, 11, 30))
         repos.profile.completeOnboarding(
-            OnboardingInput(
-                "Neo",
-                LocalTime(7, 30),
-                CustomHabitInput("Planificar el día", Area.MIND, HabitType.NON_NEGOTIABLE),
-                emptySet(),
-            ),
+            onboardingInput(habit = "Planificar el día", area = Area.MIND),
         )
         repos.habit.create(HabitDraft("Llamar a mamá", Area.FAMILY, HabitType.ASPIRATIONAL, 30, Cadence.TimesPerWeek(2)))
         dates.set(dec(6))

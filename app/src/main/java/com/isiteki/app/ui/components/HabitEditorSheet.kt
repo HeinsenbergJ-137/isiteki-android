@@ -1,4 +1,4 @@
-package com.isiteki.app.feature.today
+package com.isiteki.app.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -44,19 +44,17 @@ import com.isiteki.app.domain.rules.HABIT_MINUTES_MAX
 import com.isiteki.app.domain.rules.HABIT_MINUTES_MIN
 import com.isiteki.app.domain.rules.HABIT_MINUTES_STEP
 import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.SIZE_LARGE_MINUTES
 import com.isiteki.app.domain.rules.SIZE_MEDIUM_MINUTES
 import com.isiteki.app.domain.rules.SIZE_SMALL_MINUTES
 import com.isiteki.app.domain.rules.TIMES_PER_WEEK_MAX
 import com.isiteki.app.domain.rules.TIMES_PER_WEEK_MIN
 import com.isiteki.app.domain.rules.formatDuration
-import com.isiteki.app.ui.components.HabitTypeGlyph
-import com.isiteki.app.ui.components.IsitekiTextField
-import com.isiteki.app.ui.components.PrimaryButton
-import com.isiteki.app.ui.components.SelectChip
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
+import com.isiteki.app.ui.theme.monoStyle
 import kotlinx.datetime.DayOfWeek
 
 private val Sizes = listOf(SIZE_SMALL_MINUTES, SIZE_MEDIUM_MINUTES, SIZE_LARGE_MINUTES)
@@ -70,17 +68,37 @@ private val WeekLetters = listOf(
     DayOfWeek.SUNDAY to "D",
 )
 
+/**
+ * Estado de la hoja de añadir o editar hábito (Fase 3, §3.7). La usan Hoy, el onboarding y Ajustes.
+ *
+ * @param habitId `null` al añadir uno nuevo.
+ * @param canArchive muestra ARCHIVAR (no en el onboarding, donde basta con desmarcarlo).
+ */
+data class EditorUi(
+    val habitId: String?,
+    val draft: HabitDraft,
+    val errors: Set<HabitDraftError>,
+    /** Pide confirmación para archivar (diálogo de una línea). */
+    val confirmArchive: Boolean = false,
+    /** Guardando: el botón se apaga hasta que termine. */
+    val saving: Boolean = false,
+    val canArchive: Boolean = habitId != null,
+) {
+    val canSave: Boolean get() = errors.isEmpty() && !saving
+    val isNew: Boolean get() = habitId == null
+}
+
 /** Hoja de añadir o editar hábito: una sola pantalla, sin pasos (Fase 3, §3.7). */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun HabitEditorSheet(
+fun HabitEditorSheet(
     editor: EditorUi,
     onChange: (HabitDraft) -> Unit,
     onSave: () -> Unit,
     onDismiss: () -> Unit,
-    onAskArchive: () -> Unit,
-    onCancelArchive: () -> Unit,
-    onConfirmArchive: () -> Unit,
+    onAskArchive: () -> Unit = {},
+    onCancelArchive: () -> Unit = {},
+    onConfirmArchive: () -> Unit = {},
 ) {
     val draft = editor.draft
     val focus = remember { FocusRequester() }
@@ -163,14 +181,14 @@ internal fun HabitEditorSheet(
                             }
                         }
                     }
-                    Text("veces por semana", style = mono(12), color = IsitekiColors.Muted)
+                    Text("veces por semana", style = monoStyle(12), color = IsitekiColors.Muted)
                     LinkText("o días fijos") { onChange(draft.copy(cadence = EVERY_DAY)) }
                 }
             }
 
             Spacer(Modifier.height(Spacing.s))
             PrimaryButton("GUARDAR", onClick = onSave, enabled = editor.canSave)
-            if (!editor.isNew) {
+            if (editor.canArchive) {
                 LinkText("ARCHIVAR", Modifier.align(Alignment.CenterHorizontally), onAskArchive)
             }
         }
@@ -190,12 +208,12 @@ internal fun HabitEditorSheet(
             },
             confirmButton = {
                 TextButton(onClick = onConfirmArchive, shape = RectangleShape) {
-                    Text("ARCHIVAR", style = mono(12), color = IsitekiColors.White)
+                    Text("ARCHIVAR", style = monoStyle(12), color = IsitekiColors.White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = onCancelArchive, shape = RectangleShape) {
-                    Text("CANCELAR", style = mono(12), color = IsitekiColors.Secondary)
+                    Text("CANCELAR", style = monoStyle(12), color = IsitekiColors.Secondary)
                 }
             },
         )
@@ -204,7 +222,7 @@ internal fun HabitEditorSheet(
 
 @Composable
 private fun Label(text: String) {
-    Text(text, style = mono(12), color = IsitekiColors.Muted)
+    Text(text, style = monoStyle(12), color = IsitekiColors.Muted)
 }
 
 /** Chip de tipo con su forma dibujada: ■ Cumplir siempre · □ Me gustaría · ✕ Evitar. */
@@ -223,7 +241,7 @@ private fun TypeChip(type: HabitType, selected: Boolean, onClick: () -> Unit, mo
     ) {
         HabitTypeGlyph(type, size = 10.dp, color = content)
         Spacer(Modifier.width(Spacing.xs))
-        Text(type.displayName, style = mono(11), color = content, maxLines = 1)
+        Text(type.displayName, style = monoStyle(11), color = content, maxLines = 1)
     }
 }
 
@@ -238,7 +256,7 @@ private fun SquareToggle(text: String, on: Boolean, modifier: Modifier = Modifie
             .clickable(role = Role.Checkbox, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(text, style = mono(14), color = if (on) IsitekiColors.Black else IsitekiColors.Secondary)
+        Text(text, style = monoStyle(14), color = if (on) IsitekiColors.Black else IsitekiColors.Secondary)
     }
 }
 
@@ -246,7 +264,7 @@ private fun SquareToggle(text: String, on: Boolean, modifier: Modifier = Modifie
 private fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         SquareToggle("−", false, Modifier.size(48.dp), onMinus)
-        Text(value, style = mono(16), color = IsitekiColors.White, modifier = Modifier.weight(1f).padding(horizontal = Spacing.m))
+        Text(value, style = monoStyle(16), color = IsitekiColors.White, modifier = Modifier.weight(1f).padding(horizontal = Spacing.m))
         SquareToggle("+", false, Modifier.size(48.dp), onPlus)
     }
 }
@@ -255,7 +273,7 @@ private fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
 private fun LinkText(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     Text(
         text,
-        style = mono(12),
+        style = monoStyle(12),
         color = IsitekiColors.Secondary,
         modifier = modifier
             .clickable(role = Role.Button, onClick = onClick)

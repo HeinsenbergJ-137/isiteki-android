@@ -2,95 +2,199 @@ package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.Cadence
+import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.testing.dec
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.Test
 
 class OnboardingRulesTest {
 
+    private val today = dec(8)
+
+    // ---- Plantillas y paso 3 ----
+
+    @Test
+    fun `el paso 3 empieza con las 4 primeras plantillas marcadas`() {
+        val habits = defaultDraftHabits()
+        assertThat(habits.map { it.draft.name }).containsExactly(
+            "Planificar el día",
+            "Entrenar",
+            "Trabajo profundo",
+            "Llamar a mamá",
+            "Leer 20 min",
+            "Dormir 7 h",
+            "Pantallas después de las 23:00",
+            "Cena sin móvil",
+        ).inOrder()
+        assertThat(habits.filter { it.selected }.map { it.id })
+            .containsExactly("mind_plan_day", "body_train", "career_deep_work", "family_call_mom").inOrder()
+        assertThat(HabitTemplates.map { it.key }.toSet()).hasSize(HabitTemplates.size)
+    }
+
+    @Test
+    fun `contador del paso 3 con las 4 plantillas por defecto`() {
+        val selected = defaultDraftHabits().filter { it.selected }.map { it.draft }
+        // 10 + 45 + 60 + 30 = 145 min: la suma del valor de cada hábito.
+        assertThat(habitCounterText(selected)).isEqualTo("4 hábitos · 2 h 25 min al día")
+    }
+
+    @Test
+    fun `menos de 3 bloquea y mas de 6 solo avisa`() {
+        val all = defaultDraftHabits().map { it.draft }
+        assertThat(habitCount(2)).isEqualTo(HabitCount.TOO_FEW)
+        assertThat(habitCounterText(all.take(2))).isEqualTo("Elige al menos 3.")
+        assertThat(habitCount(3)).isEqualTo(HabitCount.OK)
+        assertThat(habitCount(6)).isEqualTo(HabitCount.OK)
+        assertThat(habitCount(7)).isEqualTo(HabitCount.MANY)
+        assertThat(habitCounterText(all.take(7))).isEqualTo("Más de 6 al principio suele acabar en abandono.")
+        assertThat(habitsAndMinutes(all.take(1))).isEqualTo("1 hábito · 10 min")
+    }
+
+    @Test
+    fun `detalle de cada plantilla como en la especificacion`() {
+        val byKey = HabitTemplates.associate { it.key to habitDetailText(it.toDraft()) }
+        assertThat(byKey["mind_plan_day"]).isEqualTo("Mente · 10 min · todos los días")
+        assertThat(byKey["body_train"]).isEqualTo("Cuerpo · 45 min · L M X J V")
+        assertThat(byKey["family_call_mom"]).isEqualTo("Familia · 30 min · 2 veces por semana")
+        assertThat(byKey["mind_no_screens"]).isEqualTo("Mente · evitar · 30 min · todos los días")
+        assertThat(cadenceText(Cadence.TimesPerWeek(1))).isEqualTo("1 vez por semana")
+        assertThat(cadenceText(Cadence.Days(setOf(DayOfWeek.SUNDAY, DayOfWeek.MONDAY)))).isEqualTo("L D")
+    }
+
+    // ---- Paso 1 ----
+
+    @Test
+    fun `el paso 1 exige nombre y fecha de nacimiento valida`() {
+        val birth = LocalDate(2000, 1, 1)
+        assertThat(canLeaveIdentity("Neo", birth, today)).isTrue()
+        assertThat(canLeaveIdentity("  ", birth, today)).isFalse()
+        assertThat(canLeaveIdentity("Neo", null, today)).isFalse()
+        assertThat(canLeaveIdentity("Neo", today.plusDays(1), today)).isFalse()
+        assertThat(canLeaveIdentity("Neo", LocalDate(1900, 1, 1), today)).isFalse()
+        assertThat(canLeaveIdentity("x".repeat(PROFILE_NAME_MAX + 1), birth, today)).isFalse()
+    }
+
+    @Test
+    fun `los campos recortan a su maximo y a una linea`() {
+        assertThat(profileNameInput("x".repeat(30))).hasLength(PROFILE_NAME_MAX)
+        assertThat(profileNameInput("Ne\no")).isEqualTo("Ne o")
+        assertThat(futureSelfInput("y".repeat(100))).hasLength(FUTURE_SELF_MAX)
+        assertThat(normalizeTitle("  Leer \n 10  ")).isEqualTo("Leer 10")
+    }
+
+    // ---- Validación de lo que se guarda ----
+
     private val input = OnboardingInput(
         name = "Neo",
-        reviewTime = LocalTime(7, 30),
-        mainHabit = CustomHabitInput("Leer 10", Area.CAREER, HabitType.NON_NEGOTIABLE),
-        templateKeys = emptySet(),
+        birthDate = LocalDate(2000, 1, 1),
+        habits = defaultDraftHabits().filter { it.selected }.map { OnboardingHabit(it.draft, it.templateKey) },
+        futureSelf = emptyFutureSelf(),
     )
 
-    // ---- canAddTemplate ----
-
     @Test
-    fun `caben plantillas hasta llegar a 5 habitos contando el propio`() {
-        assertThat(canAddTemplate(0)).isTrue()
-        assertThat(canAddTemplate(ONBOARDING_MAX_HABITS - 2)).isTrue() // 1 + 3 = 4: cabe una más
-        assertThat(canAddTemplate(ONBOARDING_MAX_HABITS - 1)).isFalse() // 1 + 4 = 5: lleno
-        assertThat(canAddTemplate(ONBOARDING_MAX_HABITS)).isFalse()
+    fun `onboarding valido con los valores por defecto`() {
+        assertThat(validateOnboarding(input)).isEmpty()
+        assertThat(input.reviewTime).isEqualTo(LocalTime(8, 0))
+        assertThat(input.lifeHorizonYears).isEqualTo(80)
     }
 
     @Test
-    fun `canAddTemplate y validateOnboarding usan el mismo limite`() {
-        val keys = HabitTemplates.map { it.key }
-        for (count in 0..keys.size) {
-            val chosen = keys.take(count).toSet()
-            val tooMany = OnboardingError.TOO_MANY_HABITS in validateOnboarding(input.copy(templateKeys = chosen))
-            // Si cabe una más con count - 1 elegidas, con count elegidas el formulario es válido.
-            if (count > 0) assertThat(tooMany).isEqualTo(!canAddTemplate(count - 1))
-        }
-    }
-
-    // ---- normalizeTitle ----
-
-    @Test
-    fun `normalizeTitle colapsa espacios y recorta`() {
-        assertThat(normalizeTitle("Leer  10")).isEqualTo("Leer 10")
-        assertThat(normalizeTitle("  Leer\t10 \n")).isEqualTo("Leer 10")
-        assertThat(normalizeTitle("Leer 10")).isEqualTo("Leer 10")
-        assertThat(normalizeTitle("   ")).isEmpty()
-        assertThat(normalizeTitle("")).isEmpty()
+    fun `onboarding invalido dice por que`() {
+        assertThat(validateOnboarding(input.copy(name = " "))).containsExactly(OnboardingError.NAME_EMPTY)
+        assertThat(validateOnboarding(input.copy(habits = emptyList()))).containsExactly(OnboardingError.NO_HABITS)
+        assertThat(validateOnboarding(input.copy(lifeHorizonYears = 49))).containsExactly(OnboardingError.HORIZON_OUT_OF_RANGE)
+        val badGoal = input.copy(futureSelf = listOf(FutureSelf(Area.MIND, "Leer", 150)))
+        assertThat(validateOnboarding(badGoal)).containsExactly(OnboardingError.FUTURE_SELF_INVALID)
+        val repeated = input.copy(futureSelf = listOf(FutureSelf(Area.MIND, "a"), FutureSelf(Area.MIND, "b")))
+        assertThat(validateOnboarding(repeated)).containsExactly(OnboardingError.FUTURE_SELF_INVALID)
+        val badHabit = input.copy(habits = listOf(OnboardingHabit(HabitDraft("", Area.MIND, HabitType.NON_NEGOTIABLE, 30, EVERY_DAY))))
+        assertThat(validateOnboarding(badHabit)).containsExactly(OnboardingError.HABIT_INVALID)
     }
 
     @Test
-    fun `un titulo con espacios de mas es duplicado de la plantilla`() {
-        val dup = input.copy(mainHabit = input.mainHabit.copy(title = "  leer   20  min "), templateKeys = setOf("mind_read"))
-        assertThat(validateOnboarding(dup)).contains(OnboardingError.DUPLICATE_TITLE)
+    fun `metas de 100 a 2000 h en pasos de 100`() {
+        assertThat(isValidGoalHours(100)).isTrue()
+        assertThat(isValidGoalHours(2000)).isTrue()
+        assertThat(isValidGoalHours(500)).isTrue()
+        assertThat(isValidGoalHours(0)).isFalse()
+        assertThat(isValidGoalHours(2100)).isFalse()
+        assertThat(isValidGoalHours(550)).isFalse()
+    }
+
+    // ---- Borrador ----
+
+    @Test
+    fun `el borrador se codifica y se recupera igual`() {
+        val draft = OnboardingDraft(
+            step = 4,
+            name = "Jesús | 100% = sí",
+            birthDate = LocalDate(1995, 6, 15),
+            lifeHorizonYears = 90,
+            futureSelf = emptyFutureSelf().map {
+                if (it.area ==
+                    Area.BODY
+                ) {
+                    it.copy(phrase = "75 kg,\ncorro|10 km", goalHours = 800)
+                } else {
+                    it
+                }
+            },
+            habits = defaultDraftHabits().map { if (it.id == "body_train") it.copy(selected = false) else it } +
+                DraftHabit("propio-1", HabitDraft("Meditar = calma", Area.MIND, HabitType.AVOID, 15, Cadence.TimesPerWeek(3)), null, true),
+            reviewTime = LocalTime(7, 15),
+            eveningTime = LocalTime(22, 30),
+            hardMode = false,
+            returnToSummary = true,
+        )
+        assertThat(decodeDraft(encodeDraft(draft))).isEqualTo(draft)
+        assertThat(decodeDraft(encodeDraft(OnboardingDraft()))).isEqualTo(OnboardingDraft())
     }
 
     @Test
-    fun `un acento combinante no esquiva el control de duplicados`() {
-        // «á» escrita como «a» + U+0301: se ve igual que la plantilla «Llamar a mamá».
-        val decomposed = "Llamar a mamá"
-        assertThat(normalizeTitle(decomposed)).isEqualTo("Llamar a mamá")
-        val dup = input.copy(mainHabit = input.mainHabit.copy(title = decomposed), templateKeys = setOf("family_call_mom"))
-        assertThat(validateOnboarding(dup)).contains(OnboardingError.DUPLICATE_TITLE)
+    fun `un borrador ilegible empieza de cero sin fallar`() {
+        assertThat(decodeDraft(null)).isNull()
+        assertThat(decodeDraft("")).isNull()
+        assertThat(decodeDraft("basura")).isNull()
+        assertThat(decodeDraft("v=99\nstep=3")).isNull()
     }
 
     @Test
-    fun `el campo recorta el titulo en la misma forma que mide la validacion`() {
-        // U+0958 ocupa 1 unidad, pero en NFC se descompone en 2: el campo ya recorta en NFC.
-        val field = habitTitleInput("x".repeat(HABIT_TITLE_MAX - 1) + "क़")
-        assertThat(field.length).isAtMost(HABIT_TITLE_MAX)
-        val form = input.copy(mainHabit = input.mainHabit.copy(title = field))
-        assertThat(validateOnboarding(form)).doesNotContain(OnboardingError.HABIT_TOO_LONG)
-        assertThat(habitTitleInput("Leer\n10")).isEqualTo("Leer 10")
+    fun `al guardar entran solo los marcados, en su orden y con titulo normalizado`() {
+        val draft = OnboardingDraft(
+            name = " Neo ",
+            birthDate = LocalDate(2000, 1, 1),
+            habits = listOf(
+                DraftHabit("a", HabitDraft("  Leer   10 ", Area.MIND, HabitType.ASPIRATIONAL, 20, EVERY_DAY), null, true),
+                DraftHabit("b", HabitDraft("Correr", Area.BODY, HabitType.ASPIRATIONAL, 30, EVERY_DAY), null, false),
+                DraftHabit("c", HabitTemplates.first().toDraft(), HabitTemplates.first().key, true),
+            ),
+        )
+        val out = draft.toInput()
+        assertThat(out.name).isEqualTo("Neo")
+        assertThat(out.habits.map { it.draft.name }).containsExactly("Leer 10", "Planificar el día").inOrder()
+        assertThat(out.habits.map { it.templateKey }).containsExactly(null, "mind_plan_day").inOrder()
     }
 
     @Test
-    fun `un titulo solo con espacios cuenta como vacio`() {
-        val blank = input.copy(mainHabit = input.mainHabit.copy(title = " \n\t "))
-        assertThat(validateOnboarding(blank)).containsExactly(OnboardingError.HABIT_EMPTY)
+    fun `ids de habitos propios sin repetir`() {
+        val base = defaultDraftHabits()
+        assertThat(nextCustomHabitId(base)).isEqualTo("propio-1")
+        val one = base + DraftHabit("propio-1", NEW_HABIT_DEFAULTS, null, true)
+        assertThat(nextCustomHabitId(one)).isEqualTo("propio-2")
     }
 
-    @Test
-    fun `el habito propio se guarda con el titulo normalizado`() {
-        val messy = input.copy(mainHabit = input.mainHabit.copy(title = "  Leer   10 "))
-        assertThat(validateOnboarding(messy)).isEmpty()
-        assertThat(habitsToCreate(messy).single().title).isEqualTo("Leer 10")
-    }
+    // ---- Modo duro (paso 5) ----
 
     @Test
-    fun `el limite de longitud se mide sobre el titulo normalizado`() {
-        val padded = "a".repeat(HABIT_TITLE_MAX) + "   "
-        assertThat(validateOnboarding(input.copy(mainHabit = input.mainHabit.copy(title = padded)))).isEmpty()
-        val tooLong = "a".repeat(HABIT_TITLE_MAX + 1)
-        assertThat(validateOnboarding(input.copy(mainHabit = input.mainHabit.copy(title = tooLong))))
-            .containsExactly(OnboardingError.HABIT_TOO_LONG)
+    fun `ejemplo del modo duro activado y desactivado`() {
+        assertThat(hardModeExample(true, 1534, 4160, 4)).isEqualTo("Semana 1.534 de 4.160. Esta no vuelve. Hoy tocan 4 hábitos.")
+        assertThat(hardModeExample(false, 1534, 4160, 4)).isEqualTo("Hoy tocan 4 hábitos. Empieza por el más fácil.")
+        assertThat(hardModeExample(true, null, 4160, 1)).isEqualTo("Esta semana no vuelve. Hoy toca 1 hábito.")
     }
+
+    private fun LocalDate.plusDays(n: Int) = LocalDate.fromEpochDays(toEpochDays() + n)
 }
