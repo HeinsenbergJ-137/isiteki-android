@@ -2,6 +2,7 @@ package com.isiteki.app.domain.rules
 
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.Habit
+import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -104,3 +105,60 @@ const val PLANNED_DATES_MAX = 2
  */
 fun plannedDatesAfter(current: Set<LocalDate>, date: LocalDate, today: LocalDate): Set<LocalDate> =
     (current + date).filter { it >= today }.sortedDescending().take(PLANNED_DATES_MAX).toSet()
+
+/** Si [plan] quita el hábito de ese día («Quitados de hoy», D-028). */
+fun isSkipped(plan: DayPlan?): Boolean = plan?.skipped == true
+
+/** Si ese día [habit] tiene otra hora que la suya por defecto (la fila la pinta en blanco). */
+fun isTimeChanged(habit: Habit, plan: DayPlan?): Boolean = effectiveTime(habit, plan) != habit.startTime
+
+/** Si ese día [habit] tiene otros minutos que los suyos (la fila dice `30 min hoy`). */
+fun isMinutesChanged(habit: Habit, plan: DayPlan?): Boolean = effectiveMinutes(habit, plan) != habit.minutes
+
+/**
+ * [plan] con la hora [time] para ese día (D-028). `null` = «Sin hora»: si el hábito tiene hora por
+ * defecto, el día la quita (`clearTime`). Elegir la hora del hábito vuelve a «sin cambio».
+ */
+fun planWithTime(plan: DayPlan, habit: Habit, time: LocalTime?): DayPlan = when {
+    time == null -> plan.copy(startTime = null, clearTime = habit.startTime != null)
+    time == habit.startTime -> plan.copy(startTime = null, clearTime = false)
+    else -> plan.copy(startTime = time, clearTime = false)
+}
+
+/**
+ * [plan] con [minutes] para ese día (D-028). Los del hábito vuelven a «sin cambio» (`null`). El
+ * límite ([dayMinutesRange]) lo revalida `checkPlan` al guardar.
+ */
+fun planWithMinutes(plan: DayPlan, habit: Habit, minutes: Int): DayPlan = plan.copy(minutes = minutes.takeIf { it != habit.minutes })
+
+/**
+ * Avisos de hábito que sonarán en [date] (D-028, D-029): hábitos que tocan ese día, con hora
+ * efectiva, no quitados y aún sin registrar. 0 si los avisos de hábitos están apagados.
+ */
+fun habitAlarmCount(
+    items: Collection<HabitWithSchedules>,
+    plans: Collection<DayPlan>,
+    logs: Collection<HabitLog>,
+    date: LocalDate,
+    alarmsEnabled: Boolean,
+): Int {
+    if (!alarmsEnabled) return 0
+    val byHabit = plans.filter { it.localDate == date }.associateBy { it.habitId }
+    val logged = logs.filter { it.localDate == date }.map { it.habitId }.toSet()
+    return dueOn(items, date).count { item ->
+        val plan = byHabit[item.habit.id]
+        effectiveTime(item.habit, plan) != null && !isSkipped(plan) && item.habit.id !in logged
+    }
+}
+
+/**
+ * Si Hoy ofrece `Planifica mañana ›` (D-028): desde la hora del aviso de la noche ([eveningTime]),
+ * si mañana ([tomorrow]) tiene hábitos y aún no está planificado.
+ */
+fun offersPlanTomorrow(
+    now: LocalTime,
+    eveningTime: LocalTime,
+    tomorrow: LocalDate,
+    items: Collection<HabitWithSchedules>,
+    plannedDates: Set<LocalDate>,
+): Boolean = now >= eveningTime && needsPlan(tomorrow, dueOn(items, tomorrow), plannedDates)
