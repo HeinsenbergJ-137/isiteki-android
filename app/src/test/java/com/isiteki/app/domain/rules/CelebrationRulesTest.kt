@@ -127,4 +127,11 @@ class CelebrationRulesTest {
     fun `dia completo con horas y minutos`() {
         assertThat(fullDayMessage(225)).isEqualTo("Día completo. +3 h 45 min.")
     }
+
+    @Test
+    fun `la celebracion grande suena con hito salvo en silencio y vibra en 3 pulsos`() {
+        assertThat(milestoneSound(soundOn = true)).isEqualTo(CelebrationSound.MILESTONE)
+        assertThat(milestoneSound(soundOn = false)).isNull()
+        assertThat(MILESTONE_VIBRATION_MS).containsExactly(40L, 60L, 40L, 60L, 120L).inOrder()
+    }
 }

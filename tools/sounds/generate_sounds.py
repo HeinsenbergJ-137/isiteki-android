@@ -1,4 +1,4 @@
-"""Genera los sonidos propios de Isiteki (Fase 5, D-030) en app/src/main/res/raw.
+"""Genera los sonidos propios de Isiteki (Fase 5, D-030; hito de la Fase 8, D-034) en app/src/main/res/raw.
 
 Reproducible y sin descargas: solo la biblioteca estándar de Python. Tonos puros (seno con un
 armónico suave) con envolvente de ataque y caída cortos, nada estridente. Salida en WAV PCM
@@ -79,6 +79,18 @@ SOUNDS = {
     "aviso_habito": ([tone(A5, 0.00, 0.40, release=0.35), tone(A5, 0.55, 0.60, release=0.45)], 1.200),
     # 1 s: tres notas que bajan y suben (fin del enfoque, Fase 7).
     "fin_enfoque": ([tone(G5, 0.00, 0.30), tone(C5, 0.30, 0.30), tone(C6, 0.60, 0.40, release=0.35)], 1.000),
+    # 1,5 s: arpegio que sube de dos en dos y se queda abierto (celebración grande de un hito, Fase 8).
+    "hito": (
+        [
+            tone(C5, 0.00, 0.30, 0.40),
+            tone(G5, 0.10, 0.30, 0.40),
+            tone(E5, 0.30, 1.20, 0.30, release=1.0),
+            tone(C6, 0.40, 1.10, 0.30, release=1.0),
+            tone(G5, 0.50, 1.00, 0.25, release=0.9),
+            tone(E6, 0.62, 0.88, 0.22, release=0.8),
+        ],
+        1.500,
+    ),
 }
 
 

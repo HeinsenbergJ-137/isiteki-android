@@ -4,8 +4,8 @@ import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import kotlinx.datetime.LocalDate
 
-// Tamaño de la celebración al marcar un hábito (D-030). Puro: la pantalla y el sonido solo lo ejecutan.
-// La grande (hitos, subir de nivel) llega en la Fase 8.
+// Tamaño de la celebración al marcar un hábito (D-030) y celebración grande de los hitos (D-034). Puro:
+// la pantalla, el sonido y la vibración solo lo ejecutan.
 
 /** Sonidos propios de la app (`res/raw`). */
 enum class CelebrationSound {
@@ -17,6 +17,9 @@ enum class CelebrationSound {
 
     /** `dia_completo`: todos los hábitos de días fijos de hoy cumplidos. */
     FULL_DAY,
+
+    /** `hito` (1,5 s): la celebración grande de un hito (D-034). */
+    MILESTONE,
 }
 
 /**
@@ -74,3 +77,17 @@ fun celebrationLine(c: Celebration, item: HabitWithSchedules?, logs: Collection<
     c.late || item == null -> null
     else -> evidenceLine(item, logs, date)
 }
+
+/**
+ * Vibración de la celebración grande (D-034): 3 pulsos, en ms, alternando vibración y pausa: 40 ms,
+ * pausa 60, 40 ms, pausa 60 y 120 ms. Para `VibrationEffect.createWaveform`, que empieza por una
+ * espera, se antepone un 0.
+ */
+val MILESTONE_VIBRATION_MS: List<Long> = listOf(40, 60, 40, 60, 120)
+
+/**
+ * Sonido de la celebración grande: `hito`, con las reglas de silencio de D-030 (ni con `Sonidos`
+ * apagado ni con el móvil en silencio o en vibración, [soundOn]). La vibración va siempre: el hito es
+ * real aunque el registro que lo cruzó fuera tardío o llegara desde una notificación.
+ */
+fun milestoneSound(soundOn: Boolean): CelebrationSound? = if (soundOn) CelebrationSound.MILESTONE else null
