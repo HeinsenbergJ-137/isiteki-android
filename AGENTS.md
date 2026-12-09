@@ -125,12 +125,12 @@ Cómo aplicarlo:
 ## Roadmap
 
 - **v0.1 (ahora)**: onboarding de 7 pasos (< 3 min) y Ajustes, pestañas **HOY · MES · PERSONAJE**, revisión matutina, horas y niveles (D-015), racha con escudo, avisos locales.
-- **Orden de las fases** (priorización del pulido, 2026-12-09): **5 Programar el día** (hora por hábito, plan del día, «Solo hoy», avisos, Hoy limpio y sonido) · **6 Mes al estilo del método** (hábitos definidos en Mes, «Prepara el mes» y VIDA) · **7 Enfoque** (temporizador fijado en las notificaciones) · **8 Personaje y celebración grande** (con el ánimo y el tono) · **9 Cuentas** (Supabase) · **10 Dúo** (duelo semanal, avatar o foto y meta conjunta) · después, **onboarding pulido**. APK firmado antes de que el segundo usuario instale la app.
+- **Orden de las fases** (priorización del pulido, 2026-12-09): **5 Programar el día** (hora por hábito, plan del día, «Solo hoy», avisos, Hoy limpio y sonido) · **6 Mes al estilo del método** (hábitos definidos en Mes, «Prepara el mes» y VIDA) · **7 Enfoque** (temporizador fijado en las notificaciones) · **8 Personaje y celebración grande** (con el ánimo y el tono) · **9 Cuentas** (Supabase) · **10 Amigos** (hasta 5 amigos: racha con cada amigo, compromiso de la semana, empujón, reacciones, hábito privado y avatar o foto; sustituye a «Dúo», y el duelo semanal se aparca en el buzón) · **11 Respirar** (30 s de respiración, saltable, antes de cada enfoque) · después, **onboarding pulido** (orden del 2026-12-09, cuarta versión). APK firmado antes de que el segundo usuario instale la app.
 - **Backlog**: servidor MCP para que asistentes de IA (Claude, Codex) lean y gestionen misiones y progreso.
 
 ## Estado
 
-- **En `main`: Fases 1, 2, 3, 3.1, 4, 5 y 6.**
+- **En `main`: Fases 1, 2, 3, 3.1, 4, 5, 6 y 7.**
   - **Fase 1**: proyecto base, tema, dominio con tests.
   - **Fase 2**: Room preparado para sync, onboarding de 1 pantalla, Hoy, revisión matutina atómica, Mes (cuadrícula, sueño, momento memorable) y Personaje con datos reales; refactor de arquitectura completo (`docs/ARCHITECTURE.md` §9, D-012 a D-014) y revisión de Codex de `domain/rules` (`docs/audit/`).
   - **Fase 3**: tiempo invertido en vez de XP, 4 áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy (D-015 a D-018, `docs/audit/codex-fase3-review-2026-12-08.md`).
@@ -138,7 +138,7 @@ Cómo aplicarlo:
   - **Fase 4**: onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA y Room v5 con `future_self` (D-025 a D-027; revisión de Codex en `docs/audit/codex-fase4-review-2026-12-09.md`).
   - **Fase 5**: hora por hábito y plan del día con Room v6, «Solo hoy», avisos con AlarmManager, Hoy limpio y celebraciones con sonido (D-028 a D-030; revisión de Codex en `docs/audit/codex-fase5-review-2026-12-09.md`).
   - **Fase 6**: Mes al estilo del método con Room v7: hábitos del mes, cuadrícula días × hábitos, sueño en vertical, lo mejor del día, mantra y tres objetivos, «Prepara el mes», VIDA; Ajustes y Hoy enlazan a Mes; escenario de DEPURACIÓN «Mes lleno»; D-031, revisión de Codex en `docs/audit/codex-fase6-review-2026-12-09.md`.
-- **En la rama `feat/fase7-enfoque`, en curso: Fase 7** (Enfoque). Etapa 1 hecha: `FocusRules.kt`, sesión en DataStore, pantalla de enfoque, `EMPEZAR ENFOQUE` en «Solo hoy», franja en Hoy y `Enfoque de 1 minuto` en DEPURACIÓN (D-032). Etapa 2 hecha: notificación fijada sin servicio (`FocusSync`, canal `enfoque`, actualización en vivo en Android 16+), alarma de fin con `HECHO` y `+5 MIN` (canal `enfoque_fin`) y `EMPEZAR` en el aviso de hábito. Pendiente: revisión de Codex y la «Prueba en el móvil».
+  - **Fase 7**: Enfoque: `FocusRules.kt`, sesión con id y revisión en DataStore, pantalla de enfoque, `EMPEZAR ENFOQUE` en «Solo hoy» y en el aviso de hábito, franja en Hoy, notificación fijada sin servicio (`FocusSync`, actualización en vivo en Android 16+), alarma de fin con `HECHO` y `+5 MIN`, y `Enfoque de 1 minuto` en DEPURACIÓN; D-032, revisión de Codex en `docs/audit/codex-fase7-review-2026-12-09.md`.
 - **Pendiente**: animación del personaje, aviso de subida de nivel, logros y el tono por ánimo (llegan en la **Fase 8**, Personaje y celebración grande).
 
 ### Ramas y fusión
