@@ -44,4 +44,9 @@ interface DebugTools {
 
     /** Muestra ya el siguiente aviso y lo devuelve; `null` si no hay ninguno en 36 h (`Disparar el siguiente aviso ahora`). */
     suspend fun fireNextReminder(): Reminder?
+
+    /** `Enfoque de 1 minuto` (D-032): las sesiones nuevas duran 1 min para probar el final. */
+    fun observeOneMinuteFocus(): Flow<Boolean>
+
+    suspend fun setOneMinuteFocus(enabled: Boolean)
 }

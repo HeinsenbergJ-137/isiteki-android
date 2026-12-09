@@ -89,6 +89,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onAskReset = viewModel::askReset,
                         onFireReminder = viewModel::fireNextReminder,
                         onToggleReminders = viewModel::toggleReminders,
+                        onOneMinuteFocus = viewModel::setOneMinuteFocus,
                     )
                 }
             }

@@ -15,6 +15,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -135,4 +136,12 @@ private class FakeDebugTools : DebugTools {
     override suspend fun upcomingReminders(): List<Reminder> = list
 
     override suspend fun fireNextReminder(): Reminder? = list.firstOrNull()?.also { fired++ }
+
+    val oneMinute = MutableStateFlow(false)
+
+    override fun observeOneMinuteFocus(): Flow<Boolean> = oneMinute
+
+    override suspend fun setOneMinuteFocus(enabled: Boolean) {
+        oneMinute.value = enabled
+    }
 }
