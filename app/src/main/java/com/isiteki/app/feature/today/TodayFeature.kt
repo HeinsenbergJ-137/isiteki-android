@@ -29,6 +29,8 @@ object TodayFeature : Feature {
                 c.settingsRepository,
                 c.soundPlayer,
                 c.dateProvider,
+                c.focusRepository,
+                c.focusNotifier,
             )
         }
     }
@@ -38,13 +40,17 @@ object TodayFeature : Feature {
             // Aviso que deja otra pantalla al volver (p. ej. `Día planificado.` del plan del día).
             val handle = entry.savedStateHandle
             val resultNotice by handle.getStateFlow<String?>(Routes.NOTICE_RESULT, null).collectAsStateWithLifecycle()
+            val focusDone by handle.getStateFlow<String?>(Routes.FOCUS_DONE_RESULT, null).collectAsStateWithLifecycle()
             TodayScreen(
                 onOpenSettings = { nav.open(Routes.SETTINGS) },
                 onOpenReview = { target -> nav.open(Routes.review(target)) },
                 onOpenPlan = { date -> nav.open(Routes.plan(date)) },
                 onOpenMonth = { nav.openTab(Routes.MONTH) },
+                onOpenFocus = { nav.open(Routes.FOCUS) },
                 resultNotice = resultNotice,
                 onResultNoticeShown = { handle[Routes.NOTICE_RESULT] = null },
+                focusDone = focusDone?.let(Routes::parseFocusDone),
+                onFocusDoneHandled = { handle[Routes.FOCUS_DONE_RESULT] = null },
             )
         }
     }

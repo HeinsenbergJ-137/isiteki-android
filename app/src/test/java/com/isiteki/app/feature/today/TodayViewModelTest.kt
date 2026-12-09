@@ -18,6 +18,8 @@ import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.FakeFocusNotifier
+import com.isiteki.app.testing.FakeFocusRepository
 import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.FakeSoundPlayer
 import com.isiteki.app.testing.dec
@@ -84,7 +86,7 @@ class TodayViewModelTest {
         journal: JournalRepository = repos.journal,
         logs: HabitLogRepository = repos.log,
         habits: HabitRepository = repos.habit,
-    ) = TodayViewModel(journal, logs, habits, repos.plan, settings, sounds, dates)
+    ) = TodayViewModel(journal, logs, habits, repos.plan, settings, sounds, dates, FakeFocusRepository(), FakeFocusNotifier())
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
     private fun TestScope.collect(flow: Flow<*>) {

@@ -1,5 +1,6 @@
 package com.isiteki.app.feature.today
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.isiteki.app.ui.components.DayPlanControls
 import com.isiteki.app.ui.components.LinkLabel
+import com.isiteki.app.ui.components.PrimaryButton
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.SpaceGrotesk
@@ -95,6 +97,34 @@ private fun SkippedRow(row: HabitRowUi, onRestore: () -> Unit) {
     }
 }
 
+/**
+ * Franja de la sesión de enfoque en curso (D-032), arriba de Hoy: `▶ ENTRENAR   24:13` en mono con
+ * borde `Glow`. Tocarla abre la pantalla de enfoque.
+ */
+@Composable
+internal fun FocusStrip(strip: FocusStripUi, onOpen: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SideMargin, vertical = Spacing.s)
+            .border(BorderWidth, IsitekiColors.Glow)
+            .clickable(role = Role.Button, onClick = onOpen)
+            .heightIn(min = 48.dp)
+            .padding(horizontal = Spacing.l),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            strip.label,
+            style = mono(13),
+            color = IsitekiColors.White,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Text(strip.time, style = mono(13), color = IsitekiColors.White)
+    }
+}
+
 /** Eventos de la hoja «Solo hoy»: cada uno se guarda al momento. */
 internal class SoloActions(
     val time: (LocalTime?) -> Unit,
@@ -102,6 +132,8 @@ internal class SoloActions(
     val toggleSkip: () -> Unit,
     val edit: () -> Unit,
     val dismiss: () -> Unit,
+    /** `EMPEZAR ENFOQUE · 45 min` o abrir el enfoque en curso (D-032). */
+    val focus: () -> Unit,
 )
 
 /**
@@ -122,6 +154,7 @@ internal fun SoloTodaySheet(solo: SoloTodayUi, actions: SoloActions) {
             verticalArrangement = Arrangement.spacedBy(Spacing.l),
         ) {
             Text(solo.title, style = MaterialTheme.typography.titleLarge, color = IsitekiColors.White, maxLines = 1)
+            solo.focus?.let { PrimaryButton(it.label, onClick = actions.focus) }
             if (solo.done) {
                 Text("Ya está hecho.", style = mono(14), color = IsitekiColors.Secondary)
             } else {
