@@ -9,8 +9,9 @@ import com.isiteki.app.domain.repository.FocusEndAlarm
 
 /**
  * Alarma del fin del enfoque con AlarmManager (D-032, la infraestructura de D-029): exacta con
- * «Avisos puntuales»; si no, en una ventana de 10 min. Solo hay una (mismo `PendingIntent`): programar
- * otra sustituye a la anterior.
+ * «Avisos puntuales»; si no, inexacta con `setAndAllowWhileIdle` (Android puede diferirla, pero también
+ * suena en Doze, a diferencia de una ventana). Solo hay una (mismo `PendingIntent`): programar otra
+ * sustituye a la anterior.
  *
  * @param receiver el receptor que muestra el aviso de fin.
  * @param mode modo de datos que la programa (D-019): viaja en la alarma.
@@ -35,11 +36,11 @@ class AlarmFocusEndAlarm(context: Context, private val receiver: Class<*>, priva
                 alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, realAtMillis, pending)
                 return
             } catch (e: SecurityException) {
-                // El permiso se retiró entre la comprobación y la llamada: se programa en ventana.
+                // El permiso se retiró entre la comprobación y la llamada: se programa inexacta.
                 Log.w(TAG, "Sin alarmas exactas", e)
             }
         }
-        alarms.setWindow(AlarmManager.RTC_WAKEUP, realAtMillis, WINDOW_MS, pending)
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, realAtMillis, pending)
     }
 
     override fun cancel() {
@@ -54,6 +55,5 @@ class AlarmFocusEndAlarm(context: Context, private val receiver: Class<*>, priva
     private companion object {
         const val TAG = "IsitekiFocus"
         const val REQUEST_CODE = 0x0F0CA1
-        const val WINDOW_MS = 10 * 60 * 1000L
     }
 }
