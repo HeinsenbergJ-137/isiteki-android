@@ -29,6 +29,7 @@ import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.components.EditorUi
 import com.isiteki.app.ui.components.SystemNoticeUi
 import com.isiteki.app.ui.formatShortDay
+import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.twoDigits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -107,7 +108,9 @@ class SettingsViewModel(
         val (archived, active) = items.partition { isArchivedBy(it, today) }
         fun ui(item: HabitWithSchedules): SettingsHabitUi {
             val pending = item.habit.archivedOn?.takeIf { it > today }
+            // `Cuerpo · 45 min · L M X J V · 07:00` (D-028): la hora por defecto, si la tiene.
             val detail = habitDetailText(draftOf(item, today)) +
+                (item.habit.startTime?.let { " · ${formatTime(it)}" } ?: "") +
                 (pending?.let { " · se archiva el ${twoDigits(it.day)}/${twoDigits(it.month.number)}" } ?: "")
             return SettingsHabitUi(item.habit.id, item.habit.title, detail, item.habit.type)
         }
