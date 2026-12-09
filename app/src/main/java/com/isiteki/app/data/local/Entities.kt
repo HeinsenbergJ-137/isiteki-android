@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
+import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.Habit
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitSchedule
@@ -200,3 +201,16 @@ fun HabitWithScheduleRows.toDomain() = HabitWithSchedules(
     habit = habit.toDomain(),
     schedules = schedules.filter { !it.sync.isDeleted }.sortedBy { it.effectiveFrom }.map { it.toDomain() },
 )
+
+/**
+ * Frase del yo futuro de un área y su meta en horas (Fase 4). Tabla **local**, sin columnas de
+ * sincronización: estos datos nunca se suben (D-023, punto 6; D-024, punto 4). Una fila por área.
+ */
+@Entity(tableName = "future_self")
+data class FutureSelfEntity(
+    @PrimaryKey val area: Area,
+    val phrase: String,
+    @ColumnInfo(name = "goal_hours") val goalHours: Int,
+) {
+    fun toDomain() = FutureSelf(area, phrase, goalHours)
+}

@@ -9,10 +9,14 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.isiteki.app.domain.repository.LocalSettings
+import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.rules.DEFAULT_EVENING_TIME
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 val Context.isitekiDataStore: DataStore<Preferences> by preferencesDataStore(name = "isiteki_prefs")
 
@@ -20,7 +24,9 @@ val Context.isitekiDataStore: DataStore<Preferences> by preferencesDataStore(nam
 val Context.isitekiTestDataStore: DataStore<Preferences> by preferencesDataStore(name = "isiteki_prefs_prueba")
 
 /** Ajustes locales del dispositivo (no se sincronizan). El perfil vive en Room (D-018). */
-class PreferencesStore(private val dataStore: DataStore<Preferences>) : SettingsRepository {
+class PreferencesStore(private val dataStore: DataStore<Preferences>) :
+    SettingsRepository,
+    OnboardingDraftStore {
 
     val notificationsEnabled: Flow<Boolean> = dataStore.data.map { it[NOTIFICATIONS_ENABLED] ?: true }
 
@@ -33,6 +39,9 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) : Settings
             hardMode = prefs[HARD_MODE] ?: true,
             editHintSeen = prefs[EDIT_HINT_SEEN] ?: false,
             fullDayCelebratedOn = prefs[FULL_DAY_CELEBRATED_ON]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+            morningReminder = prefs[MORNING_REMINDER] ?: true,
+            eveningReminder = prefs[EVENING_REMINDER] ?: true,
+            eveningTime = prefs[EVENING_TIME]?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: DEFAULT_EVENING_TIME,
         )
     }
 
@@ -46,6 +55,36 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) : Settings
 
     override suspend fun markFullDayCelebrated(date: LocalDate) {
         dataStore.edit { it[FULL_DAY_CELEBRATED_ON] = date.toString() }
+    }
+
+    override suspend fun setMorningReminder(enabled: Boolean) {
+        dataStore.edit { it[MORNING_REMINDER] = enabled }
+    }
+
+    override suspend fun setEveningReminder(enabled: Boolean) {
+        dataStore.edit { it[EVENING_REMINDER] = enabled }
+    }
+
+    override suspend fun setEveningTime(time: LocalTime) {
+        dataStore.edit { it[EVENING_TIME] = time.toString() }
+    }
+
+    override suspend fun loadDraft(): String? = dataStore.data.first()[ONBOARDING_DRAFT]
+
+    override suspend fun saveDraft(encoded: String) {
+        dataStore.edit { it[ONBOARDING_DRAFT] = encoded }
+    }
+
+    override suspend fun clearDraft() {
+        dataStore.edit { it.remove(ONBOARDING_DRAFT) }
+    }
+
+    override suspend fun finishOnboarding(hardMode: Boolean, eveningTime: LocalTime) {
+        dataStore.edit {
+            it[HARD_MODE] = hardMode
+            it[EVENING_TIME] = eveningTime.toString()
+            it.remove(ONBOARDING_DRAFT)
+        }
     }
 
     /** Desplazamiento de la fecha simulada. Solo se escribe en el DataStore de prueba. */
@@ -66,5 +105,9 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) : Settings
         val HARD_MODE = booleanPreferencesKey("hard_mode")
         val EDIT_HINT_SEEN = booleanPreferencesKey("edit_hint_seen")
         val FULL_DAY_CELEBRATED_ON = stringPreferencesKey("full_day_celebrated_on")
+        val MORNING_REMINDER = booleanPreferencesKey("morning_reminder")
+        val EVENING_REMINDER = booleanPreferencesKey("evening_reminder")
+        val EVENING_TIME = stringPreferencesKey("evening_time")
+        val ONBOARDING_DRAFT = stringPreferencesKey("onboarding_draft")
     }
 }

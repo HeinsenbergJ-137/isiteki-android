@@ -2,13 +2,53 @@ package com.isiteki.app.domain.rules
 
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
+import com.isiteki.app.domain.model.DEFAULT_GOAL_HOURS
+import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
+import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.HabitType
 import java.text.Normalizer
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
 
-// Onboarding de 1 pantalla, objetivo < 30 s (D-006): nombre, hora de la revisión matutina,
-// 1 hábito obligatorio escrito por el usuario y plantillas opcionales de 1 toque.
+// Onboarding de 7 pasos (Fase 4, D-025): quién eres, yo futuro, hábitos, horarios, modo duro,
+// compañero y resumen. Cada paso trae un valor por defecto para poder pasar rápido.
+
+const val ONBOARDING_STEPS = 7
+
+/** Pasos del onboarding, del 1 al 7. */
+object OnboardingStep {
+    const val IDENTITY = 1
+    const val FUTURE_SELF = 2
+    const val HABITS = 3
+    const val SCHEDULE = 4
+    const val HARD_MODE = 5
+    const val PARTNER = 6
+    const val SUMMARY = 7
+}
+
+const val PROFILE_NAME_MAX = 20
+const val FUTURE_SELF_MAX = 80
+const val GOAL_HOURS_MIN = 100
+const val GOAL_HOURS_MAX = 2000
+const val GOAL_HOURS_STEP = 100
+
+/** Por debajo, SIGUIENTE se bloquea en el paso de hábitos. */
+const val ONBOARDING_MIN_HABITS = 3
+
+/** Por encima se avisa (sin bloquear): más de 6 al principio suele acabar en abandono. */
+const val ONBOARDING_SUGGESTED_MAX_HABITS = 6
+
+/** Plantillas ya marcadas al entrar en el paso de hábitos: las 4 primeras del catálogo. */
+const val ONBOARDING_PRESELECTED = 4
+
+/** Año con el que se abre el selector de la fecha de nacimiento. */
+const val DEFAULT_BIRTH_YEAR = 2000
+
+val DEFAULT_REVIEW_TIME = LocalTime(8, 0)
+val DEFAULT_EVENING_TIME = LocalTime(21, 0)
 
 /** Plantilla de hábito del catálogo, con su valor en minutos y su cadencia. */
 data class HabitTemplate(
@@ -18,12 +58,11 @@ data class HabitTemplate(
     val type: HabitType,
     val minutes: Int,
     val cadence: Cadence,
-)
+) {
+    fun toDraft() = HabitDraft(title, area, type, minutes, cadence)
+}
 
-/**
- * Catálogo de plantillas (el de la Fase 4, §3): hábitos accionables y verificables, con su valor en
- * minutos y su cadencia.
- */
+/** Catálogo del paso de hábitos, en su orden: las [ONBOARDING_PRESELECTED] primeras van marcadas. */
 val HabitTemplates: List<HabitTemplate> = listOf(
     HabitTemplate("mind_plan_day", "Planificar el día", Area.MIND, HabitType.NON_NEGOTIABLE, 10, EVERY_DAY),
     HabitTemplate("body_train", "Entrenar", Area.BODY, HabitType.ASPIRATIONAL, 45, WORKDAYS),
@@ -35,114 +74,176 @@ val HabitTemplates: List<HabitTemplate> = listOf(
     HabitTemplate("family_dinner", "Cena sin móvil", Area.FAMILY, HabitType.ASPIRATIONAL, 30, Cadence.TimesPerWeek(2)),
 )
 
-const val PROFILE_NAME_MAX = 24
-const val HABIT_TITLE_MAX = 48
-const val ONBOARDING_MAX_HABITS = 5
+/** Hábito elegido en el onboarding: el de una plantilla (quizá editado) o uno propio (`templateKey` nulo). */
+data class OnboardingHabit(val draft: HabitDraft, val templateKey: String? = null)
 
-/** Hábito propio del onboarding, escrito por el usuario. */
-data class CustomHabitInput(
-    val title: String,
-    val area: Area,
-    val type: HabitType,
-)
-
-/** @param birthDate opcional: sin ella, Hoy muestra solo la fecha, sin la semana de vida. */
+/**
+ * Lo que se guarda al tocar EMPEZAR.
+ *
+ * @param birthDate el paso 1 la exige ([canLeaveIdentity]); la base la admite vacía para los
+ * perfiles anteriores a la Fase 4 (D-019).
+ */
 data class OnboardingInput(
     val name: String,
-    val reviewTime: LocalTime,
-    val mainHabit: CustomHabitInput,
-    val templateKeys: Set<String>,
-    val birthDate: LocalDate? = null,
+    val birthDate: LocalDate?,
+    val habits: List<OnboardingHabit>,
+    val reviewTime: LocalTime = DEFAULT_REVIEW_TIME,
+    val lifeHorizonYears: Int = DEFAULT_LIFE_HORIZON_YEARS,
+    val futureSelf: List<FutureSelf> = emptyList(),
 )
 
 enum class OnboardingError {
     NAME_EMPTY,
     NAME_TOO_LONG,
-    HABIT_EMPTY,
-    HABIT_TOO_LONG,
-    TOO_MANY_HABITS,
+    NO_HABITS,
+
+    /** Menos de [ONBOARDING_MIN_HABITS] al terminar el onboarding ([finishOnboardingErrors]). */
+    TOO_FEW_HABITS,
+    HABIT_INVALID,
+
+    /** Dos hábitos con el mismo título, sin contar mayúsculas ni espacios ([titleKey]). */
     DUPLICATE_TITLE,
-    UNKNOWN_TEMPLATE,
 
     /** Fecha de nacimiento posterior a hoy o de hace más de [BIRTH_YEARS_MAX] años. */
     BIRTH_DATE_INVALID,
+    HORIZON_OUT_OF_RANGE,
+    FUTURE_SELF_INVALID,
 }
 
 /** Edad máxima admitida en la fecha de nacimiento. */
 const val BIRTH_YEARS_MAX = 120
 
-/** Si [birthDate] es admisible visto desde [today]: no posterior a hoy y no anterior a 120 años. */
-fun isValidBirthDate(birthDate: LocalDate, today: LocalDate): Boolean =
-    birthDate <= today && birthDate.year >= today.year - BIRTH_YEARS_MAX
+/** Fecha de nacimiento más antigua admitida: hoy hace exactamente [BIRTH_YEARS_MAX] años. */
+fun minBirthDate(today: LocalDate): LocalDate = today.minus(BIRTH_YEARS_MAX, DateTimeUnit.YEAR)
 
-/** Hábito ya resuelto que se va a crear. */
-data class NewHabit(
-    val title: String,
-    val area: Area,
-    val type: HabitType,
-    val minutes: Int,
-    val cadence: Cadence,
-    val templateKey: String?,
-)
+/** Si [birthDate] es admisible visto desde [today]: no posterior a hoy ni anterior a [minBirthDate]. */
+fun isValidBirthDate(birthDate: LocalDate, today: LocalDate): Boolean = birthDate <= today && birthDate >= minBirthDate(today)
+
+fun isValidGoalHours(hours: Int): Boolean = hours in GOAL_HOURS_MIN..GOAL_HOURS_MAX && hours % GOAL_HOURS_STEP == 0
+
+fun isValidLifeHorizon(years: Int): Boolean = years in LIFE_HORIZON_MIN..LIFE_HORIZON_MAX
+
+/** Paso 1: SIGUIENTE se habilita con nombre y fecha de nacimiento válidos. */
+fun canLeaveIdentity(name: String, birthDate: LocalDate?, today: LocalDate): Boolean {
+    val trimmed = name.trim()
+    return trimmed.isNotEmpty() && trimmed.length <= PROFILE_NAME_MAX && birthDate != null && isValidBirthDate(birthDate, today)
+}
+
+/** Paso 3: cuántos hábitos hay elegidos frente a los límites del onboarding. */
+enum class HabitCount { TOO_FEW, OK, MANY }
+
+fun habitCount(count: Int): HabitCount = when {
+    count < ONBOARDING_MIN_HABITS -> HabitCount.TOO_FEW
+    count > ONBOARDING_SUGGESTED_MAX_HABITS -> HabitCount.MANY
+    else -> HabitCount.OK
+}
 
 /**
- * Si aún cabe otra plantilla con [selectedCount] ya elegidas: el hábito propio cuenta como uno
- * más y el total no puede pasar de [ONBOARDING_MAX_HABITS].
+ * Contador fijo del paso 3: `4 hábitos · 2 h 25 min al día` (suma del valor de cada hábito), o el
+ * aviso cuando hay menos de 3 o más de 6.
  */
-fun canAddTemplate(selectedCount: Int): Boolean = 1 + selectedCount < ONBOARDING_MAX_HABITS
+fun habitCounterText(drafts: List<HabitDraft>): String = when (habitCount(drafts.size)) {
+    HabitCount.TOO_FEW -> "Elige al menos 3."
+    HabitCount.MANY -> "Más de 6 al principio suele acabar en abandono."
+    HabitCount.OK -> "${habitsAndMinutes(drafts)} al día"
+}
+
+/** `4 hábitos · 2 h 25 min`: número de hábitos y suma de sus minutos. */
+fun habitsAndMinutes(drafts: List<HabitDraft>): String {
+    val n = drafts.size
+    return "$n ${if (n == 1) "hábito" else "hábitos"} · ${formatDuration(drafts.sumOf { it.minutes }.toLong())}"
+}
 
 /**
  * Título de hábito normalizado: espacios (incluidos saltos de línea y tabuladores) colapsados en
- * uno y sin espacios al principio ni al final. Es la forma con la que se compara y se guarda:
- * «Leer  10» y « Leer 10 » son el mismo hábito que «Leer 10». Antes se pasa a Unicode NFC, para que
- * una «á» escrita como «a» + acento combinante sea el mismo título que la «á» precompuesta.
+ * uno y sin espacios al principio ni al final. Antes se pasa a Unicode NFC, para que una «á» escrita
+ * como «a» + acento combinante sea el mismo título que la «á» precompuesta.
  */
-fun normalizeTitle(title: String): String =
-    Normalizer.normalize(title, Normalizer.Form.NFC).replace(Regex("\\s+"), " ").trim()
+fun normalizeTitle(title: String): String = Normalizer.normalize(title, Normalizer.Form.NFC).replace(Regex("\\s+"), " ").trim()
 
 /**
- * Lo que admite el campo del título mientras se escribe: sin saltos de línea, en NFC y recortado a
- * [HABIT_TITLE_MAX] sobre esa misma forma, la que mide [validateOnboarding]. Así el campo nunca
- * acepta un título que la validación rechace por largo sin decir por qué.
+ * Clave para comparar títulos: normalizado ([normalizeTitle]) y en minúsculas. «Entrenar»,
+ * « entrenar » y «ENTRENAR» son el mismo hábito.
  */
-fun habitTitleInput(raw: String): String =
-    Normalizer.normalize(raw.replace('\n', ' '), Normalizer.Form.NFC).take(HABIT_TITLE_MAX)
+fun titleKey(title: String): String = normalizeTitle(title).lowercase()
 
-/** Errores del formulario; vacío si se puede iniciar. */
+/** Si hay dos títulos iguales según [titleKey]. */
+fun hasDuplicateTitles(titles: List<String>): Boolean = titles.map(::titleKey).let { it.toSet().size != it.size }
+
+/** Lo que admite el campo del nombre mientras se escribe: 1 línea y como mucho [PROFILE_NAME_MAX]. */
+fun profileNameInput(raw: String): String = raw.replace('\n', ' ').take(PROFILE_NAME_MAX)
+
+/** Lo que admite una frase del yo futuro mientras se escribe: 1 línea y como mucho [FUTURE_SELF_MAX]. */
+fun futureSelfInput(raw: String): String = Normalizer.normalize(raw.replace('\n', ' '), Normalizer.Form.NFC).take(FUTURE_SELF_MAX)
+
+/** Las 4 áreas con su frase vacía y la meta por defecto, en el orden de [Area]. */
+fun emptyFutureSelf(): List<FutureSelf> = Area.entries.map { FutureSelf(it, "", DEFAULT_GOAL_HOURS) }
+
+fun isValidFutureSelf(item: FutureSelf): Boolean = item.phrase.trim().length <= FUTURE_SELF_MAX && isValidGoalHours(item.goalHours)
+
+/**
+ * Errores estructurales de lo que se va a guardar; vacío si se puede guardar. Es lo que exige la
+ * base (al menos un hábito, sin títulos repetidos). Lo que además exige el producto al tocar
+ * EMPEZAR (fecha y mínimo de 3) está en [finishOnboardingErrors].
+ */
 fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet {
     val name = input.name.trim()
     if (name.isEmpty()) add(OnboardingError.NAME_EMPTY)
     if (name.length > PROFILE_NAME_MAX) add(OnboardingError.NAME_TOO_LONG)
-
-    val title = normalizeTitle(input.mainHabit.title)
-    if (title.isEmpty()) add(OnboardingError.HABIT_EMPTY)
-    if (title.length > HABIT_TITLE_MAX) add(OnboardingError.HABIT_TOO_LONG)
-
-    val templates = input.templateKeys.map { key -> HabitTemplates.firstOrNull { it.key == key } }
-    if (templates.any { it == null }) add(OnboardingError.UNKNOWN_TEMPLATE)
-    if (1 + input.templateKeys.size > ONBOARDING_MAX_HABITS) add(OnboardingError.TOO_MANY_HABITS)
-
-    val titles = (listOf(title) + templates.filterNotNull().map { it.title }).map(::normalizeTitle)
-    if (title.isNotEmpty() && titles.map { it.lowercase() }.toSet().size != titles.size) {
-        add(OnboardingError.DUPLICATE_TITLE)
+    if (input.habits.isEmpty()) add(OnboardingError.NO_HABITS)
+    if (input.habits.any { validateHabitDraft(it.draft).isNotEmpty() }) add(OnboardingError.HABIT_INVALID)
+    if (hasDuplicateTitles(input.habits.map { it.draft.name })) add(OnboardingError.DUPLICATE_TITLE)
+    if (!isValidLifeHorizon(input.lifeHorizonYears)) add(OnboardingError.HORIZON_OUT_OF_RANGE)
+    val areas = input.futureSelf.map { it.area }
+    if (input.futureSelf.any { !isValidFutureSelf(it) } || areas.toSet().size != areas.size) {
+        add(OnboardingError.FUTURE_SELF_INVALID)
     }
 }
 
 /**
- * Hábitos a crear, en orden: primero el propio (con su título normalizado, ver [normalizeTitle]),
- * luego las plantillas en el orden del catálogo.
+ * Regla única para terminar el onboarding (D-025): lo de [validateOnboarding] más nombre, fecha de
+ * nacimiento válida vista desde [today] y al menos [ONBOARDING_MIN_HABITS] hábitos. Se aplica al
+ * habilitar EMPEZAR y otra vez justo antes de guardar, venga de donde venga el usuario (Atrás desde
+ * «editar», borrador restaurado en el resumen…).
  */
-fun habitsToCreate(input: OnboardingInput): List<NewHabit> {
-    val main = NewHabit(
-        normalizeTitle(input.mainHabit.title),
-        input.mainHabit.area,
-        input.mainHabit.type,
-        SIZE_MEDIUM_MINUTES,
-        EVERY_DAY,
-        null,
-    )
-    val templates = HabitTemplates
-        .filter { it.key in input.templateKeys }
-        .map { NewHabit(it.title, it.area, it.type, it.minutes, it.cadence, it.key) }
-    return listOf(main) + templates
+fun finishOnboardingErrors(input: OnboardingInput, today: LocalDate): Set<OnboardingError> = buildSet {
+    addAll(validateOnboarding(input))
+    if (input.birthDate == null || !isValidBirthDate(input.birthDate, today)) add(OnboardingError.BIRTH_DATE_INVALID)
+    if (input.habits.isNotEmpty() && habitCount(input.habits.size) == HabitCount.TOO_FEW) add(OnboardingError.TOO_FEW_HABITS)
 }
+
+/** Cuántos de [drafts] tocan el día [date]: los de días fijos que incluyen ese día y todos los semanales. */
+fun habitsDueOn(drafts: List<HabitDraft>, date: LocalDate): Int = drafts.count {
+    when (val c = it.cadence) {
+        is Cadence.Days -> date.dayOfWeek in c.days
+        is Cadence.TimesPerWeek -> true
+    }
+}
+
+/** `L M X J V`, `todos los días` o `2 veces por semana`. */
+fun cadenceText(cadence: Cadence): String = when (cadence) {
+    is Cadence.TimesPerWeek -> "${cadence.times} ${if (cadence.times == 1) "vez" else "veces"} por semana"
+    is Cadence.Days -> if (cadence.days.size == 7) {
+        "todos los días"
+    } else {
+        DayLetters.filter { it.first in cadence.days }.joinToString(" ") { it.second }
+    }
+}
+
+/** `Mente · 10 min · todos los días`; con `· evitar` delante de los minutos si es a evitar. */
+fun habitDetailText(draft: HabitDraft): String = buildList {
+    add(draft.area.displayName)
+    if (draft.type == HabitType.AVOID) add("evitar")
+    add("${draft.minutes} min")
+    add(cadenceText(draft.cadence))
+}.joinToString(" · ")
+
+private val DayLetters = listOf(
+    DayOfWeek.MONDAY to "L",
+    DayOfWeek.TUESDAY to "M",
+    DayOfWeek.WEDNESDAY to "X",
+    DayOfWeek.THURSDAY to "J",
+    DayOfWeek.FRIDAY to "V",
+    DayOfWeek.SATURDAY to "S",
+    DayOfWeek.SUNDAY to "D",
+)

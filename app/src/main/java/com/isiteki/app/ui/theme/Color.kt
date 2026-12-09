@@ -14,4 +14,7 @@ object IsitekiColors {
     val Secondary = Color(0xFFA3A3A3)
     val White = Color(0xFFFFFFFF)
     val Glow = Color.White.copy(alpha = 0.6f)
+
+    /** Franja de brillo que recorre una ventana de sistema al abrirse (blanco al 20 %). */
+    val GlowBand = Color.White.copy(alpha = 0.2f)
 }

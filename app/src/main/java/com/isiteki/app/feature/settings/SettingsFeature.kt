@@ -1,9 +1,8 @@
 package com.isiteki.app.feature.settings
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -11,23 +10,35 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.isiteki.app.BuildConfig
 import com.isiteki.app.IsitekiApp
 import com.isiteki.app.container
 import com.isiteki.app.navigation.Feature
 import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 
-/** Ajustes: se abre desde el engranaje de Hoy. En debug lleva la sección DEPURACIÓN (D-019). */
+/** Ajustes (Fase 4, §8): se abre desde el engranaje de Hoy. En debug, DEPURACIÓN al final (D-019). */
 object SettingsFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
-        initializer { SettingsViewModel(container().debugTools, container().journalRepository) }
+        initializer {
+            val c = container()
+            SettingsViewModel(
+                profiles = c.profileRepository,
+                habits = c.habitRepository,
+                settings = c.settingsRepository,
+                dates = c.dateProvider,
+                debug = c.debugTools,
+                journal = c.journalRepository,
+                version = BuildConfig.VERSION_NAME,
+            )
+        }
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
         graph.composable(Routes.SETTINGS) {
             val viewModel: SettingsViewModel = viewModel(factory = Factory)
             val effect by viewModel.effect.collectAsStateWithLifecycle()
-            val activity = LocalContext.current as Activity
+            val activity = requireNotNull(LocalActivity.current) { "Ajustes necesita una Activity" }
             LaunchedEffect(effect) {
                 val app = activity.application as IsitekiApp
                 when (val e = effect) {

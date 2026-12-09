@@ -41,6 +41,7 @@ import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.domain.rules.weekOfLife
 import com.isiteki.app.domain.rules.weeklyOn
 import com.isiteki.app.domain.rules.weeklyProgress
+import com.isiteki.app.ui.components.EditorUi
 import com.isiteki.app.ui.formatShortDay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -83,21 +84,6 @@ data class MicroCelebration(
     /** La vibración aún no se ha hecho: se consume una sola vez por celebración. */
     val haptic: Boolean = !late,
 )
-
-/** Hoja de añadir o editar hábito (Fase 3, §3.7). */
-data class EditorUi(
-    /** `null` al añadir. */
-    val habitId: String?,
-    val draft: HabitDraft,
-    val errors: Set<HabitDraftError>,
-    /** Pide confirmación para archivar (diálogo de una línea). */
-    val confirmArchive: Boolean = false,
-    /** Guardando: el botón se apaga hasta que termine. */
-    val saving: Boolean = false,
-) {
-    val canSave: Boolean get() = errors.isEmpty() && !saving
-    val isNew: Boolean get() = habitId == null
-}
 
 data class TodayUiState(
     val loading: Boolean = true,

@@ -1,5 +1,7 @@
 package com.isiteki.app.testing
 
+import com.isiteki.app.data.local.FutureSelfDao
+import com.isiteki.app.data.local.FutureSelfEntity
 import com.isiteki.app.data.local.HabitDao
 import com.isiteki.app.data.local.HabitEntity
 import com.isiteki.app.data.local.HabitLogDao
@@ -17,6 +19,7 @@ import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
+import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -24,13 +27,14 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
 
-/** Las cinco tablas en un único valor: una transacción se publica entera o no se publica. */
+/** Todas las tablas en un único valor: una transacción se publica entera o no se publica. */
 data class Tables(
     val profiles: Map<String, ProfileEntity> = emptyMap(),
     val habits: Map<String, HabitEntity> = emptyMap(),
     val schedules: Map<String, HabitScheduleEntity> = emptyMap(),
     val logs: Map<String, HabitLogEntity> = emptyMap(),
     val reviews: Map<String, MorningReviewEntity> = emptyMap(),
+    val futureSelf: Map<Area, FutureSelfEntity> = emptyMap(),
 )
 
 /**
@@ -99,6 +103,16 @@ class FakeDatabase {
             check(profile.id !in profiles.value) { "PK duplicada" }
             profiles.value += profile.id to profile
         }
+        override suspend fun upsert(profile: ProfileEntity) {
+            profiles.value += profile.id to profile
+        }
+    }
+
+    val futureSelfDao = object : FutureSelfDao {
+        override fun observeAll(): Flow<List<FutureSelfEntity>> = published { t -> t.futureSelf.values.sortedBy { it.area.name } }
+        override suspend fun upsert(item: FutureSelfEntity) {
+            current = current.copy(futureSelf = current.futureSelf + (item.area to item))
+        }
     }
 
     val habitDao = object : HabitDao {
@@ -165,7 +179,7 @@ class FakeDatabase {
     fun activeLogs() = logs.value.values.filter { !it.sync.isDeleted }
 
     fun repositories(dates: DateProvider) = Repos(
-        profile = RoomProfileRepository(profileDao, habitDao, scheduleDao, tx, dates),
+        profile = RoomProfileRepository(profileDao, habitDao, scheduleDao, futureSelfDao, tx, dates),
         habit = RoomHabitRepository(profileDao, habitDao, scheduleDao, reviewDao, tx, dates),
         log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
         review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),

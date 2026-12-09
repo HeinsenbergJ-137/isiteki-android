@@ -56,3 +56,12 @@ val IsitekiTypography = Typography(
 
 /** Cifras grandes (horas, contadores) en JetBrains Mono, al tamaño de `headlineMedium`. */
 val MonoHeadline = mono(FontWeight.Bold, 28, 32)
+
+/** JetBrains Mono a [size] sp, para etiquetas de sistema, horas y cifras. */
+@androidx.compose.runtime.Composable
+fun monoStyle(size: Int): TextStyle = androidx.compose.material3.MaterialTheme.typography.labelMedium.copy(
+    fontFamily = JetBrainsMono,
+    fontSize = size.sp,
+    lineHeight = (size + 4).sp,
+    letterSpacing = 0.5.sp,
+)

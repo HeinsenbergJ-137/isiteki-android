@@ -126,7 +126,3 @@ fun buildMonthGrid(
             .associate { it.reviewedDate to it.memorableMoment!! },
     )
 }
-
-/** Si [item] ya está archivado en [today]: su baja tiene efecto hoy o antes. */
-private fun isArchivedBy(item: HabitWithSchedules, today: LocalDate): Boolean =
-    item.habit.archivedOn?.let { it <= today } ?: false

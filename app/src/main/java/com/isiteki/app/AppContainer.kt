@@ -22,6 +22,7 @@ import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
+import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
@@ -49,6 +50,9 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     /** Ajustes locales (modo duro, pistas vistas): la misma instancia de DataStore que [preferences]. */
     val settingsRepository: SettingsRepository get() = preferences
 
+    /** Borrador del onboarding, en el mismo DataStore: el modo prueba tiene el suyo (D-019). */
+    val onboardingDraftStore: OnboardingDraftStore get() = preferences
+
     val dateProvider: SystemDateProvider by lazy {
         if (mode == DataMode.TEST) {
             // Se lee una vez al crear el contenedor, para que «hoy» nunca se vea sin simular.
@@ -64,7 +68,14 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     private val tx: TransactionRunner by lazy { RoomTransactionRunner(database) }
 
     val profileRepository: ProfileRepository by lazy {
-        RoomProfileRepository(database.profileDao(), database.habitDao(), database.habitScheduleDao(), tx, dateProvider)
+        RoomProfileRepository(
+            database.profileDao(),
+            database.habitDao(),
+            database.habitScheduleDao(),
+            database.futureSelfDao(),
+            tx,
+            dateProvider,
+        )
     }
 
     val habitRepository: HabitRepository by lazy {

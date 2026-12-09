@@ -1,10 +1,12 @@
 package com.isiteki.app.testing
 
 import com.isiteki.app.domain.repository.LocalSettings
+import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 /** Ajustes locales en memoria. */
 class FakeSettings(initial: LocalSettings = LocalSettings()) : SettingsRepository {
@@ -22,5 +24,58 @@ class FakeSettings(initial: LocalSettings = LocalSettings()) : SettingsRepositor
 
     override suspend fun markFullDayCelebrated(date: LocalDate) {
         value.value = value.value.copy(fullDayCelebratedOn = date)
+    }
+
+    override suspend fun setMorningReminder(enabled: Boolean) {
+        value.value = value.value.copy(morningReminder = enabled)
+    }
+
+    override suspend fun setEveningReminder(enabled: Boolean) {
+        value.value = value.value.copy(eveningReminder = enabled)
+    }
+
+    override suspend fun setEveningTime(time: LocalTime) {
+        value.value = value.value.copy(eveningTime = time)
+    }
+}
+
+/**
+ * Borrador del onboarding en memoria: sobrevive a recrear el ViewModel, como DataStore.
+ * [finishOnboarding] escribe en [settings] y borra el borrador de una vez, como la escritura única
+ * de DataStore. Los `fail*` hacen que la operación siguiente lance una vez.
+ */
+class FakeDraftStore(val settings: FakeSettings = FakeSettings()) : OnboardingDraftStore {
+    var saved: String? = null
+    var failNextLoad = false
+    var failNextSave = false
+    var failNextFinish = false
+
+    override suspend fun loadDraft(): String? {
+        if (failNextLoad) {
+            failNextLoad = false
+            error("E/S al leer")
+        }
+        return saved
+    }
+
+    override suspend fun saveDraft(encoded: String) {
+        if (failNextSave) {
+            failNextSave = false
+            error("E/S al guardar")
+        }
+        saved = encoded
+    }
+
+    override suspend fun clearDraft() {
+        saved = null
+    }
+
+    override suspend fun finishOnboarding(hardMode: Boolean, eveningTime: LocalTime) {
+        if (failNextFinish) {
+            failNextFinish = false
+            error("la app muere antes de DataStore")
+        }
+        settings.value.value = settings.value.value.copy(hardMode = hardMode, eveningTime = eveningTime)
+        saved = null
     }
 }

@@ -117,3 +117,15 @@ data class HabitWithSchedules(
     val habit: Habit,
     val schedules: List<HabitSchedule>,
 )
+
+/**
+ * Frase del yo futuro de un área («cómo quieres ser dentro de 5 años») y su meta en horas.
+ * Privada: solo la ve su dueño y nunca se sube (D-023, punto 6). [phrase] puede estar vacía.
+ */
+data class FutureSelf(
+    val area: Area,
+    val phrase: String,
+    val goalHours: Int = DEFAULT_GOAL_HOURS,
+)
+
+const val DEFAULT_GOAL_HOURS = 500

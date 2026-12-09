@@ -14,7 +14,10 @@ import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.repository.SetupResult
-import com.isiteki.app.domain.rules.CustomHabitInput
+import com.isiteki.app.domain.rules.EVERY_DAY
+import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitTemplates
+import com.isiteki.app.domain.rules.OnboardingHabit
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.time.DateProvider
@@ -52,7 +55,7 @@ class RoomContractTest {
     }
     private val dates = TestDates(LocalDate(2026, 12, 6))
     private val tx = RoomTransactionRunner(db)
-    private val profiles = RoomProfileRepository(db.profileDao(), db.habitDao(), db.habitScheduleDao(), tx, dates)
+    private val profiles = RoomProfileRepository(db.profileDao(), db.habitDao(), db.habitScheduleDao(), db.futureSelfDao(), tx, dates)
     private val habits = RoomHabitRepository(
         db.profileDao(),
         db.habitDao(),
@@ -74,9 +77,12 @@ class RoomContractTest {
 
     private val input = OnboardingInput(
         name = "Neo",
+        birthDate = null,
+        habits = listOf(
+            OnboardingHabit(HabitDraft("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE, 30, EVERY_DAY)),
+            OnboardingHabit(HabitTemplates.first().toDraft(), HabitTemplates.first().key),
+        ),
         reviewTime = LocalTime(7, 30),
-        mainHabit = CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE),
-        templateKeys = setOf("mind_plan_day"),
     )
 
     @After
@@ -104,7 +110,9 @@ class RoomContractTest {
         // UNIQUE(habit_id, effective_from) en la programación.
         assertThrows(SQLiteConstraintException::class.java) {
             sql.execSQL(
-                "INSERT INTO habit_schedules VALUES ('s-otro', '$habitId', '2026-12-06', '1', 1, 1, NULL, 'PENDING', 0)",
+                "INSERT INTO habit_schedules (id, habit_id, effective_from, days_of_week, times_per_week, created_at, " +
+                    "updated_at, server_revision, sync_status, is_deleted) " +
+                    "VALUES ('s-otro', '$habitId', '2026-12-06', 'MONDAY', NULL, 1, 1, NULL, 'PENDING', 0)",
             )
         }
     }

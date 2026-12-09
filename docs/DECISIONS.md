@@ -22,6 +22,55 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-027 · Cierre de la Fase 4 tras la revisión de Codex
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (pendiente de la «Prueba en el móvil» de la Fase 4)
+- **Contexto**: revisión de Codex de la Fase 4 (`docs/audit/codex-fase4-review-2026-12-09.md`), 11 hallazgos. El 4 cambiaba una regla de producto y lo decidió el equipo humano.
+- **Decisión**:
+  1. **Sin títulos repetidos** (aprobado por el equipo humano el 2026-12-09): dos hábitos no pueden llamarse igual sin contar mayúsculas, espacios ni la forma Unicode del acento (`titleKey`). La hoja muestra `[Ya tienes un hábito con ese nombre.]` y no deja GUARDAR; EMPEZAR lo revalida (`DUPLICATE_TITLE`). Recupera la regla que tenía D-006 y que D-025 no recogía. Por ahora solo en el onboarding; Hoy y Ajustes la reciben cuando se toquen sus hojas.
+  2. **Una sola regla para terminar** (`finishOnboardingErrors`): nombre, fecha de nacimiento válida y al menos 3 hábitos. Habilita EMPEZAR y se aplica otra vez justo antes de guardar, se llegue como se llegue al resumen (Atrás desde «editar», borrador restaurado). Precisa D-025, punto 5: la base sigue admitiendo perfiles sin fecha y con 1 hábito (perfiles anteriores, tests).
+  3. **EMPEZAR en dos escrituras recuperables**: primero Room (perfil, hábitos, programación, yo futuro) en una transacción; después, en una sola escritura de DataStore, modo duro, hora de la noche y borrado del borrador. Si Room falla no se escribe nada. Si la app muere entre las dos, el arranque (`finishPendingOnboarding`) ve perfil y borrador a la vez y termina la segunda.
+  4. **Fecha de nacimiento**: el límite es exactamente 120 años antes de hoy (`minBirthDate`), también en el selector.
+  5. **El ejemplo del modo duro** cuenta los hábitos que tocan hoy (`habitsDueOn`), no los elegidos.
+- **Alternativas descartadas**: permitir títulos repetidos (dos «Entrenar» dan el doble de minutos por la misma actividad); exigir el mínimo de 3 en la base (rompe perfiles y tests anteriores sin aportar nada al flujo).
+- **Consecuencias**: el borrador guarda también la hoja de hábito abierta; un borrador con valores imposibles empieza de cero. Ajustes usa la misma regla de archivo que Mes (`isArchivedBy`).
+- **Revisado por**: equipo humano (punto 1) + Codex (`gpt-6.2-astra`, esfuerzo alto) + Claude (Opus 5.5).
+
+### D-026 · Lenguaje visual SISTEMA
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada (especificación de la Fase 4; pendiente de la «Prueba en el móvil»)
+- **Contexto**: la app debe hablar como un sistema que te ha elegido para mejorar. Es una inspiración de género, no una copia: nada de azul, ni nombres, frases, logotipos o tipografías de ninguna obra concreta.
+- **Decisión**:
+  1. `SystemWindow` (`ui/components/SystemWindow.kt`): fondo `Surface`, borde de 1 dp en `Glow`, esquinas rectas, corchetes de esquina blancos (10 × 2 dp) por fuera del borde y cabecera `[ SISTEMA ]` en mono 11 sp `Secondary` con una etiqueta opcional a la derecha. Aparece una sola vez: se abre desde una línea en su centro (180 ms) y la recorre una franja de brillo blanco al 20 % (250 ms). Sin animación con «Quitar animaciones» de Android.
+  2. `SystemNotice`: ventana de una línea que baja desde arriba, se queda 2 s y se va sola, sin bloquear ni botón de cerrar (`[ SISTEMA ] Ajuste guardado.`).
+  3. Arranque del onboarding (unos 2 s, un toque lo salta): `Usuario nuevo detectado.` / `Iniciando configuración.` a 25 ms por carácter.
+  4. Los mensajes del sistema van entre corchetes y en mono. Sin sombras, degradados de color ni esquinas redondeadas. La franja de brillo es `IsitekiColors.GlowBand`.
+  5. En la Fase 4 se usa en el onboarding (el bloque principal de cada paso) y en los avisos de Ajustes; Ajustes sigue siendo una lista sin ventanas. Hoy, Mes y Personaje lo reciben en sus fases (Hoy y celebraciones en la 7, Tiempo en la 6).
+- **Alternativas descartadas**: copiar el aspecto de una obra concreta (no es nuestro y rompe el blanco y negro).
+- **Consecuencias**: ideas relacionadas en `IDEAS_INBOX.md` (6 a 10) como PROPUESTA.
+- **Revisado por**: equipo humano (especificación de la Fase 4) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, revisión de la Fase 4, ver D-027).
+
+### D-025 · Onboarding de 7 pasos y Ajustes completos
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada (especificación de la Fase 4; **sustituye a D-006**; pendiente de la «Prueba en el móvil»)
+- **Contexto**: el onboarding de 1 pantalla (D-006) no recogía la fecha de nacimiento, el yo futuro, los horarios ni el modo duro. La especificación de la Fase 4 pide configurarlo todo en menos de 3 minutos, con un valor por defecto en cada paso.
+- **Decisión**:
+  1. 7 pasos, solo la primera vez: ¿Quién eres? (nombre ≤ 20 y fecha obligatorios; semana de vida y cuadrícula), Tu yo futuro (4 frases ≤ 80 y meta de 100 a 2.000 h, 500 por defecto; se puede saltar), Tus hábitos, Tus horarios (mañana 08:00, noche 21:00, permiso de avisos y aviso de batería en HONOR/Huawei), Modo duro (activado por defecto), Tu compañero (VINCULAR MÁS TARDE) y Revisa y empieza.
+  2. **Hábitos**: 8 plantillas con las 4 primeras **ya marcadas**; menos de 3 bloquea SIGUIENTE; más de 6 solo avisa (sin máximo). El contador suma el valor de cada hábito (`4 hábitos · 2 h 25 min al día`). Cada plantilla se edita en la misma hoja de Hoy. Esto contradice dos puntos de D-006 (sin preselección y máximo de 5, confirmado el 2026-12-08): manda la especificación de la Fase 4, más reciente.
+  3. El borrador se guarda en DataStore a cada cambio (codificación propia en `OnboardingDraft.kt`): si se cierra la app a mitad, se sigue en el mismo paso. EMPEZAR guarda todo en una transacción y borra el borrador.
+  4. Yo futuro en la tabla **local** `future_self` (Room v5, `MIGRATION_4_5`), **sin columnas de sync**: nunca se sube (D-023, punto 6; D-024, punto 4). La hora de la noche y los interruptores de avisos son ajustes locales (DataStore); la hora de la mañana sigue en el perfil.
+  5. La base admite perfiles sin fecha de nacimiento (D-019); la fecha obligatoria y el mínimo de 3 hábitos los impone el propio flujo.
+  6. **Ajustes**: lista con Tú, Yo futuro, Hábitos (con Archivados plegados y asa ≡ para reordenar), Avisos, Modo, Compañero (deshabilitado) y Acerca de, y DEPURACIÓN al final solo en debug. Cada fila abre el mismo control del onboarding. Quien ya tenía perfil no vuelve a ver el onboarding: completa lo que falte desde Ajustes.
+- **Alternativas descartadas**: mantener D-006 (no recoge lo que necesitan las fases 5 a 7).
+- **Consecuencias**: los avisos se programan en la Fase 5 (aquí solo se guardan horas e interruptores y se pide el permiso). «Se suaviza solo durante 3 días» es el modo sereno de la Fase 5 (D-024, punto 2): aquí solo se anuncia.
+- **Revisado por**: equipo humano (especificación de la Fase 4) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, revisión de la Fase 4, ver D-027).
+
 ### D-024 · Estrategias para los 5 riesgos de producto
 
 - **Fecha**: 2026-12-08
@@ -248,7 +297,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-07
 - **Tipo**: Producto
-- **Estado**: Aceptada (sustituye al onboarding de 5 pasos / 60 s del borrador)
+- **Estado**: Sustituida por D-025 (antes: aceptada, sustituía al onboarding de 5 pasos / 60 s del borrador)
 - **Contexto**: auditoría de Codex, Obs. 5.
 - **Decisión**: una pantalla con nombre (1-24 caracteres), hora de la revisión matutina (pasos de 30 min, 07:30 por defecto), **1 hábito propio obligatorio** (título + área + tipo, No negociable por defecto) y plantillas opcionales activables en 1 toque, sin preselección. Máximo 5 hábitos, sin títulos repetidos. El catálogo incluye hábitos accionables de Tiempo: «Definir las 3 prioridades del día» y «Sin redes sociales la 1.ª hora despierto». Todos los hábitos empiezan diarios.
 - **Alternativas descartadas**: preseleccionar plantillas (el usuario no elige de verdad; invita a aceptar sin pensar).

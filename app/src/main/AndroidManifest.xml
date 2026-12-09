@@ -2,6 +2,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Avisos de la revisión de la mañana y de la noche (Fase 4 pide el permiso; los avisos llegan en la Fase 5). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- «ABRIR AJUSTES» en HONOR/Huawei: pide quitar la optimización de batería de la app. -->
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+
     <application
         android:name=".IsitekiApp"
         android:allowBackup="true"

@@ -39,3 +39,45 @@ Estados: PROPUESTA · EN EVALUACIÓN · APROBADA · DESCARTADA
 - **Estado**: APROBADA (2026-12-07; **confirmada de forma explícita por el equipo el 2026-12-08**) → [D-008](DECISIONS.md). Texto de 1 línea, privado, capturado en la revisión matutina.
 - **Idea**: al tocar un día de la cuadrícula se abre un registro breve de lo memorable de ese día, como las anotaciones al margen de un tracker en papel.
 - **Preguntas abiertas**: ¿texto libre corto o también fotos? ¿Se comparte con el otro usuario o es privado?
+
+## Ideas del lenguaje SISTEMA (Fase 4, D-026)
+
+Propuestas apuntadas con la especificación de la Fase 4. Ninguna se implementa sin aprobación explícita.
+
+### 6. Rangos por área
+
+- **Estado**: PROPUESTA
+- **Idea**: dar a los niveles de cada área un nombre visible de rango: E, D, C, B, A, S y, desde 1.000 h, DOMINIO.
+- **Por qué encaja**: el sistema ya habla de niveles y DOMINIO (D-015); un rango corto se lee en 1 segundo y mantiene el tono de sistema sin añadir reglas nuevas.
+- **Fase**: 6 (Tiempo).
+- **Preguntas abiertas**: ¿qué horas corresponden a cada letra? ¿Sustituye al número de nivel o lo acompaña?
+
+### 7. Ventana de estado en la pestaña Yo
+
+- **Estado**: PROPUESTA
+- **Idea**: una ventana de sistema con las horas por área como atributos del personaje (Mente, Cuerpo, Profesión, Familia).
+- **Por qué encaja**: las 4 áreas ya son los atributos del personaje (D-015) y `SystemWindow` existe desde la Fase 4.
+- **Fase**: 7 (Yo y celebraciones).
+
+### 8. Títulos ganados por hitos reales
+
+- **Estado**: PROPUESTA
+- **Idea**: títulos como «Constante» o «Madrugador», que solo se ganan con hitos reales (rachas, revisiones a tiempo).
+- **Por qué encaja**: recompensa solo progreso real, sin azar (reglas de trabajo); da algo nuevo cada pocas semanas (D-024, punto 3).
+- **Fase**: 7 (Yo y celebraciones).
+- **Preguntas abiertas**: ¿qué hitos exactos? ¿Se pueden perder?
+
+### 9. Aviso de subida de nivel como ventana de sistema
+
+- **Estado**: PROPUESTA
+- **Idea**: al subir de nivel un área, una ventana de sistema con la aparición con brillo, en vez de un aviso normal.
+- **Por qué encaja**: es un hito grande, el único caso en que las reglas de interfaz admiten un aviso que hay que cerrar.
+- **Fase**: 7 (Yo y celebraciones).
+
+### 10. Misiones ocultas
+
+- **Estado**: PROPUESTA
+- **Idea**: logros que no se anuncian hasta que se cumplen (por ejemplo, 30 revisiones de la mañana seguidas).
+- **Por qué encaja**: novedad sin premios al azar: siempre se ganan con algo real (D-024, punto 3, «logros ocultos»).
+- **Fase**: después de la 7.
+- **Preguntas abiertas**: ¿cuántas? ¿Se ve que existen aunque no se sepa cuáles son?

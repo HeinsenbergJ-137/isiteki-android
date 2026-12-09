@@ -12,10 +12,13 @@ import com.isiteki.app.navigation.Feature
 import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 
-/** Onboarding de 1 pantalla (D-006). Al terminar, Hoy lo sustituye en la pila. */
+/** Onboarding de 7 pasos (D-025). Al terminar, Hoy lo sustituye en la pila. */
 object OnboardingFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
-        initializer { OnboardingViewModel(container().profileRepository) }
+        initializer {
+            val c = container()
+            OnboardingViewModel(c.profileRepository, c.onboardingDraftStore, c.dateProvider)
+        }
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {

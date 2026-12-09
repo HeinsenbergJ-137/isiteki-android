@@ -40,4 +40,10 @@ interface HabitRepository {
      * nueva como en [reschedule]; el pasado no cambia.
      */
     suspend fun update(habitId: String, draft: HabitDraft): HabitWriteResult
+
+    /**
+     * Nuevo orden del usuario: [habitIds] de arriba abajo (los que no estén conservan su orden
+     * detrás). Solo cambia el orden de la lista, nunca la historia.
+     */
+    suspend fun reorder(habitIds: List<String>): HabitWriteResult
 }

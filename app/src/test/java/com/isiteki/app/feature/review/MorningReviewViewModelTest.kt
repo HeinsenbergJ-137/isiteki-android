@@ -4,12 +4,11 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.domain.rules.CustomHabitInput
-import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -41,7 +40,7 @@ class MorningReviewViewModelTest {
 
     private suspend fun onboard(): String {
         repos.profile.completeOnboarding(
-            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE), emptySet()),
+            onboardingInput(),
         )
         return repos.habit.observeHabits().first().single().habit.id
     }

@@ -22,6 +22,9 @@ interface ProfileDao {
 
     @Insert
     suspend fun insert(profile: ProfileEntity)
+
+    @Upsert
+    suspend fun upsert(profile: ProfileEntity)
 }
 
 @Dao
@@ -90,4 +93,14 @@ interface MorningReviewDao {
 
     @Upsert
     suspend fun upsert(review: MorningReviewEntity)
+}
+
+/** Yo futuro: tabla local, sin sync (D-024, punto 4). */
+@Dao
+interface FutureSelfDao {
+    @Query("SELECT * FROM future_self ORDER BY area")
+    fun observeAll(): Flow<List<FutureSelfEntity>>
+
+    @Upsert
+    suspend fun upsert(item: FutureSelfEntity)
 }

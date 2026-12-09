@@ -8,8 +8,13 @@ import com.isiteki.app.domain.model.HabitSchedule
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
+import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.OnboardingHabit
+import com.isiteki.app.domain.rules.OnboardingInput
+import com.isiteki.app.domain.rules.SIZE_MEDIUM_MINUTES
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 // Calendario de referencia: 2026-11-30 y 2026-12-07 son lunes; 2026-12-06 es domingo.
 fun dec(day: Int) = LocalDate(2026, 12, day)
@@ -68,3 +73,21 @@ val HabitSchedule.daysOfWeek: Set<DayOfWeek> get() = (cadence as Cadence.Days).d
 /** Reprogramar a días fijos. */
 fun reschedule(current: List<HabitSchedule>, habitId: String, days: Set<DayOfWeek>, from: LocalDate) =
     com.isiteki.app.domain.rules.reschedule(current, habitId, Cadence.Days(days), from)
+
+/**
+ * Onboarding mínimo de los tests: un perfil con un único hábito diario de 30 min (los tests que no
+ * prueban el onboarding solo necesitan un perfil y un hábito).
+ */
+fun onboardingInput(
+    name: String = "Neo",
+    reviewTime: LocalTime = LocalTime(7, 30),
+    habit: String = "Entrenar",
+    area: Area = Area.BODY,
+    type: HabitType = HabitType.NON_NEGOTIABLE,
+    birthDate: LocalDate? = null,
+) = OnboardingInput(
+    name = name,
+    birthDate = birthDate,
+    habits = listOf(OnboardingHabit(HabitDraft(habit, area, type, SIZE_MEDIUM_MINUTES, Cadence.Days(EVERY_DAY)))),
+    reviewTime = reviewTime,
+)
