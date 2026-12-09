@@ -128,12 +128,32 @@ enum class PrepVersion {
 /**
  * Si [prep] se puede guardar sobre el plan [current] (D-031). Si el formulario se abrió sobre otra
  * versión ([MonthPrep.openedPreparedAt]), solo vale como reintento: sus [changes] (calculados sobre
- * lo ya guardado) están vacíos y el plan resultante es el mismo. Si no, está caducado.
+ * [existing], lo ya guardado) están vacíos, el plan resultante es el mismo y cada alta guardada con
+ * su id determinista es la del formulario ([addedMatchStored]). Si no, está caducado.
  */
-fun prepVersionCheck(prep: MonthPrep, current: MonthPlan?, changes: MonthPlanChanges): PrepVersion {
+fun prepVersionCheck(
+    prep: MonthPrep,
+    current: MonthPlan?,
+    changes: MonthPlanChanges,
+    existing: List<HabitWithSchedules>,
+): PrepVersion {
     if (current?.preparedAtMillis == prep.openedPreparedAt) return PrepVersion.FRESH
     val same = current != null && preparedPlan(current, prep, 0L).copy(preparedAtMillis = current.preparedAtMillis) == current
-    return if (same && changes.isEmpty) PrepVersion.RETRY else PrepVersion.STALE
+    return if (same && changes.isEmpty && addedMatchStored(prep, existing)) PrepVersion.RETRY else PrepVersion.STALE
+}
+
+/**
+ * Si cada alta de [prep] está guardada con su id ([newHabitIds]) y con los mismos valores en su alta:
+ * nombre, área, tipo, minutos, hora y días. Dos formularios abiertos sobre la misma versión con un
+ * alta del mismo nombre en la misma posición dan el mismo id: sin esto, el segundo pasaría por
+ * reintento y perdería sus valores en silencio (Codex, segunda pasada 1).
+ */
+internal fun addedMatchStored(prep: MonthPrep, existing: List<HabitWithSchedules>): Boolean {
+    val byId = existing.associateBy { it.habit.id }
+    return prep.added.zip(newHabitIds(prep)).all { (draft, id) ->
+        val stored = byId[id] ?: return@all false
+        draftOf(stored, stored.habit.createdOn) == draft.copy(name = normalizeTitle(draft.name))
+    }
 }
 
 /**

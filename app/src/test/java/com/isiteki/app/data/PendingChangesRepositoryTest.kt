@@ -155,4 +155,19 @@ class PendingChangesRepositoryTest {
         assertThat(repos.monthPlan.prepare(stale.copy(openedPreparedAt = opened)))
             .isEqualTo(MonthPlanResult.Invalid(setOf(MonthPrepError.MONTH_NOT_PREPARABLE)))
     }
+
+    @Test
+    fun `segunda pasada 1 - otro formulario con un alta del mismo nombre y otros minutos da STALE`() = runTest {
+        val train = setUp()
+        dates.set(dec(26))
+        // Dos formularios abiertos sobre la misma versión (sin preparar), con «Leer» en la misma posición.
+        val first = MonthPrep(jan2027, "Calma", emptyList(), listOf(choice(train)), added = listOf(reading))
+        val second = first.copy(added = listOf(reading.copy(minutes = 45)))
+        assertThat(repos.monthPlan.prepare(first)).isEqualTo(MonthPlanResult.Ok)
+        val rows = db.habits.value
+
+        assertThat(repos.monthPlan.prepare(second)).isEqualTo(MonthPlanResult.Invalid(setOf(MonthPrepError.STALE)))
+        assertThat(db.habits.value).isEqualTo(rows)
+        assertThat(repos.habit.observeHabits().first().single { it.habit.title == "Leer" }.habit.minutes).isEqualTo(20)
+    }
 }

@@ -68,7 +68,7 @@ class RoomMonthPlanRepository(
         val changes = monthPlanChanges(prep, existing, today, lastReviewed)
         val current = monthPlanDao.get(prep.month)?.toDomain()
         // Un reintento de un LISTO ya guardado no escribe nada; un formulario caducado, tampoco.
-        when (prepVersionCheck(prep, current, changes)) {
+        when (prepVersionCheck(prep, current, changes, existing)) {
             PrepVersion.RETRY -> return@inTransaction MonthPlanResult.Ok
             PrepVersion.STALE -> return@inTransaction MonthPlanResult.Invalid(setOf(MonthPrepError.STALE))
             PrepVersion.FRESH -> Unit

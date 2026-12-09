@@ -183,14 +183,39 @@ class MonthPrepRulesTest {
         assertThat(validateMonthPrep(p, listOf(train, leer), dec(26), null)).isEmpty()
         val retry = monthPlanChanges(p, listOf(train, leer), dec(26), null)
         assertThat(retry.isEmpty).isTrue()
-        assertThat(prepVersionCheck(p, saved, retry)).isEqualTo(PrepVersion.RETRY)
-        assertThat(prepVersionCheck(p, null, first)).isEqualTo(PrepVersion.FRESH)
+        assertThat(prepVersionCheck(p, saved, retry, listOf(train, leer))).isEqualTo(PrepVersion.RETRY)
+        assertThat(prepVersionCheck(p, null, first, listOf(train))).isEqualTo(PrepVersion.FRESH)
         // Otro formulario abierto antes con un mantra distinto ya no sobrescribe la preparación.
         val stale = p.copy(mantra = "Otra cosa", added = emptyList())
-        assertThat(prepVersionCheck(stale, saved, monthPlanChanges(stale, listOf(train, leer), dec(26), null)))
+        assertThat(prepVersionCheck(stale, saved, monthPlanChanges(stale, listOf(train, leer), dec(26), null), listOf(train, leer)))
             .isEqualTo(PrepVersion.STALE)
         // Uno abierto sobre la versión guardada sí vale.
-        assertThat(prepVersionCheck(stale.copy(openedPreparedAt = 5L), saved, retry)).isEqualTo(PrepVersion.FRESH)
+        assertThat(prepVersionCheck(stale.copy(openedPreparedAt = 5L), saved, retry, listOf(train, leer))).isEqualTo(PrepVersion.FRESH)
+    }
+
+    @Test
+    fun `segunda pasada 1 - un alta con el mismo id y otros valores no es reintento sino STALE`() {
+        val reading = HabitDraft("Leer", Area.MIND, HabitType.ASPIRATIONAL, 20, Cadence.Days(setOf(DayOfWeek.MONDAY)))
+        val p = prep(keep(train), added = listOf(reading))
+        val id = monthPlanChanges(p, listOf(train), dec(26), null).created.single().id
+        // El primer LISTO guardó «Leer» tal cual; otro formulario abierto sobre la misma versión
+        // trae «Leer» en la misma posición (mismo id) con otros valores.
+        val leer = habit(id, createdOn = jan1, days = setOf(DayOfWeek.MONDAY))
+            .let { it.copy(habit = it.habit.copy(title = "Leer", area = Area.MIND, type = HabitType.ASPIRATIONAL, minutes = 20)) }
+        val saved = MonthPlan(jan2027, preparedAtMillis = 5L)
+        val existing = listOf(train, leer)
+        fun check(other: HabitDraft): PrepVersion {
+            val q = p.copy(added = listOf(other))
+            return prepVersionCheck(q, saved, monthPlanChanges(q, existing, dec(26), null), existing)
+        }
+
+        assertThat(check(reading)).isEqualTo(PrepVersion.RETRY)
+        assertThat(check(reading.copy(name = " Leer "))).isEqualTo(PrepVersion.RETRY)
+        assertThat(check(reading.copy(minutes = 45))).isEqualTo(PrepVersion.STALE)
+        assertThat(check(reading.copy(area = Area.BODY))).isEqualTo(PrepVersion.STALE)
+        assertThat(check(reading.copy(type = HabitType.NON_NEGOTIABLE))).isEqualTo(PrepVersion.STALE)
+        assertThat(check(reading.copy(startTime = LocalTime(7, 0)))).isEqualTo(PrepVersion.STALE)
+        assertThat(check(reading.copy(cadence = Cadence.TimesPerWeek(2)))).isEqualTo(PrepVersion.STALE)
     }
 
     @Test
