@@ -102,10 +102,13 @@ fun BirthDatePickerDialog(
     }
 }
 
-/** Hora con el TimePicker de Material 3 (24 h) en un diálogo. */
+/**
+ * Hora con el TimePicker de Material 3 (24 h) en un diálogo. Con [onClear], un botón `SIN HORA`
+ * (plan del día y «Solo hoy», D-028).
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TimePickerDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismiss: () -> Unit) {
+fun TimePickerDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onClear: (() -> Unit)? = null, onDismiss: () -> Unit) {
     val state = rememberTimePickerState(initialHour = initial.hour, initialMinute = initial.minute, is24Hour = true)
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -128,7 +131,17 @@ fun TimePickerDialog(initial: LocalTime, onPick: (LocalTime) -> Unit, onDismiss:
                 onDismiss()
             }
         },
-        dismissButton = { DialogButton("CANCELAR", primary = false, onClick = onDismiss) },
+        dismissButton = {
+            Row {
+                onClear?.let { clear ->
+                    DialogButton("SIN HORA", primary = false) {
+                        clear()
+                        onDismiss()
+                    }
+                }
+                DialogButton("CANCELAR", primary = false, onClick = onDismiss)
+            }
+        },
     )
 }
 
