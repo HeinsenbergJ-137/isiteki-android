@@ -167,6 +167,17 @@ class OnboardingRulesTest {
     }
 
     @Test
+    fun `el borrador guarda la hora del habito y lee los de antes sin hora (D-028)`() {
+        val timed = HabitDraft("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE, 45, EVERY_DAY, LocalTime(7, 0))
+        val draft = OnboardingDraft(habits = listOf(DraftHabit("propio-1", timed, null, true)), editor = DraftEditor(null, timed))
+        assertThat(decodeDraft(encodeDraft(draft))).isEqualTo(draft)
+        // Un borrador anterior a la Fase 5 (sin el campo de la hora) se lee con los hábitos sin hora.
+        val old = encodeDraft(OnboardingDraft())
+        assertThat(old).doesNotContain("|07:00")
+        assertThat(decodeDraft(old)!!.habits.all { it.draft.startTime == null }).isTrue()
+    }
+
+    @Test
     fun `la hoja abierta se guarda con el borrador (Codex F4-5)`() {
         val editing = OnboardingDraft(editor = DraftEditor(null, HabitDraft("Medi", Area.MIND, HabitType.ASPIRATIONAL, 15, EVERY_DAY)))
         assertThat(decodeDraft(encodeDraft(editing))).isEqualTo(editing)

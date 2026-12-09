@@ -22,6 +22,61 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-030 · Hoy limpio y tres tamaños de celebración con sonido
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (especificación de la Fase 5; pendiente de la «Prueba en el móvil»)
+- **Contexto**: Hoy tenía demasiado texto y marcar un hábito solo vibraba. La especificación de la Fase 5 pide que Hoy se entienda en 3 segundos y que marcar «suene y se sienta», sin popups y sin premios al azar.
+- **Decisión**:
+  1. **Hoy limpio**: cabecera con la fecha (`MIÉ 09 DIC`) y el engranaje; fuera la semana de vida (pasa a Personaje bajo el nombre y, en la Fase 6, a Mes > VIDA), `Esta semana no vuelve.`, el nivel del pie y la pista de la pulsación larga. El cuadrado marca y el nombre abre «Solo hoy» (D-028). Los quitados van al final en `Quitados de hoy (N) ›`.
+  2. **Pequeña** (cada hábito a tiempo): sonido `marca`, vibración corta, la fila de siempre y un `SystemNotice` de 2 s con una línea de evidencia real (`evidenceLine`, `ToneRules.kt`): `Entrenar · 9 de 11 este mes.` (días fijos: registros / días programados del mes hasta hoy, con alta, archivo y versiones), `Llamar a mamá · 2 de 2 esta semana.` (semanal: objetivo exigible de D-020, sin pasar del objetivo, como en Hoy) o `Entrenar · primera vez.`
+  3. **Mediana**: el primer hábito del día suena `dia_cuenta` con el «DÍA QUE CUENTA» de siempre. Completar todos los hábitos de días fijos de hoy suena `dia_completo`, pasa una franja de brillo (`GlowBand`) por el número de la racha y baja `[ SISTEMA ] Día completo. +3 h 45 min.`, una vez por día (`markFullDayCelebrated`). Si las dos coinciden (un solo hábito hoy), suena solo `dia_completo` y se ven las dos.
+  4. **«Todos los de hoy»** incluye los quitados de hoy: siguen exigidos (D-028), así que el día solo se completa si también están hechos. Los semanales no cuentan para «completo» (no tocan un día concreto), como el «HOY n/m».
+  5. **Reglas**: sin sonido si el móvil está en silencio o vibración (`AudioManager.ringerMode`), si `Sonidos` está apagado (Ajustes > Modo, SÍ por defecto) o si la marca es tardía (pestaña AYER, D-022: sin vibración, sin sonido, sin línea de evidencia, `Tarde, pero cuenta.`). Desmarcar nunca suena. `SoundPool` con `USAGE_ASSISTANCE_SONIFICATION`.
+  6. **Dónde vive**: el tamaño lo decide `celebrationFor` (`domain/rules/CelebrationRules.kt`, puro y con tests), que sustituye a la decisión que había en `TodayViewModel.celebrate`. El sonido va detrás de la interfaz `SoundPlayer` (`domain/repository`), con `SoundPoolPlayer` en `data/sound` y un doble en los tests.
+  7. **Sonidos propios** generados con `tools/sounds/generate_sounds.py` (tonos puros con envolvente suave, nada descargado): `marca` 120 ms, `dia_cuenta` 400 ms, `dia_completo` 800 ms y `aviso_habito` 1,2 s. Van en **WAV** y no en OGG como pedía la especificación: no hay codificador OGG disponible en el equipo, y `SoundPool` y los canales de notificación reproducen los dos.
+  8. La celebración grande (hitos, subir de nivel) no cambia: llega en la Fase 8.
+- **Alternativas descartadas**: frases de ánimo al azar (dopamina fácil); un popup al completar el día (las reglas de interfaz solo lo admiten en hitos grandes).
+- **Consecuencias**: los WAV pesan algo más que un OGG (pocos KB). El «DÍA QUE CUENTA» pasa a ser el del primer hábito del día; el del día completo es la franja de brillo con su línea.
+- **Revisado por**: equipo humano (especificación de la Fase 5) + Claude (Opus 5.5). Codex: pendiente.
+
+### D-029 · Avisos con AlarmManager y avisos puntuales
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada (especificación de la Fase 5; pendiente de la «Prueba en el móvil»)
+- **Contexto**: los interruptores de avisos de Ajustes se guardaban pero no avisaban. La Fase 5 añade la hora de cada hábito y pide un aviso a esa hora, más los de la mañana y la noche.
+- **Decisión**:
+  1. **Reglas puras** en `ReminderRules.kt`: `upcomingReminders` calcula los avisos de las **próximas 36 h** a partir del ahora, la zona y los datos. Cada aviso tiene un id estable (`habit|<id>|<día>`, `morning|<día>`, `evening|<día>`). La hora es local: un cambio de zona mueve el instante, no la hora que ves.
+  2. **Aviso de hábito** (canal `habitos`, importancia alta, sonido `aviso_habito`): a la hora efectiva de cada hábito que toca, no está quitado ni registrado. `Entrenar · 07:00` / `45 min. Empieza ahora.`, con `HECHO` (registra por la misma ruta del dominio que Hoy: `checkLog` y minutos del día; pasa a `Hecho. +45 min` y se cierra a los 4 s) y `+10 MIN` (guarda la hora + 10 en el plan de hoy, como mucho hasta las 23:50). Interruptor `Avisos de hábitos` (SÍ por defecto).
+  3. **Mañana y noche** (canal `rutina`): la mañana, a la hora de revisión, solo si falta la revisión de ayer o el plan de hoy; la noche, solo si hoy no hay nada cumplido **y queda un compromiso pendiente** (decisión de Jesús del 2026-12-09, tras la revisión de Codex): un hábito de días fijos de hoy sin marcar (quitado de hoy incluido: sigue exigido) o un semanal cuyo objetivo exigible de la semana (`weeklyTarget`, D-020) aún no está cumplido (`hasPendingCommitment`). Si no, calla: el aviso de la noche recuerda compromisos, no invita a extras. Textos: `Hoy aún no cuenta.` en modo duro, `Un hábito basta para que hoy cuente.` si no. Como mucho 2 al día además de los de hábito.
+  4. **AlarmManager**, no WorkManager (que se quita del proyecto): interfaz `ReminderScheduler` en `domain/repository`, implementación en `data/reminders/`, un `BroadcastReceiver` muestra el aviso y reprograma. Se reprograma todo al arrancar, al cambiar hábitos, planes, registros, revisiones o ajustes, al sonar cada aviso, con `BOOT_COMPLETED`, `TIME_SET`, `TIMEZONE_CHANGED`, `MY_PACKAGE_REPLACED` y al cambiar el permiso de alarmas puntuales, y como mínimo cada **12 h** con un despertador propio, para que la ventana de 36 h avance aunque no suene nada.
+  5. **Avisos puntuales**: permiso `SCHEDULE_EXACT_ALARM` (no `USE_EXACT_ALARM`, que es para apps de reloj o calendario) y `RECEIVE_BOOT_COMPLETED`. Con el permiso, `setExactAndAllowWhileIdle`; sin él, `setWindow` de 10 min y en Ajustes > Avisos la fila `Avisos puntuales · NO ›`, que abre `ACTION_REQUEST_SCHEDULE_EXACT_ALARM`. Un aviso de los últimos 10 min que sigue vigente no se cancela (una alarma en ventana puede llegar tarde).
+  6. **Modo prueba** (D-019): los avisos usan los datos y la fecha simulada del modo activo, y la alarma se programa en el reloj real a la misma hora local. Las alarmas son comunes a los dos modos: al cambiar de modo se deja de vigilar el otro contenedor y la reprogramación cancela lo que ya no toca. DEPURACIÓN tiene `Disparar el siguiente aviso ahora` y `Ver avisos programados`.
+- **Alternativas descartadas**: WorkManager (no garantiza la hora); `USE_EXACT_ALARM` (Google Play lo reserva a relojes y calendarios); alarma a pantalla completa (demasiado agresiva para 5 hábitos al día: queda en el buzón).
+- **Consecuencias**: sin «Avisos puntuales» un aviso puede llegar hasta 10 min tarde. Algunos fabricantes (HONOR, Huawei) pueden retrasar alarmas con el ahorro de batería: el onboarding ya avisa.
+- **Revisado por**: equipo humano (especificación de la Fase 5; punto 3, aviso de la noche, Jesús) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto, 2026-12-09, `docs/audit/codex-fase5-review-2026-12-09.md`). Corregido tras la revisión: alarmas antiguas o de otro modo descartadas al sonar (instante y modo en la alarma, 15 min de tolerancia), instante real de la alarma con fecha simulada y hora repetida (`realAlarmInstant`), `+10 MIN` transaccional y nunca hacia atrás (`Ya no se puede aplazar hoy.`), noche solo con un compromiso pendiente, `HECHO` con los minutos congelados (`Hecho. +45 min` / `Ya registrado.`), ningún aviso para un día cerrado por una revisión y el contador de `LISTO` con el criterio del programador. Las reglas de tiempo pasan a `ReminderTimingRules.kt`.
+
+### D-028 · Hora por hábito y plan de un día
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (especificación de la Fase 5; pendiente de la «Prueba en el móvil»)
+- **Contexto**: la prioridad del equipo es definir y programar los hábitos: cada hábito necesita una hora opcional y el día tiene que poder planificarse en 30 s y cambiarse «solo para hoy».
+- **Decisión**:
+  1. **Hora por defecto** opcional en el hábito (`habits.start_time`, `HH:mm`, nullable; `Habit.startTime`). No es historia (no cambia horas ni semana): **no** va versionada y vale desde ya.
+  2. **Plan de un día**: tabla `habit_day_plans` (Room v6, `MIGRATION_5_6` con caso en `MigrationTest`) con columnas de sync, como mucho una por hábito y día (índice único `(habit_id, local_date)`) e **id determinista** (UUID v5 de `plan|<hábito>|<día>`, `dayPlanId`): dos dispositivos que planifican lo mismo producen la misma fila (D-001). Modelo `DayPlan`: hora del día, `clear_time` (sin hora ese día), minutos del día y `skipped`.
+  3. **Reglas puras** en `PlanRules.kt`: hora efectiva (`clearTime` → sin hora; si no, la del día o la del hábito), minutos efectivos, orden de agenda (primero con hora, por hora; empate y sin hora por `sortOrder`; los cumplidos no se mueven) y `needsPlan`.
+  4. **Minutos de un día**: de 5 a `min(240, minutos del hábito × 2)`, en pasos de 5. «Hoy entreno 90 en vez de 45» vale; un hábito de 10 min no se convierte en 4 h.
+  5. **Qué se planifica**: hoy y mañana, nunca el pasado (tampoco ayer), y solo hábitos que tocan ese día o semanales activos esa semana (`checkPlan`).
+  6. **Quitar de hoy** (decidido por Jesús el 2026-12-09): el hábito sale de la lista de Hoy y no suena, **pero sigue exigido**: `WeekRules` y `StreakRules` no cambian. Quitar no es cumplir ni librar. Registrarlo después (desde Mes o desde «Quitados de hoy») devuelve el plan a `skipped = false` en la misma transacción.
+  7. **El registro congela los minutos del plan del día** (`effectiveMinutes`), no los del hábito. El resto de `checkLog` no cambia.
+  8. **Plan del día** (`feature/plan/`): `PLANIFICA HOY · 30 s ›` en Hoy, `Planifica mañana ›` desde la hora de la noche y paso directo desde la revisión de la mañana. `LISTO` guarda todo en una transacción y marca el día como planificado (`planned_dates` en DataStore, como mucho 2 fechas); atrás sin `LISTO` no guarda nada. «Solo hoy» en Hoy guarda cada cambio al momento.
+- **Alternativas descartadas**: que quitar de hoy librara el hábito (abriría una puerta fácil a no cumplir); versionar la hora (no es historia); mover hábitos a otro día (complica la semana sin aportar mucho).
+- **Consecuencias**: cambia `domain/rules` (minutos congelados al registrar): va a la revisión de Codex (nivel más capaz) junto con `PlanRules` y `ReminderRules`.
+- **Revisado por**: equipo humano (especificación de la Fase 5; punto 6, Jesús) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto, 2026-12-09, `docs/audit/codex-fase5-review-2026-12-09.md`). Corregido tras la revisión: los minutos del plan se ajustan al máximo vigente del hábito al resolverse (`effectiveMinutes`, `clampDayMinutes`; lo ya registrado no cambia), no se puede quitar un hábito ya registrado (`PlanCheck.LOGGED`), el plan respeta el cierre de una revisión confirmada (`PlanCheck.CLOSED`) y se revalida con el reloj antes de confirmar el lote, y `planned_dates` solo guarda hoy y mañana.
+
 ### D-027 · Cierre de la Fase 4 tras la revisión de Codex
 
 - **Fecha**: 2026-12-09

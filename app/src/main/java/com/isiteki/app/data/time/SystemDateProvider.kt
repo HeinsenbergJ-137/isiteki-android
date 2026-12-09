@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.toKotlinLocalDate
 
 /**
@@ -36,6 +37,9 @@ class SystemDateProvider(
     private val _today = MutableStateFlow(readDate())
     override val today: StateFlow<LocalDate> = _today.asStateFlow()
 
+    private val _timeOfDay = MutableStateFlow(readTime())
+    override val timeOfDay: StateFlow<LocalTime> = _timeOfDay.asStateFlow()
+
     init {
         scope.launch {
             while (isActive) {
@@ -59,6 +63,7 @@ class SystemDateProvider(
 
     fun refresh() {
         _today.value = readDate()
+        _timeOfDay.value = readTime()
     }
 
     /** Días que se suman al día real. Solo en modo prueba: con los datos reales lanza un error. */
@@ -68,8 +73,17 @@ class SystemDateProvider(
         refresh()
     }
 
+    /** Días de la fecha simulada (0 con los datos reales): los avisos la pasan al reloj real (D-029). */
+    val simulatedOffsetDays: Int get() = offsetDays
+
+    /** Ahora en el reloj real, sin fecha simulada: para programar las alarmas (D-029). */
+    fun realNowMillis(): Long = System.currentTimeMillis()
+
     /** Día real del dispositivo, sin desplazamiento: para calcular la fecha simulada. */
     fun realDate(): LocalDate = java.time.LocalDate.now().toKotlinLocalDate()
+
+    /** La fecha simulada solo desplaza días: la hora es la real. */
+    private fun readTime(): LocalTime = java.time.LocalTime.now().let { LocalTime(it.hour, it.minute) }
 
     private fun readDate(): LocalDate = java.time.LocalDate.now().plusDays(offsetDays.toLong()).toKotlinLocalDate()
 

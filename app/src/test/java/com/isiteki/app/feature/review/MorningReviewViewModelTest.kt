@@ -7,6 +7,7 @@ import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ class MorningReviewViewModelTest {
     private val db = FakeDatabase()
     private val dates = FakeDateProvider(dec(6)) // domingo
     private val repos = db.repositories(dates)
+    private val settings = FakeSettings()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -46,7 +48,7 @@ class MorningReviewViewModelTest {
     }
 
     private fun review(handle: SavedStateHandle = SavedStateHandle()) =
-        MorningReviewViewModel(handle, dates, repos.profile, repos.habit, repos.log, repos.review)
+        MorningReviewViewModel(handle, dates, repos.profile, repos.habit, repos.log, repos.review, settings)
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
     private fun TestScope.collect(flow: kotlinx.coroutines.flow.Flow<*>) {
@@ -152,5 +154,33 @@ class MorningReviewViewModelTest {
         vm.confirm()
         advanceUntilIdle()
         assertThat(repos.review.observeReviews().first().single().memorableMoment).isEqualTo("Cena con")
+    }
+
+    @Test
+    fun `confirmar con hoy sin planificar pasa al plan de hoy`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.state.value.planNext).isNull()
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
+        assertThat(vm.state.value.planNext).isEqualTo(dec(7))
+    }
+
+    @Test
+    fun `confirmar con hoy ya planificado vuelve a Hoy`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        settings.markDayPlanned(dec(7), dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
+        assertThat(vm.state.value.planNext).isNull()
     }
 }

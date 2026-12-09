@@ -86,8 +86,8 @@ internal fun EditingDialog(editing: Editing, state: SettingsUiState, actions: Ed
             onDismiss = onDismiss,
             onSave = { phrase, goal -> actions.onFutureSelf(editing.area, phrase, goal) },
         )
-        Editing.MorningTime -> TimePickerDialog(state.reviewTime, actions.onReviewTime, onDismiss)
-        Editing.EveningTime -> TimePickerDialog(state.eveningTime, actions.onEveningTime, onDismiss)
+        Editing.MorningTime -> TimePickerDialog(state.reviewTime, actions.onReviewTime, onDismiss = onDismiss)
+        Editing.EveningTime -> TimePickerDialog(state.eveningTime, actions.onEveningTime, onDismiss = onDismiss)
     }
 }
 

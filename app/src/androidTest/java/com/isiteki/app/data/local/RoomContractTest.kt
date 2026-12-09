@@ -71,6 +71,7 @@ class RoomContractTest {
         db.habitScheduleDao(),
         db.habitLogDao(),
         reviewDao,
+        db.habitDayPlanDao(),
         tx,
         dates,
     )
@@ -189,6 +190,7 @@ class RoomContractTest {
                 flow.value = value
             }
         override val today: StateFlow<LocalDate> = flow
+        override val timeOfDay: StateFlow<LocalTime> = MutableStateFlow(LocalTime(12, 0))
         override fun currentDate(): LocalDate = date
         private var millis = 1_000L
         override fun nowMillis(): Long = ++millis

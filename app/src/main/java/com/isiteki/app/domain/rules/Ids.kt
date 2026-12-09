@@ -7,7 +7,7 @@ import kotlinx.datetime.LocalDate
 
 // Identificadores generados en el cliente (D-001).
 // - Perfiles y hábitos: UUIDv4 aleatorio.
-// - Registros, revisiones y versiones de programación: UUIDv5 determinista a partir de su
+// - Registros, planes de un día, revisiones y versiones de programación: UUIDv5 determinista a partir de su
 //   clave natural, para que marcar el mismo hábito el mismo día en dos dispositivos produzca
 //   el mismo id y la sincronización futura no cree duplicados.
 
@@ -21,6 +21,9 @@ fun logId(habitId: String, date: LocalDate): String = uuidV5("log|$habitId|$date
 
 /** Id de la revisión de [reviewedDate] del perfil [profileId]. */
 fun reviewId(profileId: String, reviewedDate: LocalDate): String = uuidV5("review|$profileId|$reviewedDate")
+
+/** Id del plan de [habitId] en [date] (D-028): determinista, como el del registro. */
+fun dayPlanId(habitId: String, date: LocalDate): String = uuidV5("plan|$habitId|$date")
 
 /** Id de la versión de programación de [habitId] que empieza en [effectiveFrom]. */
 fun scheduleId(habitId: String, effectiveFrom: LocalDate): String = uuidV5("schedule|$habitId|$effectiveFrom")

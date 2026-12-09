@@ -12,23 +12,20 @@ import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ProfileWriteResult
+import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.SETTING_SAVED
-import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.draftOf
-import com.isiteki.app.domain.rules.earnedLogs
 import com.isiteki.app.domain.rules.emptyFutureSelf
 import com.isiteki.app.domain.rules.habitDetailText
 import com.isiteki.app.domain.rules.habitNameInput
 import com.isiteki.app.domain.rules.isArchivedBy
 import com.isiteki.app.domain.rules.validateHabitDraft
-import com.isiteki.app.domain.rules.weekCompletion
-import com.isiteki.app.domain.rules.weekStart
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.components.EditorUi
 import com.isiteki.app.ui.components.SystemNoticeUi
-import com.isiteki.app.ui.formatShortDay
+import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.twoDigits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -37,15 +34,12 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.number
-
-private data class DebugTransient(val confirmReset: Boolean = false, val busy: Boolean = false, val error: String? = null)
 
 private data class Transient(val editor: EditorUi? = null, val notice: SystemNoticeUi? = null, val reorderFailures: Int = 0)
 
@@ -61,6 +55,7 @@ class SettingsViewModel(
     private val debug: DebugTools?,
     journal: JournalRepository,
     private val version: String,
+    private val reminders: ReminderScheduler? = null,
 ) : ViewModel() {
 
     private val debugTransient = MutableStateFlow(DebugTransient())
@@ -70,31 +65,10 @@ class SettingsViewModel(
     private val _effect = MutableStateFlow<SettingsEffect?>(null)
     val effect: StateFlow<SettingsEffect?> = _effect
 
-    private val debugState: Flow<DebugUi?> = if (debug == null) {
-        flowOf(null)
-    } else {
-        combine(journal.observe(), debug.observeOffsetDays(), debugTransient) { j, offset, t ->
-            val progress = computeProgress(j.habits, j.logs, j.reviews, j.today)
-            // Solo registros ya llegados (D-011): retroceder la fecha simulada no adelanta la semana.
-            val week = weekCompletion(j.habits, earnedLogs(j.logs, j.today), weekStart(j.today))
-            val shift = when (offset) {
-                0 -> ""
-                1, -1 -> " (${if (offset > 0) "+" else ""}$offset día)"
-                else -> " (${if (offset > 0) "+" else ""}$offset días)"
-            }
-            DebugUi(
-                testMode = debug.isTestMode,
-                simulatedDate = formatShortDay(j.today) + shift,
-                status = "RACHA ${progress.streak.current} · RÉCORD ${progress.streak.best} · " +
-                    "ESCUDO ${if (progress.streak.shieldAvailable) "◆" else "◇"} · " +
-                    "SEMANA ${week.percent?.let { "$it %" } ?: "—"}${if (week.counts) " ✓" else ""}",
-                scenarios = debug.scenarios,
-                confirmReset = t.confirmReset,
-                busy = t.busy,
-                error = t.error,
-            )
-        }
-    }
+    private val debugState: Flow<DebugUi?> = debugUiFlow(debug, journal, debugTransient)
+
+    /** «Avisos puntuales» (D-029): se vuelve a leer al volver a Ajustes ([refreshExactAlarms]). */
+    private val exactAlarms = MutableStateFlow(reminders?.canScheduleExact() ?: true)
 
     private val main: Flow<SettingsUiState> = combine(
         profiles.observeProfile(),
@@ -107,7 +81,9 @@ class SettingsViewModel(
         val (archived, active) = items.partition { isArchivedBy(it, today) }
         fun ui(item: HabitWithSchedules): SettingsHabitUi {
             val pending = item.habit.archivedOn?.takeIf { it > today }
+            // `Cuerpo · 45 min · L M X J V · 07:00` (D-028): la hora por defecto, si la tiene.
             val detail = habitDetailText(draftOf(item, today)) +
+                (item.habit.startTime?.let { " · ${formatTime(it)}" } ?: "") +
                 (pending?.let { " · se archiva el ${twoDigits(it.day)}/${twoDigits(it.month.number)}" } ?: "")
             return SettingsHabitUi(item.habit.id, item.habit.title, detail, item.habit.type)
         }
@@ -125,13 +101,15 @@ class SettingsViewModel(
             morningReminder = local.morningReminder,
             eveningTime = local.eveningTime,
             eveningReminder = local.eveningReminder,
+            habitAlarms = local.habitAlarmsEnabled,
             hardMode = local.hardMode,
+            sounds = local.soundsEnabled,
             version = version,
         )
     }
 
-    val state: StateFlow<SettingsUiState> = combine(main, transient, debugState) { m, t, d ->
-        m.copy(editor = t.editor, notice = t.notice, reorderFailures = t.reorderFailures, debug = d)
+    val state: StateFlow<SettingsUiState> = combine(main, transient, debugState, exactAlarms) { m, t, d, exact ->
+        m.copy(editor = t.editor, notice = t.notice, reorderFailures = t.reorderFailures, debug = d, exactAlarms = exact)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(debug = debug?.let { DebugUi(it.isTestMode) }))
 
     // ---- Tú ----
@@ -158,7 +136,16 @@ class SettingsViewModel(
 
     fun setEveningReminder(enabled: Boolean) = saveLocal { settings.setEveningReminder(enabled) }
 
+    fun setHabitAlarms(enabled: Boolean) = saveLocal { settings.setHabitAlarmsEnabled(enabled) }
+
+    /** Al volver de los ajustes del sistema: «Avisos puntuales» pudo cambiar. */
+    fun refreshExactAlarms() {
+        exactAlarms.value = reminders?.canScheduleExact() ?: true
+    }
+
     fun setHardMode(enabled: Boolean) = saveLocal { settings.setHardMode(enabled) }
+
+    fun setSounds(enabled: Boolean) = saveLocal { settings.setSoundsEnabled(enabled) }
 
     // ---- Hábitos ----
 
@@ -227,6 +214,24 @@ class SettingsViewModel(
     fun confirmReset() {
         debugTransient.update { it.copy(confirmReset = false) }
         runDebug(restart = true) { it.resetRealData() }
+    }
+
+    /** `Ver avisos programados`: despliega (o pliega) los avisos de las próximas 36 h (D-029). */
+    fun toggleReminders() {
+        if (debugTransient.value.reminders != null) {
+            debugTransient.update { it.copy(reminders = null) }
+            return
+        }
+        runDebug { tools ->
+            val lines = tools.upcomingReminders().map(::reminderLine).ifEmpty { listOf(NO_REMINDERS) }
+            debugTransient.update { it.copy(reminders = lines) }
+        }
+    }
+
+    /** `Disparar el siguiente aviso ahora`: lo muestra y dice cuál fue. */
+    fun fireNextReminder() = runDebug { tools ->
+        val fired = tools.fireNextReminder()
+        debugTransient.update { it.copy(fired = fired?.let { r -> "Disparado: ${reminderLine(r)}" } ?: NO_REMINDERS) }
     }
 
     fun onEffectHandled() {

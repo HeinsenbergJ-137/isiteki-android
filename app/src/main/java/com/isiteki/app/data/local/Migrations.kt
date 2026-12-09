@@ -71,5 +71,23 @@ val MIGRATION_4_5: Migration = object : Migration(4, 5) {
     }
 }
 
+/**
+ * v5 → v6 (Fase 5, D-028): hora por defecto del hábito (`habits.start_time`, nula: los hábitos
+ * existentes quedan sin hora) y tabla `habit_day_plans` para el plan de un día, con columnas de sync.
+ * Solo añade: ninguna fila existente cambia.
+ */
+val MIGRATION_5_6: Migration = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `habits` ADD COLUMN `start_time` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `habit_day_plans` (`id` TEXT NOT NULL, `habit_id` TEXT NOT NULL, `local_date` TEXT NOT NULL, `start_time` TEXT, `clear_time` INTEGER NOT NULL, `minutes` INTEGER, `skipped` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`habit_id`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_habit_day_plans_habit_id_local_date` ON `habit_day_plans` (`habit_id`, `local_date`)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_habit_day_plans_sync_status` ON `habit_day_plans` (`sync_status`)")
+    }
+}
+
 /** Todas las migraciones manuales, en orden de versión. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)

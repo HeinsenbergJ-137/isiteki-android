@@ -2,8 +2,9 @@ package com.isiteki.app.domain.time
 
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
-/** Día local del dispositivo. Inyectable con un reloj falso en los tests. */
+/** Día y hora local del dispositivo. Inyectable con un reloj falso en los tests. */
 interface DateProvider {
     /** Hoy; se actualiza al cruzar la medianoche y al volver a primer plano. */
     val today: StateFlow<LocalDate>
@@ -11,6 +12,15 @@ interface DateProvider {
     /** Hoy, leído del reloj en este instante (para revalidar dentro de una transacción). */
     fun currentDate(): LocalDate
 
-    /** Epoch ms UTC, solo para auditoría (`created_at` / `updated_at`). */
+    /**
+     * Hora local (horas y minutos) para pintar lo que depende de la hora del día, p. ej.
+     * `Planifica mañana ›` desde la hora de la noche. Se refresca como [today].
+     */
+    val timeOfDay: StateFlow<LocalTime>
+
+    /**
+     * Epoch ms UTC, para auditoría (`created_at` / `updated_at`) y para calcular los avisos (D-029).
+     * Con fecha simulada se desplaza igual que [currentDate].
+     */
     fun nowMillis(): Long
 }

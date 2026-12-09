@@ -91,6 +91,7 @@ class RoomHabitRepository(
                     area = draft.area,
                     type = draft.type,
                     minutes = draft.minutes,
+                    startTime = draft.startTime,
                     sync = habit.sync.touched(now),
                 ),
             )

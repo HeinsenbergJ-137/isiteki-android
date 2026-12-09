@@ -1,0 +1,41 @@
+package com.isiteki.app.data.reminders
+
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import androidx.core.net.toUri
+
+/**
+ * Acciones y extras de los avisos (D-029): las alarmas, los botones de la notificación y la pantalla
+ * que abre al tocarla. Solo llevan ids, fechas, el instante programado y el modo: el contenido se
+ * recalcula al sonar.
+ */
+object ReminderIntents {
+    const val ACTION_FIRE = "com.isiteki.app.reminder.FIRE"
+    const val ACTION_REFRESH = "com.isiteki.app.reminder.REFRESH"
+    const val ACTION_DONE = "com.isiteki.app.reminder.DONE"
+    const val ACTION_SNOOZE = "com.isiteki.app.reminder.SNOOZE"
+
+    const val EXTRA_ID = "reminder_id"
+    const val EXTRA_DATE = "reminder_date"
+    const val EXTRA_HABIT = "reminder_habit"
+    const val EXTRA_TITLE = "reminder_title"
+
+    /** Instante del aviso al programarlo (en la línea de tiempo de su modo) y modo de datos (D-019). */
+    const val EXTRA_AT = "reminder_at"
+    const val EXTRA_MODE = "reminder_mode"
+
+    /** Pantalla que abre la notificación (`ReminderTarget`) y su día, para `MainActivity`. */
+    const val EXTRA_OPEN = "open_target"
+    const val EXTRA_OPEN_DATE = "open_date"
+
+    /** Código estable de la alarma y de la notificación de un aviso: sale de su id. */
+    fun requestCode(id: String): Int = id.hashCode()
+
+    /**
+     * Intent explícito hacia [receiver] con [action] para el aviso [id]. La URI lo hace único por aviso
+     * y acción (Android compara acción, datos y componente, no los extras).
+     */
+    fun broadcast(context: Context, receiver: Class<*>, action: String, id: String): Intent =
+        Intent(context, receiver).setAction(action).setData("isiteki://reminder/$action/${Uri.encode(id)}".toUri())
+}

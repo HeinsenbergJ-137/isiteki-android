@@ -30,6 +30,7 @@ object SettingsFeature : Feature {
                 debug = c.debugTools,
                 journal = c.journalRepository,
                 version = BuildConfig.VERSION_NAME,
+                reminders = c.reminderScheduler,
             )
         }
     }

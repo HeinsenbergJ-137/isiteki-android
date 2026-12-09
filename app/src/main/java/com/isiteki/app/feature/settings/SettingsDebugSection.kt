@@ -38,6 +38,8 @@ internal fun LazyListScope.debugSection(
     onToday: () -> Unit,
     onScenario: (String) -> Unit,
     onAskReset: () -> Unit,
+    onFireReminder: () -> Unit,
+    onToggleReminders: () -> Unit,
 ) {
     item { Label("DEPURACIÓN") }
     item { TestModeRow(debug.testMode, enabled = !debug.busy, onToggle = { onTestMode(!debug.testMode) }) }
@@ -88,9 +90,45 @@ internal fun LazyListScope.debugSection(
             Divider()
         }
     }
+    reminderTools(debug, onFireReminder, onToggleReminders)
     debug.error?.let { error ->
         item { Text(error, style = monoStyle(12), color = IsitekiColors.White, modifier = Modifier.padding(SideMargin)) }
     }
+}
+
+/** Avisos (D-029) con los datos y la fecha del modo activo: disparar el siguiente y ver los de 36 h. */
+private fun LazyListScope.reminderTools(debug: DebugUi, onFire: () -> Unit, onToggle: () -> Unit) {
+    item { Label("AVISOS") }
+    item { DebugAction("Disparar el siguiente aviso ahora", enabled = !debug.busy, onClick = onFire) }
+    debug.firedReminder?.let { fired -> item { DebugLine(fired) } }
+    item {
+        DebugAction("Ver avisos programados ${if (debug.reminders == null) "▾" else "▴"}", enabled = !debug.busy, onClick = onToggle)
+    }
+    debug.reminders?.let { lines -> items(lines) { DebugLine(it) } }
+}
+
+@Composable
+private fun DebugAction(text: String, enabled: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        style = MaterialTheme.typography.bodyLarge,
+        color = if (enabled) IsitekiColors.White else IsitekiColors.Muted,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = SideMargin, vertical = Spacing.l),
+    )
+    Divider()
+}
+
+@Composable
+private fun DebugLine(text: String) {
+    Text(
+        text,
+        style = monoStyle(11),
+        color = IsitekiColors.Secondary,
+        modifier = Modifier.padding(horizontal = SideMargin, vertical = Spacing.xs),
+    )
 }
 
 @Composable

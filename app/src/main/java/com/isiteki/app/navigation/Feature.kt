@@ -33,6 +33,15 @@ class Navigator(private val controller: NavHostController) {
         controller.popBackStack(route, inclusive = false)
     }
 
+    /**
+     * Vuelve a [route] dejándole [result] en su `savedStateHandle` con la clave [key] (p. ej. el
+     * aviso `Día planificado.` para Hoy). Solo si [route] es la pantalla anterior; si no, solo vuelve.
+     */
+    fun backTo(route: String, key: String, result: String) {
+        controller.previousBackStackEntry?.takeIf { it.destination.route == route }?.savedStateHandle?.set(key, result)
+        controller.popBackStack(route, inclusive = false)
+    }
+
     /** Va a [to] sacando [from] de la pila (p. ej. onboarding → Hoy). */
     fun replace(from: String, to: String) = controller.navigate(to) { popUpTo(from) { inclusive = true } }
 }

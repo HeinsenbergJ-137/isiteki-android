@@ -79,6 +79,20 @@ interface HabitLogDao {
     suspend fun upsert(log: HabitLogEntity)
 }
 
+/** Planes de un día (D-028). Misma convención que [HabitLogDao]. */
+@Dao
+interface HabitDayPlanDao {
+    @Query("SELECT * FROM habit_day_plans WHERE is_deleted = 0 ORDER BY local_date")
+    fun observeActive(): Flow<List<HabitDayPlanEntity>>
+
+    /** Incluye tombstones: al volver a planificar se reutiliza la misma fila. */
+    @Query("SELECT * FROM habit_day_plans WHERE habit_id = :habitId AND local_date = :date")
+    suspend fun find(habitId: String, date: LocalDate): HabitDayPlanEntity?
+
+    @Upsert
+    suspend fun upsert(plan: HabitDayPlanEntity)
+}
+
 @Dao
 interface MorningReviewDao {
     @Query("SELECT * FROM morning_reviews WHERE is_deleted = 0 ORDER BY local_date")

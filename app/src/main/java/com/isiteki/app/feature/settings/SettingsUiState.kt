@@ -22,6 +22,10 @@ data class DebugUi(
     /** Escribiendo: los botones se apagan hasta que termine. */
     val busy: Boolean = false,
     val error: String? = null,
+    /** `Ver avisos programados` desplegado: una línea por aviso de las próximas 36 h (D-029); `null` = plegado. */
+    val reminders: List<String>? = null,
+    /** Resultado de `Disparar el siguiente aviso ahora`. */
+    val firedReminder: String? = null,
 )
 
 /** Hábito de la lista de Ajustes: `Mente · 10 min · todos los días`. */
@@ -50,7 +54,13 @@ data class SettingsUiState(
     val morningReminder: Boolean = true,
     val eveningTime: LocalTime = LocalTime(21, 0),
     val eveningReminder: Boolean = true,
+    /** `Avisos de hábitos` (D-029). */
+    val habitAlarms: Boolean = true,
+    /** «Avisos puntuales» concedido; si no, la fila `Avisos puntuales · NO ›`. */
+    val exactAlarms: Boolean = true,
     val hardMode: Boolean = true,
+    /** `Sonidos` al marcar (D-030). */
+    val sounds: Boolean = true,
     val version: String = "",
     val editor: EditorUi? = null,
     /** `[ SISTEMA ] Ajuste guardado.` tras cada cambio guardado. */

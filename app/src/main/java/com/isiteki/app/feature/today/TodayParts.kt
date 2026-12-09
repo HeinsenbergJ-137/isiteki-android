@@ -22,12 +22,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.isiteki.app.R
@@ -46,21 +49,28 @@ internal fun Header(state: TodayUiState, onOpenSettings: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = SideMargin, end = Spacing.xs, top = Spacing.s),
         verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.weight(1f).padding(top = Spacing.m)) {
-            Text(state.header, style = mono(12), color = IsitekiColors.Muted)
-            state.hardModeLine?.let {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(it, style = mono(12), color = IsitekiColors.Secondary)
-            }
-        }
+        Text(state.header, style = mono(12), color = IsitekiColors.Muted, modifier = Modifier.weight(1f).padding(top = Spacing.m))
         IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_settings), contentDescription = "Ajustes", tint = IsitekiColors.Secondary)
         }
     }
 }
 
+/** Efectos del número de la racha al completar el día: escala y franja de brillo (0 arriba, 1 abajo). */
+internal class StreakFx(val scale: Float = 1f, val glow: Float = 0f)
+
+/** Franja de brillo (`GlowBand`) que recorre el número de arriba abajo mientras [progress] va de 0 a 1. */
+private fun Modifier.glowSweep(progress: Float): Modifier = drawWithContent {
+    drawContent()
+    if (progress > 0f && progress < 1f) {
+        val band = size.height / 3
+        val y = progress * (size.height + band) - band
+        clipRect { drawRect(IsitekiColors.GlowBand, topLeft = Offset(0f, y), size = Size(size.width, band)) }
+    }
+}
+
 @Composable
-internal fun StreakBlock(state: TodayUiState, scale: Float, onHelp: () -> Unit) {
+internal fun StreakBlock(state: TodayUiState, fx: StreakFx, onHelp: () -> Unit) {
     Column(Modifier.fillMaxWidth().padding(horizontal = SideMargin, vertical = Spacing.l)) {
         Row(verticalAlignment = Alignment.Bottom) {
             Text(
@@ -72,7 +82,7 @@ internal fun StreakBlock(state: TodayUiState, scale: Float, onHelp: () -> Unit) 
                     lineHeight = 76.sp,
                 ),
                 color = IsitekiColors.White,
-                modifier = Modifier.scale(scale),
+                modifier = Modifier.scale(fx.scale).glowSweep(fx.glow),
             )
             Spacer(Modifier.width(Spacing.s))
             Text("DÍAS", style = mono(14), color = IsitekiColors.Muted, modifier = Modifier.padding(bottom = Spacing.m))
@@ -85,7 +95,6 @@ internal fun StreakBlock(state: TodayUiState, scale: Float, onHelp: () -> Unit) 
                 .clickable(role = Role.Button, onClickLabel = "Cómo funciona la racha", onClick = onHelp)
                 .padding(vertical = Spacing.m),
         )
-        state.nudge?.let { Text(it, style = mono(12), color = IsitekiColors.Secondary) }
     }
 }
 
@@ -145,16 +154,6 @@ internal fun HoursBar(state: TodayUiState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(state.minutesToday, style = mono(12), color = IsitekiColors.White)
-            Spacer(Modifier.width(Spacing.m))
-            Text(
-                state.levelText,
-                style = mono(12),
-                color = IsitekiColors.Muted,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
         }
         ProgressBar(progress, height = 2.dp)
     }

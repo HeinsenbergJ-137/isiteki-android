@@ -1,7 +1,9 @@
 package com.isiteki.app.feature.today
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +31,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.domain.rules.STREAK_EXPLANATION
 import com.isiteki.app.ui.components.HabitEditorSheet
+import com.isiteki.app.ui.components.SystemNotice
+import com.isiteki.app.ui.components.SystemNoticeUi
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.JetBrainsMono
 import com.isiteki.app.ui.theme.Spacing
@@ -39,10 +43,16 @@ import kotlinx.datetime.LocalDate
 /** Margen lateral de la pantalla Hoy (Fase 3, §3). */
 internal val SideMargin = 20.dp
 
+/** Id del aviso que deja otra pantalla al volver: uno a la vez, se consume al mostrarse. */
+private const val RESULT_NOTICE_ID = 1L
+
 @Composable
 fun TodayScreen(
     onOpenSettings: () -> Unit,
     onOpenReview: (LocalDate) -> Unit,
+    onOpenPlan: (LocalDate) -> Unit,
+    resultNotice: String?,
+    onResultNoticeShown: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = viewModel(factory = TodayFeature.Factory),
 ) {
@@ -57,18 +67,36 @@ fun TodayScreen(
         state = state,
         actions = TodayActions(
             toggle = viewModel::toggle,
-            edit = viewModel::openEditHabit,
+            openSolo = viewModel::openSolo,
             add = viewModel::openNewHabit,
             openSettings = onOpenSettings,
             openFullReview = onOpenReview,
+            openPlan = onOpenPlan,
+            toggleSkipped = viewModel::toggleSkippedList,
+            restore = viewModel::restore,
             openStreakHelp = viewModel::openStreakHelp,
             closeStreakHelp = viewModel::closeStreakHelp,
             microShown = viewModel::onMicroShown,
             microHaptic = viewModel::onMicroHaptic,
             fullDayShown = viewModel::onFullDayShown,
+            dayCountsShown = viewModel::onDayCountsShown,
         ),
         modifier = modifier,
     )
+    SystemNotice(state.celebrationNotice, onShown = viewModel::onCelebrationNoticeShown)
+    SystemNotice(resultNotice?.let { SystemNoticeUi(RESULT_NOTICE_ID, it) }, onShown = { onResultNoticeShown() })
+    state.solo?.let { solo ->
+        SoloTodaySheet(
+            solo = solo,
+            actions = SoloActions(
+                time = viewModel::setSoloTime,
+                minutes = viewModel::setSoloMinutes,
+                toggleSkip = viewModel::toggleSoloSkip,
+                edit = viewModel::editFromSolo,
+                dismiss = viewModel::closeSolo,
+            ),
+        )
+    }
     state.editor?.let { editor ->
         HabitEditorSheet(
             editor = editor,
@@ -86,33 +114,27 @@ fun TodayScreen(
 internal class TodayActions(
     /** Id, fecha de la lista que se ve, estado deseado y si viene de la pestaña AYER. */
     val toggle: (String, LocalDate, Boolean, Boolean) -> Unit,
-    val edit: (String) -> Unit,
+    /** Toque en el nombre de un hábito de HOY: hoja «Solo hoy». */
+    val openSolo: (String) -> Unit,
     val add: () -> Unit,
     val openSettings: () -> Unit,
     /** Abre la revisión del día que muestra la pestaña AYER (capturado al pintarla). */
     val openFullReview: (LocalDate) -> Unit,
+    /** Abre el plan del día (hoy o mañana). */
+    val openPlan: (LocalDate) -> Unit,
+    val toggleSkipped: () -> Unit,
+    val restore: (String) -> Unit,
     val openStreakHelp: () -> Unit,
     val closeStreakHelp: () -> Unit,
     val microShown: (Long) -> Unit,
     val microHaptic: (Long) -> Unit,
     val fullDayShown: () -> Unit,
+    val dayCountsShown: () -> Unit,
 )
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun TodayContent(state: TodayUiState, actions: TodayActions, modifier: Modifier = Modifier) {
-    val streakScale = remember { Animatable(1f) }
-    LaunchedEffect(state.fullDay) {
-        if (state.fullDay) {
-            streakScale.animateTo(
-                1f,
-                keyframes {
-                    durationMillis = 600
-                    1.15f at 300
-                },
-            )
-        }
-    }
+    val streakFx = rememberStreakFx(state.fullDay, actions.fullDayShown)
     val pager = rememberPagerState(pageCount = { 2 })
     val scope = rememberCoroutineScope()
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
@@ -124,29 +146,62 @@ private fun TodayContent(state: TodayUiState, actions: TodayActions, modifier: M
                 onSelect = { page -> scope.launch { pager.animateScrollToPage(page) } },
             )
             HorizontalPager(state = pager, modifier = Modifier.weight(1f), verticalAlignment = Alignment.Top) { page ->
-                if (page == TAB_TODAY) TodayPage(state, actions, streakScale.value) else YesterdayPage(state, actions)
+                if (page == TAB_TODAY) {
+                    TodayPage(state, actions, streakFx)
+                } else {
+                    YesterdayPage(state, actions)
+                }
             }
             HoursBar(state)
         }
-        FullDayOverlay(state.fullDay, actions.fullDayShown)
+        FullDayOverlay(state.dayCounts, actions.dayCountsShown)
     }
-    if (state.streakHelpOpen) {
-        ModalBottomSheet(
-            onDismissRequest = actions.closeStreakHelp,
-            shape = RectangleShape,
-            containerColor = IsitekiColors.Surface,
-            dragHandle = null,
+    if (state.streakHelpOpen) StreakHelpSheet(actions.closeStreakHelp)
+}
+
+/** Hoja con la explicación de la racha. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StreakHelpSheet(onDismiss: () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        shape = RectangleShape,
+        containerColor = IsitekiColors.Surface,
+        dragHandle = null,
+    ) {
+        Column(
+            Modifier.padding(horizontal = SideMargin, vertical = Spacing.xl),
+            verticalArrangement = Arrangement.spacedBy(Spacing.m),
         ) {
-            Column(
-                Modifier.padding(horizontal = SideMargin, vertical = Spacing.xl),
-                verticalArrangement = Arrangement.spacedBy(Spacing.m),
-            ) {
-                STREAK_EXPLANATION.forEach { line ->
-                    Text(line, style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
-                }
+            STREAK_EXPLANATION.forEach { line ->
+                Text(line, style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
             }
         }
     }
+}
+
+/** Día completo (D-030): el número de la racha crece un instante y una franja de brillo lo recorre. */
+@Composable
+private fun rememberStreakFx(fullDay: Boolean, onShown: () -> Unit): StreakFx {
+    val streakScale = remember { Animatable(1f) }
+    val streakGlow = remember { Animatable(0f) }
+    LaunchedEffect(fullDay) {
+        if (fullDay) {
+            launch {
+                streakScale.animateTo(
+                    1f,
+                    keyframes {
+                        durationMillis = 600
+                        1.15f at 300
+                    },
+                )
+            }
+            streakGlow.snapTo(0f)
+            streakGlow.animateTo(1f, tween(900, easing = LinearEasing))
+            onShown()
+        }
+    }
+    return StreakFx(streakScale.value, streakGlow.value)
 }
 
 /** JetBrains Mono a [size] sp. */
