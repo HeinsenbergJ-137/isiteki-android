@@ -99,4 +99,35 @@ class SettingsViewModelTest {
         assertThat(vm.state.value.habits).isEmpty()
         assertThat(vm.state.value.archived.map { it.id }).containsExactly(id)
     }
+
+    @Test
+    fun `un archivo con fecha posterior a hoy aun no cuenta como archivado (Codex F4-7)`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        val id = repos.habit.observeHabits().first().single().habit.id
+        vm.openHabit(id)
+        advanceUntilIdle()
+        vm.askArchive()
+        vm.confirmArchive() // archivado el martes 8
+        advanceUntilIdle()
+        assertThat(vm.state.value.archived.map { it.id }).containsExactly(id)
+
+        dates.set(dec(7)) // la fecha simulada vuelve al lunes: ese día seguía vigente
+        advanceUntilIdle()
+        assertThat(vm.state.value.archived).isEmpty()
+        assertThat(vm.state.value.habits.single().detail).endsWith("· se archiva el 08/12")
+    }
+
+    @Test
+    fun `si no se puede guardar un orden nuevo la lista vuelve al guardado (Codex F4-8)`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        assertThat(vm.state.value.reorderFailures).isEqualTo(0)
+        vm.reorder(listOf("no-existe"))
+        advanceUntilIdle()
+        assertThat(vm.state.value.reorderFailures).isEqualTo(1)
+        assertThat(vm.state.value.notice!!.text).isEqualTo("No se pudo guardar.")
+    }
 }

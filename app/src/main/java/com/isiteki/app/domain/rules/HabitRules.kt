@@ -35,6 +35,9 @@ enum class HabitDraftError {
     NAME_TOO_LONG,
     MINUTES_OUT_OF_RANGE,
     INVALID_CADENCE,
+
+    /** Ya hay otro hábito con el mismo nombre ([titleKey]). Lo comprueba quien conoce la lista. */
+    DUPLICATE_NAME,
 }
 
 /** Errores de la hoja; vacío si se puede guardar. El nombre se mide normalizado ([normalizeTitle]). */

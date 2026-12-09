@@ -3,7 +3,6 @@ package com.isiteki.app.feature.onboarding
 import android.Manifest
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
@@ -41,6 +40,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,6 +57,7 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -114,7 +115,14 @@ fun OnboardingScreen(
         onPauseOrDispose { }
     }
     if (state.loading) {
-        Box(modifier.fillMaxSize().background(IsitekiColors.Black))
+        Box(modifier.fillMaxSize().background(IsitekiColors.Black).padding(Side), contentAlignment = Alignment.Center) {
+            state.loadError?.let { message ->
+                Column(verticalArrangement = Arrangement.spacedBy(Spacing.l)) {
+                    Text("[$message]", style = monoStyle(12), color = IsitekiColors.White)
+                    PrimaryButton("REINTENTAR", onClick = viewModel::retryLoad)
+                }
+            }
+        }
         return
     }
     if (state.showBoot) {
@@ -308,7 +316,7 @@ private fun ColumnScope.IdentityStep(state: OnboardingUiState, vm: OnboardingVie
     state.lifeWeek?.let { week ->
         SystemWindow(Modifier.fillMaxWidth(), label = "VIDA") {
             // Contador que sube de 0 al número en 800 ms.
-            var target by remember { mutableStateOf(0) }
+            var target by remember { mutableIntStateOf(0) }
             LaunchedEffect(week) { target = week }
             val shown by animateIntAsState(target, tween(if (rememberReduceMotion()) 0 else 800), label = "semana")
             Text(
@@ -589,13 +597,13 @@ private fun openAppNotificationSettings(context: Context) {
 
 /** Ajustes de batería de la app; si el fabricante no los abre, los detalles de la app. */
 private fun openBatterySettings(context: Context) {
-    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:${context.packageName}"))
+    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
     runCatching { context.startActivity(intent) }.onFailure { openAppDetails(context) }
 }
 
 private fun openAppDetails(context: Context) {
     try {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     } catch (_: android.content.ActivityNotFoundException) {
         // Sin pantalla de ajustes: no hay nada más que abrir.
     }

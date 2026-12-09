@@ -7,11 +7,12 @@ import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.ProfileRepository
-import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SetupResult
+import com.isiteki.app.domain.rules.DraftEditor
 import com.isiteki.app.domain.rules.DraftHabit
 import com.isiteki.app.domain.rules.HabitCount
 import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.NEW_HABIT_DEFAULTS
 import com.isiteki.app.domain.rules.ONBOARDING_STEPS
 import com.isiteki.app.domain.rules.OnboardingDraft
@@ -20,12 +21,14 @@ import com.isiteki.app.domain.rules.OnboardingStep
 import com.isiteki.app.domain.rules.canLeaveIdentity
 import com.isiteki.app.domain.rules.decodeDraft
 import com.isiteki.app.domain.rules.encodeDraft
+import com.isiteki.app.domain.rules.finishOnboardingErrors
 import com.isiteki.app.domain.rules.futureSelfInput
 import com.isiteki.app.domain.rules.habitCount
 import com.isiteki.app.domain.rules.habitCounterText
 import com.isiteki.app.domain.rules.habitDetailText
 import com.isiteki.app.domain.rules.habitNameInput
 import com.isiteki.app.domain.rules.habitsAndMinutes
+import com.isiteki.app.domain.rules.habitsDueOn
 import com.isiteki.app.domain.rules.hardModeExample
 import com.isiteki.app.domain.rules.isValidBirthDate
 import com.isiteki.app.domain.rules.isValidGoalHours
@@ -34,6 +37,7 @@ import com.isiteki.app.domain.rules.lifeWeekText
 import com.isiteki.app.domain.rules.nextCustomHabitId
 import com.isiteki.app.domain.rules.normalizeTitle
 import com.isiteki.app.domain.rules.profileNameInput
+import com.isiteki.app.domain.rules.titleKey
 import com.isiteki.app.domain.rules.toInput
 import com.isiteki.app.domain.rules.totalLifeWeeks
 import com.isiteki.app.domain.rules.validateHabitDraft
@@ -80,6 +84,8 @@ data class SummaryBlock(val step: Int, val text: String)
 
 data class OnboardingUiState(
     val loading: Boolean = true,
+    /** No se pudo leer el borrador guardado: la pantalla ofrece reintentar ([OnboardingViewModel.retryLoad]). */
+    val loadError: String? = null,
     /** Arranque del sistema antes del paso 1: solo la primera vez, sin borrador guardado. */
     val showBoot: Boolean = false,
     val step: Int = OnboardingStep.IDENTITY,
@@ -121,10 +127,12 @@ private data class Transient(
     val showBoot: Boolean = false,
     val forward: Boolean = true,
     val notificationsGranted: Boolean = false,
-    val editor: EditorUi? = null,
     val saving: Boolean = false,
     val finished: Boolean = false,
     val error: String? = null,
+    val loadFailed: Boolean = false,
+    /** El último autoguardado falló: lo escrito sigue en memoria y se reintenta en el siguiente cambio. */
+    val draftSaveFailed: Boolean = false,
 )
 
 private val Placeholders = mapOf(
@@ -135,12 +143,14 @@ private val Placeholders = mapOf(
 )
 
 /**
- * Onboarding de 7 pasos (Fase 4, D-025). Cada cambio se guarda como borrador: si se cierra la app a
- * mitad, al volver sigue en el mismo paso. EMPEZAR guarda todo de una vez y borra el borrador.
+ * Onboarding de 7 pasos (Fase 4, D-025). Cada cambio se guarda como borrador (también la hoja de
+ * hábito abierta): si se cierra la app a mitad, al volver sigue en el mismo paso. EMPEZAR guarda
+ * perfil, hábitos y yo futuro en una transacción de Room y después, en una sola escritura de
+ * DataStore, aplica los ajustes y borra el borrador. Si la app muere entre las dos, el arranque
+ * termina la segunda (`RootViewModel`).
  */
 class OnboardingViewModel(
     private val profiles: ProfileRepository,
-    private val settings: SettingsRepository,
     private val drafts: OnboardingDraftStore,
     private val dates: DateProvider,
 ) : ViewModel() {
@@ -151,17 +161,51 @@ class OnboardingViewModel(
     private var saver: Job? = null
 
     val state: StateFlow<OnboardingUiState> = combine(draft, transient, dates.today) { d, t, today ->
-        if (d == null) OnboardingUiState(loading = true) else render(d, t, today)
+        when {
+            d != null -> render(d, t, today)
+            t.loadFailed -> OnboardingUiState(loading = true, loadError = "No se pudo leer tu configuración guardada.")
+            else -> OnboardingUiState(loading = true)
+        }
     }.stateIn(viewModelScope, SharingStarted.Eagerly, OnboardingUiState())
 
     init {
+        load()
+    }
+
+    /** Tras un fallo de lectura: vuelve a leer el borrador (nunca lo pisa con uno vacío). */
+    fun retryLoad() {
+        if (draft.value == null && transient.value.loadFailed) load()
+    }
+
+    private fun load() {
+        transient.update { it.copy(loadFailed = false) }
         viewModelScope.launch {
-            val saved = decodeDraft(drafts.loadDraft())
+            val text = try {
+                drafts.loadDraft()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                transient.update { it.copy(loadFailed = true) }
+                return@launch
+            }
+            val saved = decodeDraft(text)
             transient.update { it.copy(showBoot = saved == null) }
             draft.value = saved ?: OnboardingDraft()
             // Cada cambio posterior se guarda; el último manda si llegan varios seguidos.
-            saver = launch { draft.filterNotNull().drop(1).collectLatest { drafts.saveDraft(encodeDraft(it)) } }
+            saver = launch { draft.filterNotNull().drop(1).collectLatest(::autosave) }
         }
+    }
+
+    private suspend fun autosave(d: OnboardingDraft) {
+        val ok = try {
+            drafts.saveDraft(encodeDraft(d))
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            false
+        }
+        transient.update { it.copy(draftSaveFailed = !ok) }
     }
 
     fun onBootDone() = transient.update { it.copy(showBoot = false) }
@@ -191,34 +235,34 @@ class OnboardingViewModel(
     /** Tocar el nombre abre la misma hoja de editar hábito de Hoy (sin ARCHIVAR). */
     fun openHabit(id: String) {
         val habit = draft.value?.habits?.firstOrNull { it.id == id } ?: return
-        transient.update { it.copy(editor = EditorUi(id, habit.draft, validateHabitDraft(habit.draft), canArchive = false)) }
+        edit { it.copy(editor = DraftEditor(id, habit.draft)) }
     }
 
     /** `+ Crear el mío`: la hoja vacía. */
-    fun openNewHabit() = transient.update { it.copy(editor = EditorUi(null, NEW_HABIT_DEFAULTS, validateHabitDraft(NEW_HABIT_DEFAULTS))) }
+    fun openNewHabit() = edit { it.copy(editor = DraftEditor(null, NEW_HABIT_DEFAULTS)) }
 
     fun updateEditor(value: HabitDraft) {
-        val editor = transient.value.editor ?: return
         val cleaned = value.copy(name = habitNameInput(value.name))
-        transient.update { it.copy(editor = editor.copy(draft = cleaned, errors = validateHabitDraft(cleaned))) }
+        edit { d -> d.editor?.let { d.copy(editor = it.copy(draft = cleaned)) } ?: d }
     }
 
-    fun dismissEditor() = transient.update { it.copy(editor = null) }
+    fun dismissEditor() = edit { it.copy(editor = null) }
 
     /** Guardar en la hoja deja el hábito marcado: si lo editas, lo quieres. */
     fun saveEditor() {
-        val editor = transient.value.editor ?: return
-        if (!editor.canSave) return
+        val d = draft.value ?: return
+        val editor = d.editor ?: return
+        if (editorErrors(d, editor).isNotEmpty()) return
         val clean = editor.draft.copy(name = normalizeTitle(editor.draft.name))
-        edit { d ->
+        edit {
             val id = editor.habitId
-            if (id == null) {
-                d.copy(habits = d.habits + DraftHabit(nextCustomHabitId(d.habits), clean, templateKey = null, selected = true))
+            val habits = if (id == null) {
+                it.habits + DraftHabit(nextCustomHabitId(it.habits), clean, templateKey = null, selected = true)
             } else {
-                d.copy(habits = d.habits.map { if (it.id == id) it.copy(draft = clean, selected = true) else it })
+                it.habits.map { h -> if (h.id == id) h.copy(draft = clean, selected = true) else h }
             }
+            it.copy(habits = habits, editor = null)
         }
-        transient.update { it.copy(editor = null) }
     }
 
     // ---- Pasos 4 y 5 ----
@@ -264,12 +308,12 @@ class OnboardingViewModel(
     fun back(): Boolean {
         val d = draft.value ?: return false
         if (d.step == OnboardingStep.IDENTITY) return false
-        transient.update { it.copy(forward = false, editor = null) }
+        transient.update { it.copy(forward = false) }
         edit {
             if (it.returnToSummary) {
-                it.copy(step = OnboardingStep.SUMMARY, returnToSummary = false)
+                it.copy(step = OnboardingStep.SUMMARY, returnToSummary = false, editor = null)
             } else {
-                it.copy(step = it.step - 1)
+                it.copy(step = it.step - 1, editor = null)
             }
         }
         return true
@@ -287,23 +331,35 @@ class OnboardingViewModel(
         val d = draft.value ?: return
         val t = transient.value
         if (t.saving || t.finished) return
+        val input = d.toInput()
+        val errors = finishOnboardingErrors(input, dates.today.value)
+        if (errors.isNotEmpty()) {
+            transient.update { it.copy(error = messageFor(errors)) }
+            return
+        }
         transient.update { it.copy(saving = true, error = null) }
         viewModelScope.launch {
+            // 1) Room, en una transacción: si falla no se escribió nada (ni Room ni ajustes).
             val result = try {
-                settings.setHardMode(d.hardMode)
-                settings.setEveningTime(d.eveningTime)
-                profiles.completeOnboarding(d.toInput())
+                profiles.completeOnboarding(input)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // La transacción se deshizo entera: se puede reintentar sin duplicar nada.
                 transient.update { it.copy(saving = false, error = "No se pudo guardar. No se cambió nada. Reinténtalo.") }
                 return@launch
             }
             when (result) {
                 is SetupResult.Ok, SetupResult.AlreadySetUp -> {
+                    // 2) DataStore, en una sola escritura: ajustes y borrado del borrador. Si falla o
+                    // la app muere antes, el perfil ya existe y el arranque lo termina (RootViewModel).
                     saver?.cancel()
-                    drafts.clearDraft()
+                    try {
+                        drafts.finishOnboarding(d.hardMode, d.eveningTime)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Se reintenta en el próximo arranque.
+                    }
                     transient.update { it.copy(saving = false, finished = true) }
                 }
                 is SetupResult.Invalid -> transient.update { it.copy(saving = false, error = messageFor(result.errors)) }
@@ -315,8 +371,17 @@ class OnboardingViewModel(
     private fun current(): OnboardingUiState? = draft.value?.let { render(it, transient.value, dates.today.value) }
 
     private fun edit(change: (OnboardingDraft) -> OnboardingDraft) {
-        draft.update { current -> current?.let(change) }
         transient.update { it.copy(error = null) }
+        draft.update { current -> current?.let(change) }
+    }
+
+    /** Errores de la hoja: los del hábito más el nombre repetido con otro de la lista. */
+    private fun editorErrors(d: OnboardingDraft, editor: DraftEditor): Set<HabitDraftError> = buildSet {
+        addAll(validateHabitDraft(editor.draft))
+        val key = titleKey(editor.draft.name)
+        if (key.isNotEmpty() && d.habits.any { it.id != editor.habitId && titleKey(it.draft.name) == key }) {
+            add(HabitDraftError.DUPLICATE_NAME)
+        }
     }
 
     private fun editFuture(area: Area, change: (FutureSelf) -> FutureSelf) =
@@ -327,10 +392,11 @@ class OnboardingViewModel(
         val total = totalLifeWeeks(d.lifeHorizonYears)
         val lifeWeek = birth?.let { weekOfLife(it, today) }
         val selected = d.selectedHabits.map { it.draft }
+        val finishErrors = if (d.step == OnboardingStep.SUMMARY) finishOnboardingErrors(d.toInput(), today) else emptySet()
         val canNext = when (d.step) {
             OnboardingStep.IDENTITY -> canLeaveIdentity(d.name, d.birthDate, today)
             OnboardingStep.HABITS -> habitCount(selected.size) != HabitCount.TOO_FEW
-            OnboardingStep.SUMMARY -> !t.saving && selected.isNotEmpty()
+            OnboardingStep.SUMMARY -> finishErrors.isEmpty()
             else -> true
         }
         return OnboardingUiState(
@@ -352,7 +418,7 @@ class OnboardingViewModel(
             eveningTime = d.eveningTime,
             notificationsGranted = t.notificationsGranted,
             hardMode = d.hardMode,
-            hardModeExample = hardModeExample(d.hardMode, lifeWeek, total, selected.size),
+            hardModeExample = hardModeExample(d.hardMode, lifeWeek, total, habitsDueOn(selected, today)),
             summary = summary(d, lifeWeek, total, selected, t.notificationsGranted),
             canNext = canNext && !t.saving,
             canSkip = d.step == OnboardingStep.FUTURE_SELF,
@@ -361,10 +427,13 @@ class OnboardingViewModel(
                 OnboardingStep.SUMMARY -> "EMPEZAR"
                 else -> "SIGUIENTE"
             },
-            editor = t.editor,
+            editor = d.editor?.let { EditorUi(it.habitId, it.draft, editorErrors(d, it), canArchive = false) },
             saving = t.saving,
             finished = t.finished,
-            error = t.error,
+            // En el resumen se dice por qué EMPEZAR está apagado (p. ej., al volver de «editar» con 2 hábitos).
+            error = t.error
+                ?: finishErrors.takeIf { it.isNotEmpty() }?.let(::messageFor)
+                ?: if (t.draftSaveFailed) "No se pudo guardar el borrador. Se reintenta en el siguiente cambio." else null,
         )
     }
 
@@ -396,8 +465,9 @@ class OnboardingViewModel(
 
     private fun messageFor(errors: Set<OnboardingError>): String = when {
         OnboardingError.NAME_EMPTY in errors -> "Falta tu nombre."
-        OnboardingError.NO_HABITS in errors -> "Elige al menos 3."
         OnboardingError.BIRTH_DATE_INVALID in errors -> "Revisa tu fecha de nacimiento."
+        OnboardingError.NO_HABITS in errors || OnboardingError.TOO_FEW_HABITS in errors -> "Elige al menos 3 hábitos."
+        OnboardingError.DUPLICATE_TITLE in errors -> "Hay dos hábitos con el mismo nombre."
         else -> "Revisa los datos."
     }
 }

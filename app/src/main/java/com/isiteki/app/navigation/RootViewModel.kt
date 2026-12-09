@@ -6,19 +6,29 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.isiteki.app.container
+import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.domain.rules.decodeDraft
 import com.isiteki.app.ui.formatShortDay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 
 enum class RootState { LOADING, NEEDS_ONBOARDING, READY }
 
 /** Decide la ruta inicial: la configuración inicial si no hay perfil, Hoy si ya lo hay. */
-class RootViewModel(profiles: ProfileRepository, testMode: Boolean = false, today: StateFlow<LocalDate>? = null) : ViewModel() {
+class RootViewModel(
+    profiles: ProfileRepository,
+    testMode: Boolean = false,
+    today: StateFlow<LocalDate>? = null,
+    drafts: OnboardingDraftStore? = null,
+) : ViewModel() {
     val state: StateFlow<RootState> = profiles.observeProfile()
         .map { if (it == null) RootState.NEEDS_ONBOARDING else RootState.READY }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RootState.LOADING)
@@ -31,12 +41,39 @@ class RootViewModel(profiles: ProfileRepository, testMode: Boolean = false, toda
         MutableStateFlow(null)
     }
 
+    init {
+        if (drafts != null) viewModelScope.launch { finishPendingOnboarding(profiles, drafts) }
+    }
+
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val c = container()
-                RootViewModel(c.profileRepository, testMode = c.debugTools?.isTestMode == true, today = c.dateProvider.today)
+                RootViewModel(
+                    c.profileRepository,
+                    testMode = c.debugTools?.isTestMode == true,
+                    today = c.dateProvider.today,
+                    drafts = c.onboardingDraftStore,
+                )
             }
         }
+    }
+}
+
+/**
+ * Termina un EMPEZAR que quedó a medias: el perfil se creó en Room, pero la app murió antes de
+ * aplicar los ajustes y borrar el borrador en DataStore. Perfil y borrador a la vez solo se dan
+ * en ese caso. Un borrador ilegible se borra igual (trae datos personales que ya no hacen falta).
+ */
+internal suspend fun finishPendingOnboarding(profiles: ProfileRepository, drafts: OnboardingDraftStore) {
+    try {
+        if (profiles.observeProfile().first() == null) return
+        val text = drafts.loadDraft() ?: return
+        val draft = decodeDraft(text)
+        if (draft != null) drafts.finishOnboarding(draft.hardMode, draft.eveningTime) else drafts.clearDraft()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        // Se reintenta en el próximo arranque.
     }
 }

@@ -187,6 +187,9 @@ fun HabitEditorSheet(
             }
 
             Spacer(Modifier.height(Spacing.s))
+            if (HabitDraftError.DUPLICATE_NAME in editor.errors) {
+                Text("[Ya tienes un hábito con ese nombre.]", style = monoStyle(12), color = IsitekiColors.White)
+            }
             PrimaryButton("GUARDAR", onClick = onSave, enabled = editor.canSave)
             if (editor.canArchive) {
                 LinkText("ARCHIVAR", Modifier.align(Alignment.CenterHorizontally), onAskArchive)

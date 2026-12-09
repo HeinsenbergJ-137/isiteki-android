@@ -7,9 +7,11 @@ import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.HabitType
 import java.text.Normalizer
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
 
 // Onboarding de 7 pasos (Fase 4, D-025): quién eres, yo futuro, hábitos, horarios, modo duro,
 // compañero y resumen. Cada paso trae un valor por defecto para poder pasar rápido.
@@ -94,7 +96,13 @@ enum class OnboardingError {
     NAME_EMPTY,
     NAME_TOO_LONG,
     NO_HABITS,
+
+    /** Menos de [ONBOARDING_MIN_HABITS] al terminar el onboarding ([finishOnboardingErrors]). */
+    TOO_FEW_HABITS,
     HABIT_INVALID,
+
+    /** Dos hábitos con el mismo título, sin contar mayúsculas ni espacios ([titleKey]). */
+    DUPLICATE_TITLE,
 
     /** Fecha de nacimiento posterior a hoy o de hace más de [BIRTH_YEARS_MAX] años. */
     BIRTH_DATE_INVALID,
@@ -105,9 +113,11 @@ enum class OnboardingError {
 /** Edad máxima admitida en la fecha de nacimiento. */
 const val BIRTH_YEARS_MAX = 120
 
-/** Si [birthDate] es admisible visto desde [today]: no posterior a hoy y no anterior a 120 años. */
-fun isValidBirthDate(birthDate: LocalDate, today: LocalDate): Boolean =
-    birthDate <= today && birthDate.year >= today.year - BIRTH_YEARS_MAX
+/** Fecha de nacimiento más antigua admitida: hoy hace exactamente [BIRTH_YEARS_MAX] años. */
+fun minBirthDate(today: LocalDate): LocalDate = today.minus(BIRTH_YEARS_MAX, DateTimeUnit.YEAR)
+
+/** Si [birthDate] es admisible visto desde [today]: no posterior a hoy ni anterior a [minBirthDate]. */
+fun isValidBirthDate(birthDate: LocalDate, today: LocalDate): Boolean = birthDate <= today && birthDate >= minBirthDate(today)
 
 fun isValidGoalHours(hours: Int): Boolean = hours in GOAL_HOURS_MIN..GOAL_HOURS_MAX && hours % GOAL_HOURS_STEP == 0
 
@@ -151,6 +161,15 @@ fun habitsAndMinutes(drafts: List<HabitDraft>): String {
  */
 fun normalizeTitle(title: String): String = Normalizer.normalize(title, Normalizer.Form.NFC).replace(Regex("\\s+"), " ").trim()
 
+/**
+ * Clave para comparar títulos: normalizado ([normalizeTitle]) y en minúsculas. «Entrenar»,
+ * « entrenar » y «ENTRENAR» son el mismo hábito.
+ */
+fun titleKey(title: String): String = normalizeTitle(title).lowercase()
+
+/** Si hay dos títulos iguales según [titleKey]. */
+fun hasDuplicateTitles(titles: List<String>): Boolean = titles.map(::titleKey).let { it.toSet().size != it.size }
+
 /** Lo que admite el campo del nombre mientras se escribe: 1 línea y como mucho [PROFILE_NAME_MAX]. */
 fun profileNameInput(raw: String): String = raw.replace('\n', ' ').take(PROFILE_NAME_MAX)
 
@@ -163,8 +182,9 @@ fun emptyFutureSelf(): List<FutureSelf> = Area.entries.map { FutureSelf(it, "", 
 fun isValidFutureSelf(item: FutureSelf): Boolean = item.phrase.trim().length <= FUTURE_SELF_MAX && isValidGoalHours(item.goalHours)
 
 /**
- * Errores de lo que se va a guardar; vacío si se puede guardar. El mínimo de 3 hábitos y la fecha
- * obligatoria los impone el propio flujo (pasos 1 y 3); aquí basta con que haya al menos uno.
+ * Errores estructurales de lo que se va a guardar; vacío si se puede guardar. Es lo que exige la
+ * base (al menos un hábito, sin títulos repetidos). Lo que además exige el producto al tocar
+ * EMPEZAR (fecha y mínimo de 3) está en [finishOnboardingErrors].
  */
 fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet {
     val name = input.name.trim()
@@ -172,10 +192,31 @@ fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet 
     if (name.length > PROFILE_NAME_MAX) add(OnboardingError.NAME_TOO_LONG)
     if (input.habits.isEmpty()) add(OnboardingError.NO_HABITS)
     if (input.habits.any { validateHabitDraft(it.draft).isNotEmpty() }) add(OnboardingError.HABIT_INVALID)
+    if (hasDuplicateTitles(input.habits.map { it.draft.name })) add(OnboardingError.DUPLICATE_TITLE)
     if (!isValidLifeHorizon(input.lifeHorizonYears)) add(OnboardingError.HORIZON_OUT_OF_RANGE)
     val areas = input.futureSelf.map { it.area }
     if (input.futureSelf.any { !isValidFutureSelf(it) } || areas.toSet().size != areas.size) {
         add(OnboardingError.FUTURE_SELF_INVALID)
+    }
+}
+
+/**
+ * Regla única para terminar el onboarding (D-025): lo de [validateOnboarding] más nombre, fecha de
+ * nacimiento válida vista desde [today] y al menos [ONBOARDING_MIN_HABITS] hábitos. Se aplica al
+ * habilitar EMPEZAR y otra vez justo antes de guardar, venga de donde venga el usuario (Atrás desde
+ * «editar», borrador restaurado en el resumen…).
+ */
+fun finishOnboardingErrors(input: OnboardingInput, today: LocalDate): Set<OnboardingError> = buildSet {
+    addAll(validateOnboarding(input))
+    if (input.birthDate == null || !isValidBirthDate(input.birthDate, today)) add(OnboardingError.BIRTH_DATE_INVALID)
+    if (input.habits.isNotEmpty() && habitCount(input.habits.size) == HabitCount.TOO_FEW) add(OnboardingError.TOO_FEW_HABITS)
+}
+
+/** Cuántos de [drafts] tocan el día [date]: los de días fijos que incluyen ese día y todos los semanales. */
+fun habitsDueOn(drafts: List<HabitDraft>, date: LocalDate): Int = drafts.count {
+    when (val c = it.cadence) {
+        is Cadence.Days -> date.dayOfWeek in c.days
+        is Cadence.TimesPerWeek -> true
     }
 }
 

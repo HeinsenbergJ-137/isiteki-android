@@ -24,6 +24,12 @@ fun isActiveOn(item: HabitWithSchedules, date: LocalDate): Boolean {
     return scheduleOn(item.schedules, date) != null
 }
 
+/**
+ * Si [item] ya está archivado en [date]: su baja tiene efecto ese día o antes. Un archivo con
+ * fecha posterior (p. ej., al retroceder la fecha simulada) aún no cuenta: el hábito sigue vigente.
+ */
+fun isArchivedBy(item: HabitWithSchedules, date: LocalDate): Boolean = item.habit.archivedOn?.let { it <= date } ?: false
+
 /** Cadencia vigente en [date] si el hábito está activo ese día, o `null`. */
 fun cadenceOn(item: HabitWithSchedules, date: LocalDate): Cadence? =
     if (isActiveOn(item, date)) scheduleOn(item.schedules, date)?.cadence else null

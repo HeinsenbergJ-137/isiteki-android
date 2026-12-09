@@ -23,6 +23,7 @@ import com.isiteki.app.domain.rules.earnedLogs
 import com.isiteki.app.domain.rules.emptyFutureSelf
 import com.isiteki.app.domain.rules.habitDetailText
 import com.isiteki.app.domain.rules.habitNameInput
+import com.isiteki.app.domain.rules.isArchivedBy
 import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.domain.rules.weekCompletion
 import com.isiteki.app.domain.rules.weekStart
@@ -80,6 +81,8 @@ data class SettingsUiState(
     val futureSelf: List<FutureSelf> = emptyFutureSelf(),
     val habits: List<SettingsHabitUi> = emptyList(),
     val archived: List<SettingsHabitUi> = emptyList(),
+    /** Sube si no se pudo guardar un orden nuevo: la lista vuelve al último orden guardado. */
+    val reorderFailures: Int = 0,
     val reviewTime: LocalTime = LocalTime(8, 0),
     val morningReminder: Boolean = true,
     val eveningTime: LocalTime = LocalTime(21, 0),
@@ -100,7 +103,7 @@ sealed interface SettingsEffect {
 
 private data class DebugTransient(val confirmReset: Boolean = false, val busy: Boolean = false, val error: String? = null)
 
-private data class Transient(val editor: EditorUi? = null, val notice: SystemNoticeUi? = null)
+private data class Transient(val editor: EditorUi? = null, val notice: SystemNoticeUi? = null, val reorderFailures: Int = 0)
 
 /**
  * Ajustes (Fase 4, §8): cada fila abre el mismo control del onboarding y, al guardar, baja la
@@ -156,9 +159,14 @@ class SettingsViewModel(
         settings.observe(),
         dates.today,
     ) { profile, future, items, local, today ->
-        val (archived, active) = items.partition { it.habit.archivedOn != null }
-        fun ui(item: HabitWithSchedules) =
-            SettingsHabitUi(item.habit.id, item.habit.title, habitDetailText(draftOf(item, today)), item.habit.type)
+        // Archivado = con efecto hoy o antes (D-002), la misma regla que Mes.
+        val (archived, active) = items.partition { isArchivedBy(it, today) }
+        fun ui(item: HabitWithSchedules): SettingsHabitUi {
+            val pending = item.habit.archivedOn?.takeIf { it > today }
+            val detail = habitDetailText(draftOf(item, today)) +
+                (pending?.let { " · se archiva el ${twoDigits(it.day)}/${twoDigits(it.month.number)}" } ?: "")
+            return SettingsHabitUi(item.habit.id, item.habit.title, detail, item.habit.type)
+        }
         SettingsUiState(
             loaded = profile != null,
             today = today,
@@ -179,7 +187,7 @@ class SettingsViewModel(
     }
 
     val state: StateFlow<SettingsUiState> = combine(main, transient, debugState) { m, t, d ->
-        m.copy(editor = t.editor, notice = t.notice, debug = d)
+        m.copy(editor = t.editor, notice = t.notice, reorderFailures = t.reorderFailures, debug = d)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(debug = debug?.let { DebugUi(it.isTestMode) }))
 
     // ---- Tú ----
@@ -211,7 +219,9 @@ class SettingsViewModel(
     // ---- Hábitos ----
 
     /** Nuevo orden tras arrastrar el asa ≡ (de arriba abajo, solo los activos). */
-    fun reorder(habitIds: List<String>) = save { habits.reorder(habitIds) == HabitWriteResult.Ok }
+    fun reorder(habitIds: List<String>) = save(onDone = { ok ->
+        if (!ok) transient.update { it.copy(reorderFailures = it.reorderFailures + 1) }
+    }) { habits.reorder(habitIds) == HabitWriteResult.Ok }
 
     fun openHabit(habitId: String) {
         val s = state.value

@@ -17,7 +17,7 @@ object OnboardingFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            OnboardingViewModel(c.profileRepository, c.settingsRepository, c.onboardingDraftStore, c.dateProvider)
+            OnboardingViewModel(c.profileRepository, c.onboardingDraftStore, c.dateProvider)
         }
     }
 

@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.rules.minBirthDate
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
@@ -75,13 +76,14 @@ fun BirthDatePickerDialog(
     onDismiss: () -> Unit,
 ) {
     val todayMillis = today.toUtcMillis()
+    val minMillis = minBirthDate(today).toUtcMillis()
     val state = rememberDatePickerState(
         initialSelectedDateMillis = initial?.toUtcMillis(),
         initialDisplayedMonthMillis = (initial ?: LocalDate(defaultYear, 1, 1)).toUtcMillis(),
-        yearRange = (today.year - 120)..today.year,
+        yearRange = minBirthDate(today).year..today.year,
         initialDisplayMode = DisplayMode.Input,
         selectableDates = object : SelectableDates {
-            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMillis
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis in minMillis..todayMillis
         },
     )
     DatePickerDialog(

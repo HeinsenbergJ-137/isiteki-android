@@ -155,6 +155,29 @@ class OnboardingRulesTest {
     }
 
     @Test
+    fun `un borrador legible con valores imposibles o de otra version empieza de cero (Codex F4-3)`() {
+        val full = OnboardingDraft(name = "Neo", birthDate = LocalDate(2000, 1, 1), step = OnboardingStep.HABITS)
+        val text = encodeDraft(full)
+        assertThat(decodeDraft(text)).isEqualTo(full)
+        // Cambiando una sola cosa cada vez.
+        assertThat(decodeDraft(text.replace("horizon=80", "horizon=0"))).isNull()
+        assertThat(decodeDraft(text.replace("v=1", "v=2"))).isNull()
+        assertThat(decodeDraft(text.replaceFirst("|45|", "|0|"))).isNull() // minutos de un hábito
+        assertThat(decodeDraft(text.replace("future=MIND|500|", "future=MIND|150|"))).isNull()
+    }
+
+    @Test
+    fun `la hoja abierta se guarda con el borrador (Codex F4-5)`() {
+        val editing = OnboardingDraft(editor = DraftEditor(null, HabitDraft("Medi", Area.MIND, HabitType.ASPIRATIONAL, 15, EVERY_DAY)))
+        assertThat(decodeDraft(encodeDraft(editing))).isEqualTo(editing)
+        val template = OnboardingDraft(editor = DraftEditor("body_train", HabitTemplates[1].toDraft().copy(name = "")))
+        assertThat(decodeDraft(encodeDraft(template))).isEqualTo(template)
+        // Una hoja de un hábito que no está en la lista no es un borrador válido.
+        val orphan = OnboardingDraft(editor = DraftEditor("nope", NEW_HABIT_DEFAULTS))
+        assertThat(decodeDraft(encodeDraft(orphan))).isNull()
+    }
+
+    @Test
     fun `un borrador ilegible empieza de cero sin fallar`() {
         assertThat(decodeDraft(null)).isNull()
         assertThat(decodeDraft("")).isNull()
@@ -187,6 +210,52 @@ class OnboardingRulesTest {
         assertThat(nextCustomHabitId(one)).isEqualTo("propio-2")
     }
 
+    // ---- Terminar (EMPEZAR) ----
+
+    private fun habit(name: String) = OnboardingHabit(HabitDraft(name, Area.MIND, HabitType.ASPIRATIONAL, 10, EVERY_DAY))
+
+    private val ready = OnboardingInput(
+        name = "Neo",
+        birthDate = LocalDate(2000, 1, 1),
+        habits = listOf(habit("Leer"), habit("Correr"), habit("Meditar")),
+    )
+
+    @Test
+    fun `terminar exige nombre, nacimiento y al menos 3 habitos (Codex F4-1)`() {
+        assertThat(finishOnboardingErrors(ready, today)).isEmpty()
+        assertThat(finishOnboardingErrors(ready.copy(habits = ready.habits.take(2)), today)).containsExactly(OnboardingError.TOO_FEW_HABITS)
+        assertThat(finishOnboardingErrors(ready.copy(birthDate = null), today)).containsExactly(OnboardingError.BIRTH_DATE_INVALID)
+        assertThat(finishOnboardingErrors(ready.copy(birthDate = dec(9)), today)).containsExactly(OnboardingError.BIRTH_DATE_INVALID)
+        assertThat(finishOnboardingErrors(ready.copy(habits = emptyList()), today)).containsExactly(OnboardingError.NO_HABITS)
+    }
+
+    @Test
+    fun `dos habitos con el mismo titulo no se pueden guardar (Codex F4-4)`() {
+        val upper = ready.copy(habits = ready.habits + habit("  LEER "))
+        assertThat(validateOnboarding(upper)).containsExactly(OnboardingError.DUPLICATE_TITLE)
+        // «Café» precompuesto frente a «Cafe» + acento combinante: el mismo título.
+        val accents = ready.copy(habits = ready.habits + habit("Café") + habit("cafe\u0301"))
+        assertThat(validateOnboarding(accents)).containsExactly(OnboardingError.DUPLICATE_TITLE)
+        assertThat(hasDuplicateTitles(listOf("Leer", "Leer 20 min"))).isFalse()
+    }
+
+    @Test
+    fun `el nacimiento admite exactamente 120 anos atras (Codex F4-9)`() {
+        assertThat(minBirthDate(today)).isEqualTo(LocalDate(1906, 12, 8))
+        assertThat(isValidBirthDate(LocalDate(1906, 12, 8), today)).isTrue()
+        assertThat(isValidBirthDate(LocalDate(1906, 12, 7), today)).isFalse()
+        assertThat(isValidBirthDate(LocalDate(1906, 1, 1), today)).isFalse()
+        assertThat(isValidBirthDate(today, today)).isTrue()
+    }
+
+    @Test
+    fun `habitos que tocan un dia, fijos de ese dia y todos los semanales (Codex F4-10)`() {
+        val mondays = HabitDraft("Lunes", Area.MIND, HabitType.ASPIRATIONAL, 10, Cadence.Days(setOf(DayOfWeek.MONDAY)))
+        val weekly = HabitDraft("Semanal", Area.MIND, HabitType.ASPIRATIONAL, 10, Cadence.TimesPerWeek(2))
+        assertThat(habitsDueOn(listOf(mondays, mondays, weekly), dec(13))).isEqualTo(1) // domingo
+        assertThat(habitsDueOn(listOf(mondays, mondays, weekly), dec(14))).isEqualTo(3) // lunes
+    }
+
     // ---- Modo duro (paso 5) ----
 
     @Test
@@ -194,6 +263,8 @@ class OnboardingRulesTest {
         assertThat(hardModeExample(true, 1534, 4160, 4)).isEqualTo("Semana 1.534 de 4.160. Esta no vuelve. Hoy tocan 4 hábitos.")
         assertThat(hardModeExample(false, 1534, 4160, 4)).isEqualTo("Hoy tocan 4 hábitos. Empieza por el más fácil.")
         assertThat(hardModeExample(true, null, 4160, 1)).isEqualTo("Esta semana no vuelve. Hoy toca 1 hábito.")
+        assertThat(hardModeExample(true, null, 4160, 0)).isEqualTo("Esta semana no vuelve. Hoy no toca ningún hábito.")
+        assertThat(hardModeExample(false, null, 4160, 0)).isEqualTo("Hoy no toca ningún hábito. Mañana empiezas.")
     }
 
     private fun LocalDate.plusDays(n: Int) = LocalDate.fromEpochDays(toEpochDays() + n)

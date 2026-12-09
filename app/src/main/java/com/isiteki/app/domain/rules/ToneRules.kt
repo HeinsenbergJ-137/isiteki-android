@@ -32,10 +32,16 @@ val STREAK_EXPLANATION: List<String> = listOf(
  * Ejemplo del paso «Modo duro» del onboarding: cómo te hablará Hoy con el modo duro activado o no.
  * `Semana 1.534 de 4.160. Esta no vuelve. Hoy tocan 4 hábitos.` · `Hoy tocan 4 hábitos. Empieza por el más fácil.`
  * Sin semana de vida (sin fecha), el modo duro empieza por `Esta semana no vuelve.`
+ *
+ * @param habitsToday hábitos elegidos que tocan hoy ([habitsDueOn]), no el total elegido.
  */
-fun hardModeExample(hardMode: Boolean, lifeWeek: Int?, totalWeeks: Int, habits: Int): String {
-    val today = if (habits == 1) "Hoy toca 1 hábito." else "Hoy tocan $habits hábitos."
-    if (!hardMode) return "$today Empieza por el más fácil."
+fun hardModeExample(hardMode: Boolean, lifeWeek: Int?, totalWeeks: Int, habitsToday: Int): String {
+    val today = when (habitsToday) {
+        0 -> "Hoy no toca ningún hábito."
+        1 -> "Hoy toca 1 hábito."
+        else -> "Hoy tocan $habitsToday hábitos."
+    }
+    if (!hardMode) return if (habitsToday == 0) "$today Mañana empiezas." else "$today Empieza por el más fácil."
     val week = lifeWeek?.let { "${lifeWeekText(it, totalWeeks)}. Esta no vuelve." } ?: HARD_MODE_HEADER
     return "$week $today"
 }

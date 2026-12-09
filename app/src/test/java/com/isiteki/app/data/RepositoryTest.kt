@@ -1,6 +1,7 @@
 package com.isiteki.app.data
 
 import com.google.common.truth.Truth.assertThat
+import com.google.common.truth.Truth.assertWithMessage
 import com.isiteki.app.data.local.SyncStatus
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
@@ -70,6 +71,16 @@ class RepositoryTest {
         assertThat(habit.sync.syncStatus).isEqualTo(SyncStatus.PENDING)
         assertThat(habit.sync.serverRevision).isNull()
         assertThat(java.util.UUID.fromString(habit.id).version()).isEqualTo(4)
+    }
+
+    @Test
+    fun `el alta valida el nacimiento y fija el inicio con la misma lectura del dia (Codex F4-9)`() = runTest {
+        // Nacido «hoy» (día 1) y el reloj vuelve al 30-11 justo después de la primera lectura.
+        dates.advanceAfterReads(1, LocalDate(2026, 11, 30))
+        assertThat(repos.profile.completeOnboarding(input.copy(birthDate = dec(1)))).isInstanceOf(SetupResult.Ok::class.java)
+        val profile = repos.profile.observeProfile().first()!!
+        assertThat(profile.startDate).isEqualTo(dec(1))
+        assertThat(profile.startDate).isAtLeast(profile.birthDate!!)
     }
 
     @Test
@@ -422,6 +433,25 @@ class RepositoryTest {
         val row = db.profiles.value.values.single()
         assertThat(row.sync.syncStatus).isEqualTo(SyncStatus.PENDING)
         assertThat(row.sync.updatedAt).isGreaterThan(before.sync.updatedAt)
+    }
+
+    @Test
+    fun `cada ajuste por separado deja pendiente de subir un perfil ya subido (Codex F4-11)`() = runTest {
+        setUp()
+        val edits: List<suspend () -> ProfileWriteResult> = listOf(
+            { repos.profile.updateName("Trinity") },
+            { repos.profile.updateBirthDate(LocalDate(1995, 6, 15)) },
+            { repos.profile.updateLifeHorizon(90) },
+            { repos.profile.updateReviewTime(LocalTime(6, 45)) },
+        )
+        edits.forEachIndexed { i, write ->
+            val synced = db.profiles.value.mapValues { (_, p) -> p.copy(sync = p.sync.copy(syncStatus = SyncStatus.SYNCED)) }
+            db.profiles.value = synced
+            assertThat(write()).isEqualTo(ProfileWriteResult.OK)
+            val row = db.profiles.value.values.single()
+            assertWithMessage("ajuste $i").that(row.sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+            assertWithMessage("ajuste $i").that(row.sync.updatedAt).isGreaterThan(synced.values.single().sync.updatedAt)
+        }
     }
 
     @Test

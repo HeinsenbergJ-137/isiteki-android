@@ -1,9 +1,8 @@
 package com.isiteki.app.feature.settings
 
-import android.app.Activity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -39,7 +38,7 @@ object SettingsFeature : Feature {
         graph.composable(Routes.SETTINGS) {
             val viewModel: SettingsViewModel = viewModel(factory = Factory)
             val effect by viewModel.effect.collectAsStateWithLifecycle()
-            val activity = LocalContext.current as Activity
+            val activity = requireNotNull(LocalActivity.current) { "Ajustes necesita una Activity" }
             LaunchedEffect(effect) {
                 val app = activity.application as IsitekiApp
                 when (val e = effect) {

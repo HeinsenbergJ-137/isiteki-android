@@ -22,6 +22,22 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-027 · Cierre de la Fase 4 tras la revisión de Codex
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (pendiente de la «Prueba en el móvil» de la Fase 4)
+- **Contexto**: revisión de Codex de la Fase 4 (`docs/audit/codex-fase4-review-2026-12-09.md`), 11 hallazgos. El 4 cambiaba una regla de producto y lo decidió el equipo humano.
+- **Decisión**:
+  1. **Sin títulos repetidos** (aprobado por el equipo humano el 2026-12-09): dos hábitos no pueden llamarse igual sin contar mayúsculas, espacios ni la forma Unicode del acento (`titleKey`). La hoja muestra `[Ya tienes un hábito con ese nombre.]` y no deja GUARDAR; EMPEZAR lo revalida (`DUPLICATE_TITLE`). Recupera la regla que tenía D-006 y que D-025 no recogía. Por ahora solo en el onboarding; Hoy y Ajustes la reciben cuando se toquen sus hojas.
+  2. **Una sola regla para terminar** (`finishOnboardingErrors`): nombre, fecha de nacimiento válida y al menos 3 hábitos. Habilita EMPEZAR y se aplica otra vez justo antes de guardar, se llegue como se llegue al resumen (Atrás desde «editar», borrador restaurado). Precisa D-025, punto 5: la base sigue admitiendo perfiles sin fecha y con 1 hábito (perfiles anteriores, tests).
+  3. **EMPEZAR en dos escrituras recuperables**: primero Room (perfil, hábitos, programación, yo futuro) en una transacción; después, en una sola escritura de DataStore, modo duro, hora de la noche y borrado del borrador. Si Room falla no se escribe nada. Si la app muere entre las dos, el arranque (`finishPendingOnboarding`) ve perfil y borrador a la vez y termina la segunda.
+  4. **Fecha de nacimiento**: el límite es exactamente 120 años antes de hoy (`minBirthDate`), también en el selector.
+  5. **El ejemplo del modo duro** cuenta los hábitos que tocan hoy (`habitsDueOn`), no los elegidos.
+- **Alternativas descartadas**: permitir títulos repetidos (dos «Entrenar» dan el doble de minutos por la misma actividad); exigir el mínimo de 3 en la base (rompe perfiles y tests anteriores sin aportar nada al flujo).
+- **Consecuencias**: el borrador guarda también la hoja de hábito abierta; un borrador con valores imposibles empieza de cero. Ajustes usa la misma regla de archivo que Mes (`isArchivedBy`).
+- **Revisado por**: equipo humano (punto 1) + Codex (`gpt-6.2-astra`, esfuerzo alto) + Claude (Opus 5.5).
+
 ### D-026 · Lenguaje visual SISTEMA
 
 - **Fecha**: 2026-12-08
@@ -36,7 +52,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
   5. En la Fase 4 se usa en el onboarding (el bloque principal de cada paso) y en los avisos de Ajustes; Ajustes sigue siendo una lista sin ventanas. Hoy, Mes y Personaje lo reciben en sus fases (Hoy y celebraciones en la 7, Tiempo en la 6).
 - **Alternativas descartadas**: copiar el aspecto de una obra concreta (no es nuestro y rompe el blanco y negro).
 - **Consecuencias**: ideas relacionadas en `IDEAS_INBOX.md` (6 a 10) como PROPUESTA.
-- **Revisado por**: equipo humano (especificación de la Fase 4) + Claude (Opus 5.5).
+- **Revisado por**: equipo humano (especificación de la Fase 4) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, revisión de la Fase 4, ver D-027).
 
 ### D-025 · Onboarding de 7 pasos y Ajustes completos
 
@@ -53,7 +69,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
   6. **Ajustes**: lista con Tú, Yo futuro, Hábitos (con Archivados plegados y asa ≡ para reordenar), Avisos, Modo, Compañero (deshabilitado) y Acerca de, y DEPURACIÓN al final solo en debug. Cada fila abre el mismo control del onboarding. Quien ya tenía perfil no vuelve a ver el onboarding: completa lo que falte desde Ajustes.
 - **Alternativas descartadas**: mantener D-006 (no recoge lo que necesitan las fases 5 a 7).
 - **Consecuencias**: los avisos se programan en la Fase 5 (aquí solo se guardan horas e interruptores y se pide el permiso). «Se suaviza solo durante 3 días» es el modo sereno de la Fase 5 (D-024, punto 2): aquí solo se anuncia.
-- **Revisado por**: equipo humano (especificación de la Fase 4) + Claude (Opus 5.5).
+- **Revisado por**: equipo humano (especificación de la Fase 4) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, revisión de la Fase 4, ver D-027).
 
 ### D-024 · Estrategias para los 5 riesgos de producto
 

@@ -29,8 +29,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,7 +118,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
 
                     item { Label("HÁBITOS") }
                     item {
-                        ReorderableHabits(state.habits, onOpen = viewModel::openHabit, onReorder = viewModel::reorder)
+                        ReorderableHabits(
+                            state.habits,
+                            failures = state.reorderFailures,
+                            onOpen = viewModel::openHabit,
+                            onReorder = viewModel::reorder,
+                        )
                     }
                     if (state.archived.isNotEmpty()) {
                         item {
@@ -291,11 +298,19 @@ private fun HabitInfo(habit: SettingsHabitUi, modifier: Modifier, dimmed: Boolea
 
 /**
  * Hábitos activos con asa ≡ a la derecha: arrastrarla los reordena. El orden nuevo se guarda al
- * soltar. Tocar el resto de la fila abre la hoja de editar hábito.
+ * soltar; si el gesto se cancela o no se pudo guardar ([failures] sube), vuelve al último orden
+ * guardado ([habits]). Tocar el resto de la fila abre la hoja de editar hábito.
  */
 @Composable
-private fun ReorderableHabits(habits: List<SettingsHabitUi>, onOpen: (String) -> Unit, onReorder: (List<String>) -> Unit) {
-    var order by remember(habits) { mutableStateOf(habits) }
+private fun ReorderableHabits(
+    habits: List<SettingsHabitUi>,
+    failures: Int,
+    onOpen: (String) -> Unit,
+    onReorder: (List<String>) -> Unit,
+) {
+    var order by remember(habits, failures) { mutableStateOf(habits) }
+    // El gesto vive más que una composición: lee siempre la última lista guardada.
+    val saved by rememberUpdatedState(habits)
     var dragging by remember { mutableStateOf<String?>(null) }
     var offset by remember { mutableFloatStateOf(0f) }
     val rowPx = with(LocalDensity.current) { HabitRowHeight.toPx() }
@@ -342,11 +357,12 @@ private fun ReorderableHabits(habits: List<SettingsHabitUi>, onOpen: (String) ->
                                         onDragEnd = {
                                             dragging = null
                                             offset = 0f
-                                            if (order.map { it.id } != habits.map { it.id }) onReorder(order.map { it.id })
+                                            if (order.map { it.id } != saved.map { it.id }) onReorder(order.map { it.id })
                                         },
                                         onDragCancel = {
                                             dragging = null
                                             offset = 0f
+                                            order = saved
                                         },
                                     )
                                 },
@@ -438,7 +454,7 @@ private fun TextDialog(
 @Composable
 private fun FutureDialog(item: FutureSelf, onDismiss: () -> Unit, onSave: (String, Int) -> Unit) {
     var phrase by remember { mutableStateOf(item.phrase) }
-    var goal by remember { mutableStateOf(item.goalHours) }
+    var goal by remember { mutableIntStateOf(item.goalHours) }
     var pickGoal by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,

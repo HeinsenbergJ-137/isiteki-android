@@ -81,24 +81,19 @@ class MigrationTest {
 
     @Test
     fun la_migracion_4_a_5_crea_el_yo_futuro_y_no_toca_nada_mas_D025() {
+        // Una fila en cada tabla v4, con minutos y área congelados distintos de los del hábito (D-015).
         helper.createDatabase(TEST_DB, 4).use { db ->
-            db.execSQL(
-                "INSERT INTO profiles VALUES ('p1', 'Neo', '2026-12-01', '07:30', NULL, 80, NULL, 1, 2, NULL, 'PENDING', 0)",
-            )
-            db.execSQL(
-                "INSERT INTO habits VALUES ('h1', 'p1', 'Entrenar', 'BODY', 'NON_NEGOTIABLE', 45, NULL, 0, " +
-                    "'2026-12-01', NULL, 1, 1, NULL, 'PENDING', 0)",
-            )
+            V4_ROWS.forEach(db::execSQL)
         }
 
         helper.runMigrationsAndValidate(TEST_DB, 5, true, MIGRATION_4_5).use { db ->
-            db.query("SELECT name FROM profiles WHERE id = 'p1'").use {
-                assertThat(it.moveToFirst()).isTrue()
-                assertThat(it.getString(0)).isEqualTo("Neo")
-            }
-            db.query("SELECT COUNT(*) FROM habits").use {
-                it.moveToFirst()
-                assertThat(it.getInt(0)).isEqualTo(1)
+            V4_CHECKS.forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    val row = (0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }
+                    assertThat(row).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
             }
             db.query("SELECT COUNT(*) FROM future_self").use {
                 it.moveToFirst()
@@ -134,5 +129,46 @@ class MigrationTest {
 
     private companion object {
         const val TEST_DB = "migration-test.db"
+
+        val V4_ROWS = listOf(
+            "INSERT INTO profiles (id, name, start_date, review_time, birth_date, life_horizon_years, remote_user_id, " +
+                "created_at, updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('p1', 'Neo', '2026-12-01', '07:30', '1995-06-15', 90, 'u1', 1, 2, 7, 'SYNCED', 0)",
+            "INSERT INTO habits (id, profile_id, title, area, type, minutes, template_key, sort_order, created_on, " +
+                "archived_on, created_at, updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('h1', 'p1', 'Entrenar', 'BODY', 'NON_NEGOTIABLE', 45, 'body_train', 3, '2026-12-01', " +
+                "'2026-12-07', 1, 3, 8, 'PENDING', 0)",
+            "INSERT INTO habit_schedules (id, habit_id, effective_from, days_of_week, times_per_week, created_at, " +
+                "updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('s1', 'h1', '2026-12-01', 'MONDAY,FRIDAY', NULL, 1, 1, NULL, 'PENDING', 0)",
+            "INSERT INTO habit_logs (id, habit_id, local_date, minutes, area_at_log, logged_from_review, created_at, " +
+                "updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('l1', 'h1', '2026-12-04', 30, 'MIND', 1, 4, 5, 9, 'SYNCED', 0)",
+            "INSERT INTO morning_reviews (id, profile_id, local_date, sleep_hours, memorable_moment, created_at, " +
+                "updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('r1', 'p1', '2026-12-04', 7.5, 'Cena con amigos', 5, 6, NULL, 'PENDING', 1)",
+        )
+
+        /** Cada fila v4 tal cual tras migrar: `SELECT` y valores esperados como texto. */
+        val V4_CHECKS = listOf(
+            "SELECT id, name, start_date, review_time, birth_date, life_horizon_years, remote_user_id, created_at, " +
+                "updated_at, server_revision, sync_status, is_deleted FROM profiles" to
+                listOf("p1", "Neo", "2026-12-01", "07:30", "1995-06-15", "90", "u1", "1", "2", "7", "SYNCED", "0"),
+            "SELECT id, profile_id, title, area, type, minutes, template_key, sort_order, created_on, archived_on, " +
+                "created_at, updated_at, server_revision, sync_status, is_deleted FROM habits" to
+                listOf(
+                    "h1", "p1", "Entrenar", "BODY", "NON_NEGOTIABLE", "45", "body_train", "3", "2026-12-01", "2026-12-07",
+                    "1", "3", "8", "PENDING", "0",
+                ),
+            "SELECT id, habit_id, effective_from, days_of_week, times_per_week, created_at, updated_at, " +
+                "server_revision, sync_status, is_deleted FROM habit_schedules" to
+                listOf("s1", "h1", "2026-12-01", "MONDAY,FRIDAY", null, "1", "1", null, "PENDING", "0"),
+            "SELECT id, habit_id, local_date, minutes, area_at_log, logged_from_review, created_at, updated_at, " +
+                "server_revision, sync_status, is_deleted FROM habit_logs" to
+                listOf("l1", "h1", "2026-12-04", "30", "MIND", "1", "4", "5", "9", "SYNCED", "0"),
+            "SELECT id, profile_id, local_date, sleep_hours, memorable_moment, created_at, updated_at, " +
+                "server_revision, sync_status, is_deleted FROM morning_reviews" to
+                listOf("r1", "p1", "2026-12-04", "7.5", "Cena con amigos", "5", "6", null, "PENDING", "1"),
+        )
     }
 }

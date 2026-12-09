@@ -79,6 +79,14 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
         dataStore.edit { it.remove(ONBOARDING_DRAFT) }
     }
 
+    override suspend fun finishOnboarding(hardMode: Boolean, eveningTime: LocalTime) {
+        dataStore.edit {
+            it[HARD_MODE] = hardMode
+            it[EVENING_TIME] = eveningTime.toString()
+            it.remove(ONBOARDING_DRAFT)
+        }
+    }
+
     /** Desplazamiento de la fecha simulada. Solo se escribe en el DataStore de prueba. */
     val simulatedOffsetDays: Flow<Int> = dataStore.data.map { it[SIMULATED_OFFSET_DAYS] ?: 0 }
 

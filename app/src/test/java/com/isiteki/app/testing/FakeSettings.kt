@@ -39,17 +39,43 @@ class FakeSettings(initial: LocalSettings = LocalSettings()) : SettingsRepositor
     }
 }
 
-/** Borrador del onboarding en memoria: sobrevive a recrear el ViewModel, como DataStore. */
-class FakeDraftStore : OnboardingDraftStore {
+/**
+ * Borrador del onboarding en memoria: sobrevive a recrear el ViewModel, como DataStore.
+ * [finishOnboarding] escribe en [settings] y borra el borrador de una vez, como la escritura única
+ * de DataStore. Los `fail*` hacen que la operación siguiente lance una vez.
+ */
+class FakeDraftStore(val settings: FakeSettings = FakeSettings()) : OnboardingDraftStore {
     var saved: String? = null
+    var failNextLoad = false
+    var failNextSave = false
+    var failNextFinish = false
 
-    override suspend fun loadDraft(): String? = saved
+    override suspend fun loadDraft(): String? {
+        if (failNextLoad) {
+            failNextLoad = false
+            error("E/S al leer")
+        }
+        return saved
+    }
 
     override suspend fun saveDraft(encoded: String) {
+        if (failNextSave) {
+            failNextSave = false
+            error("E/S al guardar")
+        }
         saved = encoded
     }
 
     override suspend fun clearDraft() {
+        saved = null
+    }
+
+    override suspend fun finishOnboarding(hardMode: Boolean, eveningTime: LocalTime) {
+        if (failNextFinish) {
+            failNextFinish = false
+            error("la app muere antes de DataStore")
+        }
+        settings.value.value = settings.value.value.copy(hardMode = hardMode, eveningTime = eveningTime)
         saved = null
     }
 }

@@ -46,14 +46,15 @@ class RoomProfileRepository(
         futureSelfDao.observeAll().map { rows -> rows.map { it.toDomain() }.sortedBy { it.area.ordinal } }
 
     override suspend fun completeOnboarding(input: OnboardingInput): SetupResult {
-        val errors = validateOnboarding(input).toMutableSet()
-        if (input.birthDate != null && !isValidBirthDate(input.birthDate, dates.currentDate())) {
-            errors += OnboardingError.BIRTH_DATE_INVALID
-        }
+        val errors = validateOnboarding(input)
         if (errors.isNotEmpty()) return SetupResult.Invalid(errors)
         return tx.inTransaction {
             if (profileDao.get() != null) return@inTransaction SetupResult.AlreadySetUp
+            // Una sola lectura del día: con ella se valida el nacimiento y se fija el inicio.
             val today = dates.currentDate()
+            if (input.birthDate != null && !isValidBirthDate(input.birthDate, today)) {
+                return@inTransaction SetupResult.Invalid(setOf(OnboardingError.BIRTH_DATE_INVALID))
+            }
             val now = dates.nowMillis()
             val profileId = randomId()
             profileDao.insert(

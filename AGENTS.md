@@ -15,7 +15,7 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-026). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-027). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
 
 - Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Hoy no muestra la semana de vida), `FutureSelf` (frase y meta en horas por área, en la tabla local `future_self`, sin sync: nunca se sube).
 - **Tiempo invertido, no XP** (D-015, `TimeRules.kt`): cada hábito vale sus minutos (5 a 240, en pasos de 5). Los minutos y el área se congelan en cada registro: cambiar el valor de un hábito no toca el pasado. Los registros con fecha futura no suman hasta su día (D-011). **La revisión matutina no da horas.**
@@ -130,7 +130,7 @@ Cómo aplicarlo:
   - **Fase 3**: tiempo invertido en vez de XP, 4 áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy (D-015 a D-018, `docs/audit/codex-fase3-review-2026-12-08.md`).
   - **Fase 3.1**: fuera el perfil de prueba, modo prueba y escenarios en debug (D-019), semana parcial (D-020), migración 2 → 3 explícita (D-021), pestaña AYER (D-022) y decisiones confirmadas (D-023); revisión de Codex en `docs/audit/codex-fase3b-review-2026-12-08.md`.
 - **Pendiente de la Fase 2**: notificación de la revisión matutina (llega en la **Fase 5**, revisión, tono y avisos); animación del personaje, aviso de subida de nivel y logros (llegan en la **Fase 7**, Yo y celebraciones). Tests instrumentados: ejecutar `connectedDebugAndroidTest` en el móvil al tocar `data/local`.
-- **En la rama `feat/fase4-onboarding`, pendiente de la «Prueba en el móvil»: Fase 4** (onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA, Room v5 con `future_self`; D-025 y D-026).
+- **En la rama `feat/fase4-onboarding`, pendiente de la «Prueba en el móvil»: Fase 4** (onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA, Room v5 con `future_self`; D-025 a D-027). Revisión de Codex hecha y corregida (`docs/audit/codex-fase4-review-2026-12-09.md`); falta ejecutar `connectedDebugAndroidTest` en el móvil.
 - **Siguiente: Fase 5** (revisión, tono y avisos), cuando el equipo pegue su especificación.
 
 ### Ramas y fusión

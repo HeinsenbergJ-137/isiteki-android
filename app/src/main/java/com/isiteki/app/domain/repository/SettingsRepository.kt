@@ -50,4 +50,10 @@ interface OnboardingDraftStore {
     suspend fun saveDraft(encoded: String)
 
     suspend fun clearDraft()
+
+    /**
+     * Cierre del onboarding, después de crear el perfil en Room: aplica el modo duro y la hora de la
+     * noche elegidos y borra el borrador, todo en una sola escritura (o todo o nada).
+     */
+    suspend fun finishOnboarding(hardMode: Boolean, eveningTime: LocalTime)
 }

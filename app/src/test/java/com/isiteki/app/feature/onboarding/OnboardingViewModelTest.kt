@@ -4,12 +4,18 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.FutureSelf
+import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.SetupResult
 import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitDraftError
+import com.isiteki.app.domain.rules.OnboardingDraft
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.OnboardingStep
+import com.isiteki.app.domain.rules.decodeDraft
+import com.isiteki.app.domain.rules.encodeDraft
 import com.isiteki.app.domain.rules.scheduleOn
+import com.isiteki.app.navigation.finishPendingOnboarding
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeDraftStore
@@ -23,6 +29,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import org.junit.After
@@ -37,7 +44,7 @@ class OnboardingViewModelTest {
     private val dates = FakeDateProvider(dec(8)) // martes
     private val repos = db.repositories(dates)
     private val settings = FakeSettings()
-    private val drafts = FakeDraftStore()
+    private val drafts = FakeDraftStore(settings)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -45,7 +52,7 @@ class OnboardingViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun newViewModel(profiles: ProfileRepository = repos.profile) = OnboardingViewModel(profiles, settings, drafts, dates)
+    private fun newViewModel(profiles: ProfileRepository = repos.profile) = OnboardingViewModel(profiles, drafts, dates)
 
     /** Pasa el paso 1 con nombre y fecha válidos. */
     private fun OnboardingViewModel.identity() {
@@ -261,6 +268,164 @@ class OnboardingViewModelTest {
     }
 
     @Test
+    fun `volver con Atras desde editar con 2 habitos no deja EMPEZAR (Codex F4-1)`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.identity()
+        vm.toSummary()
+        vm.editStep(OnboardingStep.HABITS)
+        vm.toggleHabit("career_deep_work")
+        vm.toggleHabit("family_call_mom")
+        assertThat(vm.back()).isTrue()
+        assertThat(vm.state.value.step).isEqualTo(OnboardingStep.SUMMARY)
+        assertThat(vm.state.value.canNext).isFalse()
+        assertThat(vm.state.value.error).isEqualTo("Elige al menos 3 hábitos.")
+        vm.next()
+        advanceUntilIdle()
+        assertThat(repos.profile.observeProfile().first()).isNull()
+    }
+
+    @Test
+    fun `un borrador restaurado en el resumen sin nacimiento no deja EMPEZAR (Codex F4-1)`() = runTest(dispatcher) {
+        drafts.saved = encodeDraft(OnboardingDraft(step = OnboardingStep.SUMMARY, name = "Neo"))
+        val vm = newViewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.step).isEqualTo(OnboardingStep.SUMMARY)
+        assertThat(vm.state.value.canNext).isFalse()
+        assertThat(vm.state.value.error).isEqualTo("Revisa tu fecha de nacimiento.")
+        vm.next()
+        advanceUntilIdle()
+        assertThat(repos.profile.observeProfile().first()).isNull()
+    }
+
+    /** Del paso 1 al resumen con modo normal y noche a las 22:30 (valores distintos de los de serie). */
+    private fun OnboardingViewModel.toSummaryWithCustomSettings() {
+        identity()
+        repeat(2) { next() }
+        setEveningTime(LocalTime(22, 30))
+        next()
+        setHardMode(false)
+        toSummary()
+    }
+
+    @Test
+    fun `si la app muere entre Room y DataStore, el arranque termina el cierre (Codex F4-2)`() = runTest(dispatcher) {
+        drafts.failNextFinish = true
+        val vm = newViewModel()
+        vm.toSummaryWithCustomSettings()
+        vm.next()
+        advanceUntilIdle()
+        // Room confirmó; DataStore no: ajustes de serie y el borrador sigue.
+        assertThat(repos.profile.observeProfile().first()).isNotNull()
+        assertThat(drafts.saved).isNotNull()
+        assertThat(settings.value.value.hardMode).isTrue()
+
+        finishPendingOnboarding(repos.profile, drafts)
+        assertThat(drafts.saved).isNull()
+        assertThat(settings.value.value.hardMode).isFalse()
+        assertThat(settings.value.value.eveningTime).isEqualTo(LocalTime(22, 30))
+    }
+
+    @Test
+    fun `sin perfil el arranque no toca el borrador`() = runTest(dispatcher) {
+        drafts.saved = encodeDraft(OnboardingDraft(name = "Neo", hardMode = false))
+        finishPendingOnboarding(repos.profile, drafts)
+        assertThat(drafts.saved).isNotNull()
+        assertThat(settings.value.value.hardMode).isTrue()
+    }
+
+    @Test
+    fun `un habito con el nombre de otro no se puede guardar (Codex F4-4)`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.identity()
+        vm.next()
+        val before = vm.state.value.habits.size
+        vm.openNewHabit()
+        vm.updateEditor(HabitDraft("  entrenar ", Area.BODY, HabitType.ASPIRATIONAL, 45, Cadence.Days(setOf(DayOfWeek.MONDAY))))
+        assertThat(vm.state.value.editor!!.errors).contains(HabitDraftError.DUPLICATE_NAME)
+        assertThat(vm.state.value.editor!!.canSave).isFalse()
+        vm.saveEditor()
+        assertThat(vm.state.value.habits).hasSize(before)
+        vm.dismissEditor()
+
+        // Editar «Entrenar» sin cambiarle el nombre no choca consigo mismo.
+        vm.openHabit("body_train")
+        assertThat(vm.state.value.editor!!.canSave).isTrue()
+    }
+
+    @Test
+    fun `la hoja abierta sobrevive a que Android mate la app (Codex F4-5)`() = runTest(dispatcher) {
+        val first = newViewModel()
+        first.identity()
+        first.next()
+        first.openNewHabit()
+        first.updateEditor(HabitDraft("Meditar", Area.MIND, HabitType.ASPIRATIONAL, 15, Cadence.TimesPerWeek(3)))
+        advanceUntilIdle()
+
+        val second = newViewModel()
+        advanceUntilIdle()
+        val editor = second.state.value.editor!!
+        assertThat(editor.isNew).isTrue()
+        assertThat(editor.draft.name).isEqualTo("Meditar")
+        assertThat(editor.draft.minutes).isEqualTo(15)
+        // Pendiente hasta GUARDAR.
+        assertThat(second.state.value.habits.map { it.title }).doesNotContain("Meditar")
+        second.saveEditor()
+        assertThat(second.state.value.habits.last().title).isEqualTo("Meditar")
+    }
+
+    @Test
+    fun `si falla la lectura del borrador se puede reintentar sin perderlo (Codex F4-6)`() = runTest(dispatcher) {
+        val saved = encodeDraft(OnboardingDraft(step = OnboardingStep.FUTURE_SELF, name = "Neo", birthDate = LocalDate(2000, 1, 1)))
+        drafts.saved = saved
+        drafts.failNextLoad = true
+        val vm = newViewModel()
+        advanceUntilIdle()
+        assertThat(vm.state.value.loading).isTrue()
+        assertThat(vm.state.value.loadError).isNotNull()
+        assertThat(drafts.saved).isEqualTo(saved)
+
+        vm.retryLoad()
+        advanceUntilIdle()
+        assertThat(vm.state.value.loading).isFalse()
+        assertThat(vm.state.value.name).isEqualTo("Neo")
+        assertThat(vm.state.value.step).isEqualTo(OnboardingStep.FUTURE_SELF)
+    }
+
+    @Test
+    fun `si falla el autoguardado se avisa y el siguiente cambio lo guarda (Codex F4-6)`() = runTest(dispatcher) {
+        val vm = newViewModel()
+        vm.identity()
+        advanceUntilIdle()
+        drafts.failNextSave = true
+        vm.setPhrase(Area.MIND, "Leo")
+        advanceUntilIdle()
+        assertThat(vm.state.value.error).contains("borrador")
+        assertThat(vm.state.value.futureSelf.first().phrase).isEqualTo("Leo") // sigue en memoria
+
+        vm.setPhrase(Area.MIND, "Leo 20 libros")
+        advanceUntilIdle()
+        assertThat(vm.state.value.error).isNull()
+        assertThat(decodeDraft(drafts.saved)!!.futureSelf.first().phrase).isEqualTo("Leo 20 libros")
+    }
+
+    @Test
+    fun `el ejemplo del modo duro cuenta solo los habitos que tocan hoy (Codex F4-10)`() = runTest(dispatcher) {
+        dates.set(dec(13)) // domingo
+        val vm = newViewModel()
+        vm.identity()
+        vm.next()
+        listOf("mind_plan_day", "body_train", "career_deep_work", "family_call_mom").forEach(vm::toggleHabit)
+        listOf("Lunes A", "Lunes B", "Lunes C").forEach { name ->
+            vm.openNewHabit()
+            vm.updateEditor(HabitDraft(name, Area.MIND, HabitType.ASPIRATIONAL, 10, Cadence.Days(setOf(DayOfWeek.MONDAY))))
+            vm.saveEditor()
+        }
+        repeat(2) { vm.next() }
+        assertThat(vm.state.value.step).isEqualTo(OnboardingStep.HARD_MODE)
+        assertThat(vm.state.value.hardModeExample).endsWith("Hoy no toca ningún hábito.")
+    }
+
+    @Test
     fun `un fallo al empezar no deja el onboarding guardando para siempre`() = runTest(dispatcher) {
         var fail = true
         val flaky = object : ProfileRepository by repos.profile {
@@ -273,14 +438,17 @@ class OnboardingViewModelTest {
             }
         }
         val vm = newViewModel(flaky)
-        vm.identity()
-        vm.toSummary()
+        vm.toSummaryWithCustomSettings()
         vm.next()
         advanceUntilIdle()
         assertThat(vm.state.value.saving).isFalse()
         assertThat(vm.state.value.finished).isFalse()
         assertThat(vm.state.value.error).isNotNull()
         assertThat(repos.profile.observeProfile().first()).isNull()
+        // «No se cambió nada» también vale para los ajustes y el borrador (Codex F4-2).
+        assertThat(settings.value.value.hardMode).isTrue()
+        assertThat(settings.value.value.eveningTime).isEqualTo(LocalTime(21, 0))
+        assertThat(drafts.saved).isNotNull()
 
         vm.next()
         advanceUntilIdle()
