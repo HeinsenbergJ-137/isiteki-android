@@ -1,8 +1,10 @@
 package com.isiteki.app.feature.review
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,8 +13,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.domain.rules.MOOD_MAX
@@ -36,10 +41,13 @@ import com.isiteki.app.ui.components.PrimaryButton
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SectionLabel
 import com.isiteki.app.ui.components.SelectChip
+import com.isiteki.app.ui.components.SystemNotice
+import com.isiteki.app.ui.components.SystemNoticeUi
 import com.isiteki.app.ui.label
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
+import com.isiteki.app.ui.theme.monoStyle
 import kotlinx.coroutines.delay
 import kotlinx.datetime.LocalDate
 
@@ -56,13 +64,35 @@ fun MorningReviewScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptic = LocalHapticFeedback.current
 
+    val next = { state.planNext?.let(onPlan) ?: onClose() }
     LaunchedEffect(state.phase) {
         if (state.phase == ReviewPhase.CONFIRMED) {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            delay(700)
-            state.planNext?.let(onPlan) ?: onClose()
+            // Con línea tras la revisión (D-036), se pasa al plan o a Hoy cuando se va.
+            if (state.afterLine == null) {
+                delay(700)
+                next()
+            }
         }
     }
+    Box(modifier.fillMaxSize()) {
+        ReviewBody(state, viewModel, onClose)
+        val line = state.afterLine?.takeIf { state.phase == ReviewPhase.CONFIRMED }
+        SystemNotice(
+            line?.let { SystemNoticeUi(AFTER_LINE_ID, it) },
+            onShown = { next() },
+            modifier = Modifier.align(Alignment.TopCenter),
+            visibleMillis = AFTER_LINE_MS,
+        )
+    }
+}
+
+/** La línea tras confirmar se queda 3 s (D-036). */
+private const val AFTER_LINE_MS = 3_000L
+private const val AFTER_LINE_ID = 1L
+
+@Composable
+private fun ReviewBody(state: ReviewUiState, viewModel: MorningReviewViewModel, onClose: () -> Unit) {
     MorningReviewContent(
         state = state,
         onToggle = viewModel::toggle,
@@ -72,7 +102,6 @@ fun MorningReviewScreen(
         onSetMood = viewModel::setMood,
         onConfirm = viewModel::confirm,
         onClose = onClose,
-        modifier = modifier,
     )
 }
 
@@ -223,19 +252,44 @@ private fun Editor(state: ReviewUiState, actions: EditorActions) {
 }
 
 /**
- * `¿Cómo estás hoy?` (D-035), obligatorio para confirmar. **Provisional** (Fase 8, etapa 1): fila mínima
- * con los chips de siempre para que la revisión se pueda confirmar; la etapa 2 la sustituye por los
- * 5 cuadrados de 44 dp con `fatal` / `genial`.
+ * `¿Cómo estás hoy?` (D-035), obligatorio para confirmar: 5 cuadrados de 44 dp (`1` a `5`, sin esquinas
+ * redondeadas) con `fatal` y `genial` bajo el 1 y el 5. Un toque elige (relleno blanco).
  */
 @Composable
 private fun MoodRow(mood: Int?, onSetMood: (Int) -> Unit) {
     Spacer(Modifier.height(Spacing.xl))
-    SectionLabel("// 00 ¿CÓMO ESTÁS HOY?")
-    Spacer(Modifier.height(Spacing.s))
+    Text("¿Cómo estás hoy?", style = MaterialTheme.typography.titleMedium, color = IsitekiColors.White)
+    Spacer(Modifier.height(Spacing.m))
     Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
         (MOOD_MIN..MOOD_MAX).forEach { value ->
-            SelectChip("$value", selected = mood == value, onClick = { onSetMood(value) })
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                MoodSquare(value, selected = mood == value, onClick = { onSetMood(value) })
+                Spacer(Modifier.height(Spacing.xs))
+                Text(
+                    when (value) {
+                        MOOD_MIN -> "fatal"
+                        MOOD_MAX -> "genial"
+                        else -> ""
+                    },
+                    style = monoStyle(11),
+                    color = IsitekiColors.Muted,
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun MoodSquare(value: Int, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        Modifier
+            .size(44.dp)
+            .background(if (selected) IsitekiColors.White else IsitekiColors.Black)
+            .border(BorderWidth, if (selected) IsitekiColors.White else IsitekiColors.Secondary)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text("$value", style = monoStyle(14), color = if (selected) IsitekiColors.Black else IsitekiColors.White)
     }
 }
 

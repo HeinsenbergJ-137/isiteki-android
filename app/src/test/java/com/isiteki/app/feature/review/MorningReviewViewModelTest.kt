@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.ReviewDraft
+import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
@@ -230,5 +232,52 @@ class MorningReviewViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
         assertThat(repos.review.observeReviews().first().single().mood).isEqualTo(1)
+    }
+
+    // ---- Línea tras la revisión (D-036) ----
+
+    @Test
+    fun `si ayer conto la linea lo dice con sus minutos`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.log.setDone(id, dec(6), done = true)
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.state.value.afterLine).isNull()
+
+        vm.setMood(4)
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.afterLine).isEqualTo("Ayer contó. +30 min.")
+    }
+
+    @Test
+    fun `el lunes tras una semana gris el modo duro lo dice`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.setMood(3)
+        vm.confirm()
+        advanceUntilIdle()
+        // El lunes 7, la semana del domingo 6 (sin registros) no contó; sin nacimiento, `Empieza otra.`
+        assertThat(vm.state.value.afterLine).isEqualTo("Semana gris. Empieza otra.")
+    }
+
+    @Test
+    fun `con dos animos bajos seguidos la linea es serena`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), emptySet(), null, "", mood = 1))).isEqualTo(ReviewResult.Ok)
+        dates.set(dec(8))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.setMood(2)
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.afterLine).isEqualTo("Ayer fue ayer. Hoy, uno pequeño.")
     }
 }
