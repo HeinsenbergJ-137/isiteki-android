@@ -25,8 +25,15 @@ import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
 
-/** Clave del bloque «Hábitos del mes»: la etapa 3 baja hasta aquí desde Ajustes. */
+/** Clave del bloque «Hábitos del mes»: se baja hasta aquí desde Ajustes. */
 internal const val HABITS_KEY = "habits"
+
+/**
+ * Elementos de la lista desde [HABITS_KEY] hasta el final: la etiqueta, la lista, `+ AÑADIR` y los
+ * archivados. Sirve para bajar hasta la etiqueta; cambia con [habitsSection].
+ */
+internal fun habitsTail(archived: List<MonthHabitUi>, showArchived: Boolean): Int =
+    3 + if (archived.isEmpty()) 0 else 1 + if (showArchived) archived.size else 0
 
 /**
  * «Hábitos del mes» (D-031): el único sitio para crear, editar, archivar y reordenar hábitos. Los

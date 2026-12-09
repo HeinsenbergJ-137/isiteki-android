@@ -1,10 +1,14 @@
 package com.isiteki.app.feature.month
 
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.isiteki.app.R
 import com.isiteki.app.container
 import com.isiteki.app.navigation.Feature
@@ -33,11 +37,25 @@ object MonthFeature : Feature {
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
-        graph.composable(Routes.MONTH) {
+        graph.composable(
+            Routes.MONTH_PATTERN,
+            arguments = listOf(
+                navArgument(Routes.MONTH_FOCUS_ARG) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { entry ->
+            // Aviso que deja «Prepara el mes» al volver (`Enero preparado.`).
+            val handle = entry.savedStateHandle
+            val resultNotice by handle.getStateFlow<String?>(Routes.NOTICE_RESULT, null).collectAsStateWithLifecycle()
             MonthScreen(
-                // Etapa 3 de la Fase 6: abrirá «Prepara el mes» (`nav.open(Routes.prepareMonth(it))`).
-                onPrepare = {},
+                onPrepare = { nav.open(Routes.prepareMonth(it)) },
                 onSetBirthDate = { nav.open(Routes.settings(Routes.SETTINGS_FOCUS_BIRTH)) },
+                focusHabits = entry.arguments?.getString(Routes.MONTH_FOCUS_ARG) == Routes.MONTH_FOCUS_HABITS,
+                resultNotice = resultNotice,
+                onResultNoticeShown = { handle[Routes.NOTICE_RESULT] = null },
             )
         }
     }

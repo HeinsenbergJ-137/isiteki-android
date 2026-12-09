@@ -261,4 +261,33 @@ class MonthViewModelTest {
         assertThat(vm.state.value.life.line).isEqualTo("Te quedan 2.413 semanas.")
         assertThat(LocalSettings().hardMode).isTrue() // modo duro por defecto
     }
+
+    @Test
+    fun `PREPARA sale del 25 al 7 y desaparece tras LISTO`() = runTest(dispatcher) {
+        dates.set(dec(24))
+        val id = onboard()
+        val vm = monthViewModel()
+        assertThat(vm.state.value.prepareLabel).isNull()
+
+        dates.set(dec(25))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepare).isEqualTo(YearMonth(2027, 1))
+        assertThat(vm.state.value.prepareLabel).isEqualTo("PREPARA ENERO ›")
+
+        dates.set(LocalDate(2027, 1, 7))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepareLabel).isEqualTo("PREPARA ENERO ›")
+        dates.set(LocalDate(2027, 1, 8))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepareLabel).isNull()
+
+        dates.set(LocalDate(2027, 1, 6))
+        advanceUntilIdle()
+        val item = repos.habit.observeHabits().first().single()
+        val keep = MonthHabitChoice(id, true, draftOf(item, LocalDate(2027, 1, 6)))
+        repos.monthPlan.prepare(MonthPrep(YearMonth(2027, 1), null, emptyList(), listOf(keep)))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepare).isNull()
+        assertThat(vm.state.value.prepareLabel).isNull()
+    }
 }
