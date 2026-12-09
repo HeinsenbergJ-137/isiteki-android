@@ -56,6 +56,76 @@ class WeekRulesTest {
         assertThat(weekCompletion(listOf(h), logs, NOV30)).isEqualTo(WeekCompletion(done = 2, expected = 4, anyLog = true))
     }
 
+    // ---- Semana parcial (D-020): objetivo exigible = ceil(N × d / 7) ----
+
+    @Test
+    fun `semana parcial - 2 por semana creado el sabado exige 1`() {
+        val h = habit("h", createdOn = dec(5), timesPerWeek = 2)
+        assertThat(weeklyTarget(h, NOV30)).isEqualTo(WeeklyTarget(times = 2, activeDays = 2, required = 1))
+        assertThat(weeklyProgress(h, emptyList(), dec(6))).isEqualTo(WeeklyProgress(done = 0, target = 1, isPartial = true))
+        assertThat(weekCompletion(listOf(h), emptyList(), NOV30).expected).isEqualTo(1)
+    }
+
+    @Test
+    fun `semana parcial - 6 por semana creado el jueves exige 4`() {
+        val h = habit("h", createdOn = dec(3), timesPerWeek = 6)
+        assertThat(weeklyTarget(h, NOV30)?.required).isEqualTo(4)
+        assertThat(weeklyProgress(h, emptyList(), dec(3))?.label).isEqualTo("0/4")
+    }
+
+    @Test
+    fun `semana parcial - 6 por semana archivado el martes con 1 marca el lunes cumple 1 de 1`() {
+        val h = habit("h", archivedOn = dec(1), timesPerWeek = 6)
+        val logs = listOf(logOf(h, NOV30))
+        assertThat(weeklyTarget(h, NOV30)).isEqualTo(WeeklyTarget(times = 6, activeDays = 1, required = 1))
+        val c = weekCompletion(listOf(h), logs, NOV30)
+        assertThat(c).isEqualTo(WeekCompletion(done = 1, expected = 1, anyLog = true))
+        assertThat(c.counts).isTrue()
+        assertThat(weeklyProgress(h, logs, NOV30)?.label).isEqualTo("1/1 ✓")
+    }
+
+    @Test
+    fun `semana parcial - 3 por semana creado el miercoles exige 3`() {
+        val h = habit("h", createdOn = dec(2), timesPerWeek = 3)
+        assertThat(weeklyTarget(h, NOV30)).isEqualTo(WeeklyTarget(times = 3, activeDays = 5, required = 3))
+        assertThat(weeklyTarget(h, NOV30)!!.isPartial).isFalse()
+        assertThat(weeklyProgress(h, emptyList(), dec(2))?.isPartial).isFalse()
+    }
+
+    @Test
+    fun `semana parcial - de dias fijos a 2 por semana el viernes exige 1`() {
+        val base = habit("h")
+        val h = base.copy(schedules = reschedule(base.schedules, "h", Cadence.TimesPerWeek(2), from = dec(4)))
+        assertThat(weeklyTarget(h, NOV30)).isEqualTo(WeeklyTarget(times = 2, activeDays = 3, required = 1))
+        // Lunes a jueves en días fijos (4 esperados) + 1 semanal exigible.
+        assertThat(weekCompletion(listOf(h), emptyList(), NOV30).expected).isEqualTo(5)
+    }
+
+    @Test
+    fun `semana parcial - la semana entera exige N y sin dias activos no cuenta`() {
+        assertThat(weeklyTarget(habit("h", timesPerWeek = 6), NOV30)?.required).isEqualTo(6)
+        assertThat(weeklyTarget(habit("h", createdOn = dec(7), timesPerWeek = 6), NOV30)).isNull()
+        assertThat(weekCompletion(listOf(habit("h", createdOn = dec(7), timesPerWeek = 6)), emptyList(), NOV30).expected).isEqualTo(0)
+    }
+
+    @Test
+    fun `semana parcial - las marcas de mas suman minutos pero no suben el porcentaje`() {
+        val h = habit("h", createdOn = dec(5), timesPerWeek = 2) // exige 1
+        val logs = listOf(logOf(h, dec(5)), logOf(h, dec(6)))
+        assertThat(weekCompletion(listOf(h), logs, NOV30)).isEqualTo(WeekCompletion(done = 1, expected = 1, anyLog = true))
+        assertThat(weeklyProgress(h, logs, dec(6))?.label).isEqualTo("1/1 ✓")
+        assertThat(totalMinutes(logs)).isEqualTo(60)
+    }
+
+    @Test
+    fun `objetivo exigible para todos los N y d`() {
+        for (n in 1..6) {
+            assertThat(requiredTimes(n, 7)).isEqualTo(n)
+            assertThat(requiredTimes(n, 0)).isEqualTo(0)
+            for (d in 1..7) assertThat(requiredTimes(n, d)).isEqualTo(Math.ceil(n * d / 7.0).toInt())
+        }
+    }
+
     @Test
     fun `semana justo en 69 por ciento no cuenta y en 70 si`() {
         assertThat(WeekCompletion(done = 69, expected = 100, anyLog = true).counts).isFalse()

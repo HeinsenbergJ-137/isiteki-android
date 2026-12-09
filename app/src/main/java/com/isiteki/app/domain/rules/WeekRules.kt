@@ -55,13 +55,56 @@ data class WeekCompletion(val done: Int, val expected: Int, val anyLog: Boolean)
 }
 
 /**
+ * Objetivo de un hábito «N veces por semana» en una semana (D-020, semana parcial).
+ *
+ * @property times el N de la cadencia (el de su último día activo como semanal en la semana).
+ * @property activeDays días de la semana en que existía, sin archivar y con versión semanal (d).
+ * @property required objetivo exigible: `ceil(N × d / 7)`. Con d = 7 es N; con d = 0, 0.
+ */
+data class WeeklyTarget(val times: Int, val activeDays: Int, val required: Int) {
+    /** Si la semana exige menos que N porque el hábito no estuvo activo los 7 días. */
+    val isPartial: Boolean get() = required < times
+}
+
+/** Objetivo exigible: `ceil(times × activeDays / 7)` (D-020). */
+fun requiredTimes(times: Int, activeDays: Int): Int {
+    require(times in TIMES_PER_WEEK_MIN..TIMES_PER_WEEK_MAX) { "N fuera de rango: $times" }
+    require(activeDays in 0..7) { "d fuera de rango: $activeDays" }
+    return (times * activeDays + 6) / 7
+}
+
+/**
+ * Objetivo de [item] en la semana que empieza en [monday], o `null` si no fue semanal ningún día
+ * de esa semana (d = 0: no cuenta). Sirve igual para la primera semana en la app, un alta o un
+ * archivo a mitad de semana y un cambio de cadencia a mitad de semana.
+ */
+fun weeklyTarget(item: HabitWithSchedules, monday: LocalDate): WeeklyTarget? {
+    val weeklyDays = weekDays(monday).filter { isWeeklyOn(item, it) }
+    val last = weeklyDays.lastOrNull() ?: return null
+    val times = (cadenceOn(item, last) as Cadence.TimesPerWeek).times
+    return WeeklyTarget(times = times, activeDays = weeklyDays.size, required = requiredTimes(times, weeklyDays.size))
+}
+
+/** Los 7 días de la semana que empieza en [monday]. */
+fun weekDays(monday: LocalDate): List<LocalDate> = (0 until 7).map { monday.plus(it, DateTimeUnit.DAY) }
+
+/**
+ * Veces que cuentan para [item] en la semana de [monday]: registros en días en que el hábito era
+ * semanal y estaba activo. Las marcas de días fijos de antes de un cambio de cadencia no cuentan.
+ */
+private fun weeklyDone(item: HabitWithSchedules, logs: Collection<HabitLog>, monday: LocalDate): Int {
+    val sunday = monday.plus(6, DateTimeUnit.DAY)
+    return logs.count { it.habitId == item.habit.id && it.localDate in monday..sunday && isWeeklyOn(item, it.localDate) }
+}
+
+/**
  * Cumplimiento de la semana que empieza en [monday]. Solo cuenta hábitos que existían cada día
- * (alta y archivo). Un hábito semanal entra si estuvo activo con cadencia semanal algún día de la
- * semana; su objetivo es el de su último día activo en ella.
+ * (alta y archivo). Cada hábito semanal aporta su objetivo exigible ([weeklyTarget], D-020) y, como
+ * hechas, `min(veces hechas, objetivo exigible)`: las marcas de más suman minutos, no %.
  */
 fun weekCompletion(habits: Collection<HabitWithSchedules>, logs: Collection<HabitLog>, monday: LocalDate): WeekCompletion {
     require(monday == weekStart(monday)) { "La semana empieza en lunes" }
-    val days = (0 until 7).map { monday.plus(it, DateTimeUnit.DAY) }
+    val days = weekDays(monday)
     val weekLogs = logs.filter { it.localDate in days.first()..days.last() }
     val loggedDays = weekLogs.groupBy { it.habitId }.mapValues { (_, l) -> l.map { it.localDate }.toSet() }
 
@@ -72,11 +115,10 @@ fun weekCompletion(habits: Collection<HabitWithSchedules>, logs: Collection<Habi
         val scheduledDays = days.filter { isScheduled(item, it) }
         expected += scheduledDays.size
         done += scheduledDays.count { it in logged }
-        val target = days.lastOrNull { isWeeklyOn(item, it) }
-            ?.let { (cadenceOn(item, it) as Cadence.TimesPerWeek).times }
+        val target = weeklyTarget(item, monday)
         if (target != null) {
-            expected += target
-            done += minOf(logged.count { isWeeklyOn(item, it) }, target)
+            expected += target.required
+            done += minOf(weeklyDone(item, weekLogs, monday), target.required)
         }
     }
     return WeekCompletion(done = done, expected = expected, anyLog = weekLogs.isNotEmpty())
@@ -126,8 +168,13 @@ fun weekState(
     }
 }
 
-/** Progreso de un hábito semanal en la semana de [date]: veces hechas y objetivo. */
-data class WeeklyProgress(val done: Int, val target: Int) {
+/**
+ * Progreso de un hábito semanal en la semana de [date].
+ *
+ * @property target objetivo exigible de la semana (D-020), no siempre N.
+ * @property isPartial la semana exige menos que N (alta, archivo o cambio de cadencia a mitad).
+ */
+data class WeeklyProgress(val done: Int, val target: Int, val isPartial: Boolean = false) {
     val isMet: Boolean get() = done >= target
 
     /** `1/2`, o `2/2 ✓` al cumplir: lo visible nunca pasa del objetivo (`3/2` no existe). */
@@ -136,11 +183,8 @@ data class WeeklyProgress(val done: Int, val target: Int) {
 
 /** Progreso de [item] en la semana de [date], o `null` si ese día no es un hábito semanal activo. */
 fun weeklyProgress(item: HabitWithSchedules, logs: Collection<HabitLog>, date: LocalDate): WeeklyProgress? {
-    val cadence = cadenceOn(item, date) as? Cadence.TimesPerWeek ?: return null
+    if (!isWeeklyOn(item, date)) return null
     val monday = weekStart(date)
-    val sunday = monday.plus(6, DateTimeUnit.DAY)
-    // Solo cuentan los días en que la versión vigente era semanal, igual que en [weekCompletion]:
-    // las marcas de días fijos de antes de un cambio de cadencia no adelantan el objetivo.
-    val done = logs.count { it.habitId == item.habit.id && it.localDate in monday..sunday && isWeeklyOn(item, it.localDate) }
-    return WeeklyProgress(done = done, target = cadence.times)
+    val target = weeklyTarget(item, monday) ?: return null
+    return WeeklyProgress(done = weeklyDone(item, logs, monday), target = target.required, isPartial = target.isPartial)
 }
