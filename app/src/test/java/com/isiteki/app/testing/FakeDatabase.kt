@@ -13,6 +13,8 @@ import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.HabitScheduleEntity
 import com.isiteki.app.data.local.HabitWithScheduleRows
+import com.isiteki.app.data.local.MilestoneDao
+import com.isiteki.app.data.local.MilestoneEntity
 import com.isiteki.app.data.local.MonthPlanDao
 import com.isiteki.app.data.local.MonthPlanEntity
 import com.isiteki.app.data.local.MorningReviewDao
@@ -25,6 +27,7 @@ import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
@@ -48,6 +51,7 @@ data class Tables(
     val plans: Map<String, HabitDayPlanEntity> = emptyMap(),
     val monthPlans: Map<YearMonth, MonthPlanEntity> = emptyMap(),
     val dayNotes: Map<LocalDate, DayNoteEntity> = emptyMap(),
+    val milestones: Map<String, MilestoneEntity> = emptyMap(),
 )
 
 /**
@@ -150,6 +154,23 @@ class FakeDatabase {
 
     fun dayNotes(): Map<LocalDate, DayNoteEntity> = current.dayNotes
 
+    /** Hitos (v8): local, sin sync. `insertNew` ignora los que ya existen, como `OnConflictStrategy.IGNORE`. */
+    val milestoneDao = object : MilestoneDao {
+        private fun all(t: Tables) = t.milestones.values.sortedWith(compareBy({ it.achievedOn }, { it.id }))
+        override fun observeAll(): Flow<List<MilestoneEntity>> = published { all(it) }
+        override suspend fun getAll(): List<MilestoneEntity> = all(current)
+        override suspend fun insertNew(milestones: List<MilestoneEntity>) {
+            val fresh = milestones.filter { it.id !in current.milestones }.associateBy { it.id }
+            current = current.copy(milestones = fresh + current.milestones)
+        }
+        override suspend fun markCelebrated(id: String) {
+            val row = current.milestones[id] ?: return
+            current = current.copy(milestones = current.milestones + (id to row.copy(celebrated = true)))
+        }
+    }
+
+    fun milestones(): Map<String, MilestoneEntity> = current.milestones
+
     fun monthPlans(): Map<YearMonth, MonthPlanEntity> = current.monthPlans
 
     val habitDao = object : HabitDao {
@@ -237,6 +258,7 @@ class FakeDatabase {
         plan = RoomDayPlanRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
         monthPlan = RoomMonthPlanRepository(profileDao, habitDao, scheduleDao, reviewDao, monthPlanDao, tx, dates),
         dayNote = RoomDayNoteRepository(profileDao, reviewDao, dayNoteDao, tx, dates),
+        milestone = RoomMilestoneRepository(profileDao, milestoneDao, tx),
     )
 
     data class Repos(
@@ -248,5 +270,6 @@ class FakeDatabase {
         val plan: RoomDayPlanRepository,
         val monthPlan: RoomMonthPlanRepository,
         val dayNote: RoomDayNoteRepository,
+        val milestone: RoomMilestoneRepository,
     )
 }

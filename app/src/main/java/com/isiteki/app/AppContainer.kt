@@ -21,6 +21,7 @@ import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
@@ -34,6 +35,7 @@ import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.MilestoneRepository
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.OnboardingDraftStore
@@ -41,6 +43,7 @@ import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
+import com.isiteki.app.domain.usecase.CheckMilestones
 import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
@@ -211,6 +214,12 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
         RoomDayNoteRepository(database.profileDao(), database.morningReviewDao(), database.dayNoteDao(), tx, dateProvider)
     }
 
+    /** Hitos de la celebración grande (D-034). */
+    val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.profileDao(), database.milestoneDao(), tx) }
+
+    /** Comprueba y guarda hitos; la cola de celebraciones pendientes para la pantalla. */
+    val checkMilestones: CheckMilestones by lazy { CheckMilestones(journalRepository, milestoneRepository, settingsRepository) }
+
     /** Sonidos de las celebraciones (D-030). */
     val soundPlayer: SoundPlayer by lazy { SoundPoolPlayer(appContext) }
 
@@ -255,6 +264,22 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             } catch (e: Exception) {
                 Log.w("IsitekiReminders", "No se pudieron programar los avisos", e)
             }
+        }
+    }
+}
+
+/**
+ * Guarda los hitos nuevos al abrir la app y con cada cambio del progreso, venga de donde venga el
+ * registro (D-034). Como los avisos, solo lo vigila el contenedor del modo activo.
+ */
+fun AppContainer.startMilestones(): Job = appScope.launch {
+    checkMilestones.inputs().collectLatest { journal ->
+        try {
+            checkMilestones.check(journal)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("IsitekiMilestones", "No se pudieron comprobar los hitos", e)
         }
     }
 }
