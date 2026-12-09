@@ -60,3 +60,16 @@ Decisiones del equipo (Jesús) y diseño en [D-031](../DECISIONS.md). Cada halla
 | 10 | La aplicación inmediata se decide comparando `from` con `today`: si `from` es posterior, el cambio queda pendiente aunque se prepare el mes en curso. | `be9c6e5` | `MonthPrepRulesTest`: `Codex 10 …` |
 | 11 | **El nombre también espera al día 1**: el título es un campo pendiente. Se cambió el test que exigía el renombrado inmediato. | `be9c6e5` | `MonthPrepRulesTest`: `Codex 11 …`; `MonthPlanRulesTest`: `nombre, minutos, hora y tipo …` |
 | 12 | La migración copia «Lo mejor del día» normalizado (espacios, tabuladores y saltos colapsados, sin bordes) y descarta lo que queda vacío. | `c697475` | `MigrationTest`: tabulador solo y texto con salto de línea y tabulador |
+
+---
+
+## Segunda pasada (Prepara el mes)
+
+Revisión de Codex de los ayudantes de «Prepara el mes» y correcciones de Claude (2026-12-09). Verificación: `ktlintFormat ktlintCheck testDebugUnitTest assembleDebug lintDebug` en verde (476 tests; antes 471).
+
+| # | Hallazgo | Corrección | Commit | Test de regresión |
+| --- | --- | --- | --- | --- |
+| 1 | **ALTA** · Dos formularios abiertos sobre la misma versión con un alta del mismo nombre en la misma posición dan el mismo id (`prepHabitId`): el segundo pasaba por reintento (`RETRY`) y perdía sus valores en silencio. | `prepVersionCheck` recibe los hábitos guardados y solo da `RETRY` si cada alta guardada con su id coincide con la del formulario en nombre, área, tipo, minutos, hora y días (`addedMatchStored`); si no, `STALE`. | `726885e` | `MonthPrepRulesTest`: `segunda pasada 1 …`; `PendingChangesRepositoryTest`: `segunda pasada 1 …` |
+| 2 | **ALTA** · `PrepareViewModel.load()` leía el diario y luego los planes por separado: un `LISTO` concurrente entre las dos lecturas mezclaba versiones. | `MonthPlanRepository.loadPrepSnapshot(month)` lee hábitos con programación, última revisión, plan del mes objetivo y plan del mes en curso en una sola transacción; el ViewModel abre el formulario con esa foto y ya no depende de `JournalRepository`. | `14b1809` | `MonthPlanRepositoryTest`: `segunda pasada 2 …` |
+| 3 | **MEDIA** · El contador `N hábitos · X al día` sumaba los minutos de los hábitos no diarios como si fueran diarios. | Decisión del equipo (la opción honesta más simple): una sola función, `habitLoadText`, con la carga semanal según la cadencia (`weeklyMinutes`: días fijos × minutos o veces por semana × minutos) entre 7 y la etiqueta `N hábitos · X de media al día`, también en el contador y el resumen del onboarding. Anotado en D-031 (punto 13). | `d4dd26d` | `OnboardingRulesTest`: `segunda pasada 3 …`; `MonthPrepRulesTest`: contador con un semanal |
+| 4 | **BAJA** · Si `LISTO` devolvía `MONTH_NOT_PREPARABLE`, el formulario seguía abierto con `LISTO`. | El formulario deja de estar disponible y la acción pasa a `VOLVER A MES`, como al abrirlo fuera de plazo. | `7fb3cf6` | `PrepareViewModelTest`: `segunda pasada 4 …` |
