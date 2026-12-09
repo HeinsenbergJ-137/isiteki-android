@@ -95,7 +95,6 @@ internal fun StreakBlock(state: TodayUiState, fx: StreakFx, onHelp: () -> Unit) 
                 .clickable(role = Role.Button, onClickLabel = "Cómo funciona la racha", onClick = onHelp)
                 .padding(vertical = Spacing.m),
         )
-        state.nudge?.let { Text(it, style = mono(12), color = IsitekiColors.Secondary) }
     }
 }
 

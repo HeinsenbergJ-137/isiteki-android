@@ -65,8 +65,6 @@ data class TodayUiState(
     val streak: Int = 0,
     val bestStreak: Int = 0,
     val shieldAvailable: Boolean = true,
-    /** `Un hábito basta para que hoy cuente.` si hoy aún no hay nada marcado. */
-    val nudge: String? = null,
     /** `3/5`: programados de hoy cumplidos / programados. */
     val todayCount: String = "",
     /** Hábitos de hoy en orden de agenda (D-028), sin los quitados. */

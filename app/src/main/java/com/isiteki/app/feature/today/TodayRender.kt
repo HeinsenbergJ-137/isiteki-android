@@ -6,7 +6,6 @@ import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.rules.LogCheck
-import com.isiteki.app.domain.rules.ONE_HABIT_IS_ENOUGH
 import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.rules.YESTERDAY_CLOSED
 import com.isiteki.app.domain.rules.agendaOrder
@@ -63,7 +62,6 @@ internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
         streak = progress.streak.current,
         bestStreak = progress.streak.best,
         shieldAvailable = progress.streak.shieldAvailable,
-        nudge = ONE_HABIT_IS_ENOUGH.takeIf { j.logs.none { it.localDate == today } },
         todayCount = "${completion.done}/${completion.scheduled}",
         habits = todayRows.fixed,
         weekly = todayRows.weekly,

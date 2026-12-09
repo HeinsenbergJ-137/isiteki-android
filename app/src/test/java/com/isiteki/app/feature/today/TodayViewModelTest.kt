@@ -111,7 +111,6 @@ class TodayViewModelTest {
         collect(vm.state)
         with(vm.state.value) {
             assertThat(todayCount).isEqualTo("0/1")
-            assertThat(nudge).isEqualTo("Un hábito basta para que hoy cuente.")
             assertThat(minutesToday).isEqualTo("HOY +0 min")
         }
 
@@ -120,7 +119,6 @@ class TodayViewModelTest {
             assertThat(habits.single().done).isTrue()
             assertThat(habits.single().subtitle).isEqualTo("Cuerpo · 30 min")
             assertThat(todayCount).isEqualTo("1/1")
-            assertThat(nudge).isNull()
             assertThat(minutesToday).isEqualTo("HOY +30 min")
             assertThat(levelProgress).isGreaterThan(0f) // la barra del pie; el texto del nivel está en Personaje
             assertThat(streak).isEqualTo(1)

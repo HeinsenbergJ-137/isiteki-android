@@ -21,7 +21,7 @@ const val YESTERDAY_CLOSED = "Ayer ya está cerrado."
 /** Línea del modo duro bajo la cabecera de Hoy. */
 const val HARD_MODE_HEADER = "Esta semana no vuelve."
 
-/** Bajo la racha si hoy aún no hay nada marcado. */
+/** Aviso de la noche en modo normal si hoy aún no hay nada cumplido (D-029); Hoy no lo muestra. */
 const val ONE_HABIT_IS_ENOUGH = "Un hábito basta para que hoy cuente."
 
 /** Aviso de la noche en modo duro si hoy aún no hay nada cumplido (D-029). */
