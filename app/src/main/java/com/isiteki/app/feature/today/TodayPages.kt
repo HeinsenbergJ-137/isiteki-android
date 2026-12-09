@@ -84,6 +84,7 @@ internal fun TodayPage(state: TodayUiState, actions: TodayActions, streakFx: Str
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl)) {
         item { StreakBlock(state, streakFx, actions.openStreakHelp) }
+        if (state.lowMoodCard) item { LowMoodCard(actions.dismissLowMood) }
         if (state.planToday && date != null) {
             item { PlanLine("PLANIFICA HOY · 30 s ›", IsitekiColors.White) { actions.openPlan(date) } }
         }

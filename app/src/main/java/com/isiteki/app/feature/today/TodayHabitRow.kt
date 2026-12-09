@@ -181,7 +181,11 @@ private fun HabitText(row: HabitRowUi, modifier: Modifier) {
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        Text(row.subtitle, style = mono(12), color = IsitekiColors.Muted)
+        Row {
+            // Modo sereno (D-037): el pendiente más corto, el primero.
+            if (row.startHere) Text("▸ empieza aquí · ", style = mono(12), color = IsitekiColors.White, maxLines = 1)
+            Text(row.subtitle, style = mono(12), color = IsitekiColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
