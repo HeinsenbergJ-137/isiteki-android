@@ -14,6 +14,7 @@ import com.isiteki.app.data.repository.upsertSchedule
 import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.ScenarioInfo
+import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.domain.rules.nextDay
 import com.isiteki.app.domain.rules.randomId
@@ -69,6 +70,11 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
         withContext(Dispatchers.IO) { container.database.clearAllTables() }
         container.preferences.clear()
     }
+
+    override suspend fun upcomingReminders(): List<Reminder> = container.rescheduleReminders.upcoming()
+
+    /** Lo muestra sin tocar las alarmas: a su hora vuelve a sonar. */
+    override suspend fun fireNextReminder(): Reminder? = upcomingReminders().firstOrNull()?.also { container.reminderNotifier.show(it) }
 
     private suspend fun setOffset(days: Int) {
         container.preferences.setSimulatedOffsetDays(days)

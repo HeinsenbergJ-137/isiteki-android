@@ -1,5 +1,10 @@
 package com.isiteki.app.feature.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +23,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.isiteki.app.ui.components.HabitEditorSheet
 import com.isiteki.app.ui.components.ScreenHeader
@@ -35,6 +43,12 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Editing?>(null) }
     var showArchived by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    // Al volver de los ajustes del sistema, «Avisos puntuales» pudo cambiar.
+    LifecycleResumeEffect(Unit) {
+        viewModel.refreshExactAlarms()
+        onPauseOrDispose {}
+    }
 
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         Column(Modifier.fillMaxSize()) {
@@ -54,6 +68,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                         onEdit = { editing = it },
                         onMorningReminder = viewModel::setMorningReminder,
                         onEveningReminder = viewModel::setEveningReminder,
+                        onHabitAlarms = viewModel::setHabitAlarms,
+                        onExactAlarms = { openExactAlarmSettings(context) },
                         onHardMode = viewModel::setHardMode,
                     )
                 }
@@ -66,13 +82,20 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                         onToday = viewModel::resetSimulatedDate,
                         onScenario = viewModel::loadScenario,
                         onAskReset = viewModel::askReset,
+                        onFireReminder = viewModel::fireNextReminder,
+                        onToggleReminders = viewModel::toggleReminders,
                     )
                 }
             }
         }
         SystemNotice(state.notice, onShown = viewModel::onNoticeShown, modifier = Modifier.align(Alignment.TopCenter))
     }
+    SettingsOverlays(state, viewModel, editing, onDismissEditing = { editing = null })
+}
 
+/** Lo que se abre encima de la lista: el editor de un valor, la hoja del hábito y el reinicio. */
+@Composable
+private fun SettingsOverlays(state: SettingsUiState, viewModel: SettingsViewModel, editing: Editing?, onDismissEditing: () -> Unit) {
     editing?.let { e ->
         EditingDialog(
             editing = e,
@@ -85,7 +108,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                 onReviewTime = viewModel::setReviewTime,
                 onEveningTime = viewModel::setEveningTime,
             ),
-            onDismiss = { editing = null },
+            onDismiss = onDismissEditing,
         )
     }
 
@@ -102,6 +125,18 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
     }
     state.debug?.takeIf { it.confirmReset }?.let {
         ResetDialog(onConfirm = viewModel::confirmReset, onDismiss = viewModel::cancelReset)
+    }
+}
+
+/** Abre «Alarmas y recordatorios» de la app (Android 12+; antes no hace falta permiso). */
+private fun openExactAlarmSettings(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
+    val request = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())
+    try {
+        context.startActivity(request)
+    } catch (_: ActivityNotFoundException) {
+        // Algunos fabricantes no tienen esa pantalla: la ficha de la app lleva al mismo permiso.
+        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
     }
 }
 
@@ -157,6 +192,8 @@ private fun LazyListScope.remindersSections(
     onEdit: (Editing) -> Unit,
     onMorningReminder: (Boolean) -> Unit,
     onEveningReminder: (Boolean) -> Unit,
+    onHabitAlarms: (Boolean) -> Unit,
+    onExactAlarms: () -> Unit,
     onHardMode: (Boolean) -> Unit,
 ) {
     item { Label("AVISOS") }
@@ -170,6 +207,9 @@ private fun LazyListScope.remindersSections(
             onEdit(Editing.EveningTime)
         }, onToggle = { onEveningReminder(!state.eveningReminder) })
     }
+    item { SwitchRow("Avisos de hábitos", state.habitAlarms) { onHabitAlarms(!state.habitAlarms) } }
+    // Sin «Avisos puntuales» los avisos suenan en una ventana de 10 min (D-029).
+    if (!state.exactAlarms) item { ValueRow("Avisos puntuales", "NO ›", onClick = onExactAlarms) }
 
     item { Label("MODO") }
     item { SwitchRow("Modo duro", state.hardMode) { onHardMode(!state.hardMode) } }

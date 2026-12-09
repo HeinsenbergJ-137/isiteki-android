@@ -1,5 +1,6 @@
 package com.isiteki.app.domain.repository
 
+import com.isiteki.app.domain.rules.Reminder
 import kotlinx.coroutines.flow.Flow
 
 // Contrato de las herramientas de DEPURACIÓN (D-019). Solo existen en la compilación debug: en
@@ -34,4 +35,13 @@ interface DebugTools {
      * única herramienta que toca la base real, y solo con el modo prueba apagado.
      */
     suspend fun resetRealData()
+
+    /**
+     * Avisos de las próximas 36 h con los datos y la fecha (simulada o no) del modo activo (D-029):
+     * `Ver avisos programados`.
+     */
+    suspend fun upcomingReminders(): List<Reminder>
+
+    /** Muestra ya el siguiente aviso y lo devuelve; `null` si no hay ninguno en 36 h (`Disparar el siguiente aviso ahora`). */
+    suspend fun fireNextReminder(): Reminder?
 }
