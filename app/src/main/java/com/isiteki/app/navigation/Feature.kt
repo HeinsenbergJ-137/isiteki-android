@@ -1,6 +1,7 @@
 package com.isiteki.app.navigation
 
 import androidx.annotation.DrawableRes
+import androidx.compose.runtime.Composable
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import com.isiteki.app.AppContainer
@@ -18,6 +19,12 @@ interface Feature {
 
     /** Arranque sin pantalla (p. ej. programar un recordatorio). Se llama en IsitekiApp.onCreate. */
     fun onAppStart(container: AppContainer) {}
+
+    /**
+     * Capa a pantalla completa por encima de cualquier pantalla (p. ej. la celebración grande, D-034),
+     * o `null` si no tiene. La pinta la cáscara de la app, encima de la navegación.
+     */
+    val overlay: (@Composable () -> Unit)? get() = null
 }
 
 /** Pestaña de la barra inferior. El orden de `Features` es el orden de las pestañas. */

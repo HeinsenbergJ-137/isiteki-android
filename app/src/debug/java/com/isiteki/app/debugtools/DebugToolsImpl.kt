@@ -14,10 +14,16 @@ import com.isiteki.app.data.local.RoomTransactionRunner
 import com.isiteki.app.data.local.SyncColumns
 import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.repository.upsertSchedule
+import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
+import com.isiteki.app.domain.model.Milestone
+import com.isiteki.app.domain.model.MilestoneType
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.ScenarioInfo
+import com.isiteki.app.domain.rules.MASTERY_HOURS
+import com.isiteki.app.domain.rules.ProgressSnapshot
 import com.isiteki.app.domain.rules.Reminder
+import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.dayPlanId
 import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.domain.rules.nextDay
@@ -26,6 +32,7 @@ import com.isiteki.app.domain.rules.reviewId
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlinx.datetime.LocalDate
@@ -83,6 +90,19 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
     override fun observeOneMinuteFocus(): Flow<Boolean> = container.focusStore.observeOneMinute()
 
     override suspend fun setOneMinuteFocus(enabled: Boolean) = container.focusStore.setOneMinute(enabled)
+
+    private val simulated = MutableStateFlow<Milestone?>(null)
+
+    override suspend fun simulateMilestone(type: MilestoneType) {
+        val j = container.journalRepository.observe().first()
+        simulated.value = sampleMilestone(type, computeProgress(j.habits, j.logs, j.reviews, j.today), j.today)
+    }
+
+    override fun observeSimulatedMilestone(): Flow<Milestone?> = simulated
+
+    override fun clearSimulatedMilestone() {
+        simulated.value = null
+    }
 
     private suspend fun setOffset(days: Int) {
         container.preferences.setSimulatedOffsetDays(days)
@@ -197,3 +217,14 @@ private suspend fun writeMonthData(database: IsitekiDatabase, data: ScenarioData
 
 private fun millisAtNoon(date: LocalDate): Long =
     date.toJavaLocalDate().atTime(12, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+/**
+ * Hito de ejemplo de `Simular hito`: el nivel global y el de Cuerpo actuales (al menos el 2), `30 DÍAS`
+ * de racha y DOMINIO en Mente.
+ */
+private fun sampleMilestone(type: MilestoneType, progress: ProgressSnapshot, today: LocalDate): Milestone = when (type) {
+    MilestoneType.GLOBAL_LEVEL -> Milestone(type, progress.global.level.coerceAtLeast(2), null, today)
+    MilestoneType.AREA_LEVEL -> Milestone(type, progress.areas.getValue(Area.BODY).level.coerceAtLeast(2), Area.BODY, today)
+    MilestoneType.STREAK -> Milestone(type, 30, null, today)
+    MilestoneType.MASTERY -> Milestone(type, MASTERY_HOURS, Area.MIND, today)
+}

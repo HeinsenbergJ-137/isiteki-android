@@ -59,7 +59,12 @@ fun IsitekiNavHost(
     // La ruta inicial se decide una sola vez; después manda la navegación.
     val start = remember { if (rootState == RootState.READY) Routes.TODAY else Routes.ONBOARDING }
     val banner by rootViewModel.testBanner.collectAsStateWithLifecycle()
-    IsitekiScaffold(startDestination = start, testBanner = banner, openRoute = openRoute, onRouteOpened = onRouteOpened)
+    val overlays = remember { Features.mapNotNull { it.overlay } }
+    Box(Modifier.fillMaxSize()) {
+        IsitekiScaffold(startDestination = start, testBanner = banner, openRoute = openRoute, onRouteOpened = onRouteOpened)
+        // Encima de todo, también de la barra inferior y de la franja del modo prueba.
+        overlays.forEach { it() }
+    }
 }
 
 /**
