@@ -22,6 +22,6 @@
         <include domain="database" path="isiteki.db" />
         <include domain="database" path="isiteki.db-wal" />
         <include domain="database" path="isiteki.db-shm" />
-        <include domain="file" path="datastore" />
+        <include domain="file" path="datastore/isiteki_prefs.preferences_pb" />
     </device-transfer>
 </data-extraction-rules>

@@ -4,7 +4,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -16,10 +19,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -30,6 +35,7 @@ import androidx.navigation.compose.rememberNavController
 import com.isiteki.app.Features
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
+import com.isiteki.app.ui.theme.JetBrainsMono
 
 /** Cáscara de la app: recorre el registro `Features` para los destinos y las pestañas. */
 @Composable
@@ -40,11 +46,41 @@ fun IsitekiNavHost(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
         Box(Modifier.fillMaxSize().background(IsitekiColors.Black))
         return
     }
-    IsitekiScaffold(startDestination = Routes.TODAY)
+    // La ruta inicial se decide una sola vez; después manda la navegación.
+    val start = remember { if (rootState == RootState.READY) Routes.TODAY else Routes.ONBOARDING }
+    val banner by rootViewModel.testBanner.collectAsStateWithLifecycle()
+    IsitekiScaffold(startDestination = start, testBanner = banner)
+}
+
+/**
+ * Franja fija del modo prueba: 20 dp, fondo blanco y texto negro. Es la única vez que se invierte
+ * el color, para que sea imposible confundir los datos de prueba con los reales (D-019).
+ */
+@Composable
+private fun TestModeBanner(text: String) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(IsitekiColors.White)
+            .statusBarsPadding()
+            .height(20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text,
+            color = IsitekiColors.Black,
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono, fontSize = 11.sp, lineHeight = 14.sp),
+            maxLines = 1,
+        )
+    }
 }
 
 @Composable
-private fun IsitekiScaffold(startDestination: String, navController: NavHostController = rememberNavController()) {
+private fun IsitekiScaffold(
+    startDestination: String,
+    testBanner: String?,
+    navController: NavHostController = rememberNavController(),
+) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val navigator = remember(navController) { Navigator(navController) }
@@ -53,6 +89,7 @@ private fun IsitekiScaffold(startDestination: String, navController: NavHostCont
 
     Scaffold(
         containerColor = IsitekiColors.Black,
+        topBar = { testBanner?.let { TestModeBanner(it) } },
         bottomBar = {
             if (showBottomBar) {
                 IsitekiBottomBar(

@@ -8,5 +8,5 @@
     <include domain="database" path="isiteki.db" requireFlags="deviceToDeviceTransfer" />
     <include domain="database" path="isiteki.db-wal" requireFlags="deviceToDeviceTransfer" />
     <include domain="database" path="isiteki.db-shm" requireFlags="deviceToDeviceTransfer" />
-    <include domain="file" path="datastore" requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="datastore/isiteki_prefs.preferences_pb" requireFlags="deviceToDeviceTransfer" />
 </full-backup-content>

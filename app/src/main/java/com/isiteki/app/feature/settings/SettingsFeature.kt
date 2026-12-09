@@ -1,14 +1,43 @@
 package com.isiteki.app.feature.settings
 
+import android.app.Activity
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.isiteki.app.IsitekiApp
+import com.isiteki.app.container
 import com.isiteki.app.navigation.Feature
 import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 
-/** Ajustes: se abre desde el engranaje de Hoy. Por ahora vacía; la Fase 4 la construye. */
+/** Ajustes: se abre desde el engranaje de Hoy. En debug lleva la sección DEPURACIÓN (D-019). */
 object SettingsFeature : Feature {
+    val Factory: ViewModelProvider.Factory = viewModelFactory {
+        initializer { SettingsViewModel(container().debugTools, container().journalRepository) }
+    }
+
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
-        graph.composable(Routes.SETTINGS) { SettingsScreen() }
+        graph.composable(Routes.SETTINGS) {
+            val viewModel: SettingsViewModel = viewModel(factory = Factory)
+            val effect by viewModel.effect.collectAsStateWithLifecycle()
+            val activity = LocalContext.current as Activity
+            LaunchedEffect(effect) {
+                val app = activity.application as IsitekiApp
+                when (val e = effect) {
+                    is SettingsEffect.SwitchTestMode -> app.setTestMode(activity, e.enabled)
+                    SettingsEffect.RestartUi -> app.restartUi(activity)
+                    null -> return@LaunchedEffect
+                }
+                viewModel.onEffectHandled()
+            }
+            SettingsScreen(viewModel)
+        }
     }
 }

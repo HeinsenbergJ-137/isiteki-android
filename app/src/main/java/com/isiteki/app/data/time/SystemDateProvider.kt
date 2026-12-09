@@ -16,8 +16,22 @@ import kotlinx.datetime.toKotlinLocalDate
  * u hora se recoge en la siguiente comprobación). [today] se actualiza:
  * - cada [TICK_MS] mientras la app está viva (cubre la medianoche con la pantalla abierta), y
  * - al volver a primer plano ([refresh] desde `MainActivity.onResume`).
+ *
+ * En modo prueba (D-019, solo compilación debug) se le suma un desplazamiento de días: la «fecha
+ * simulada». Con [allowOffset] = false (los datos reales) cualquier desplazamiento es un error.
  */
-class SystemDateProvider(scope: CoroutineScope) : DateProvider {
+class SystemDateProvider(
+    scope: CoroutineScope,
+    private val allowOffset: Boolean = false,
+    initialOffsetDays: Int = 0,
+) : DateProvider {
+
+    @Volatile
+    private var offsetDays: Int = initialOffsetDays
+
+    init {
+        check(allowOffset || initialOffsetDays == 0) { "La fecha simulada solo existe con la base de prueba" }
+    }
 
     private val _today = MutableStateFlow(readDate())
     override val today: StateFlow<LocalDate> = _today.asStateFlow()
@@ -33,13 +47,31 @@ class SystemDateProvider(scope: CoroutineScope) : DateProvider {
 
     override fun currentDate(): LocalDate = readDate().also { _today.value = it }
 
-    override fun nowMillis(): Long = System.currentTimeMillis()
+    /** Con fecha simulada se desplaza igual, para que `created_at` sea coherente con el día simulado. */
+    override fun nowMillis(): Long =
+        if (offsetDays == 0) {
+            System.currentTimeMillis()
+        } else {
+            // Días de calendario en la zona local, no 24 h: con un cambio de horario por medio, el
+            // instante sigue cayendo en el mismo día que [currentDate].
+            java.time.ZonedDateTime.now().plusDays(offsetDays.toLong()).toInstant().toEpochMilli()
+        }
 
     fun refresh() {
         _today.value = readDate()
     }
 
-    private fun readDate(): LocalDate = java.time.LocalDate.now().toKotlinLocalDate()
+    /** Días que se suman al día real. Solo en modo prueba: con los datos reales lanza un error. */
+    fun setOffsetDays(days: Int) {
+        check(allowOffset) { "La fecha simulada solo existe con la base de prueba" }
+        offsetDays = days
+        refresh()
+    }
+
+    /** Día real del dispositivo, sin desplazamiento: para calcular la fecha simulada. */
+    fun realDate(): LocalDate = java.time.LocalDate.now().toKotlinLocalDate()
+
+    private fun readDate(): LocalDate = java.time.LocalDate.now().plusDays(offsetDays.toLong()).toKotlinLocalDate()
 
     private companion object {
         const val TICK_MS = 30_000L
