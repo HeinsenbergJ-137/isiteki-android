@@ -1,0 +1,142 @@
+package com.isiteki.app.feature.settings
+
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.isiteki.app.domain.repository.ScenarioInfo
+import com.isiteki.app.ui.components.SquareSwitch
+import com.isiteki.app.ui.theme.BorderWidth
+import com.isiteki.app.ui.theme.IsitekiColors
+import com.isiteki.app.ui.theme.Spacing
+import com.isiteki.app.ui.theme.monoStyle
+
+// ---- DEPURACIÓN (D-019), al final y solo en debug ----
+
+internal fun LazyListScope.debugSection(
+    debug: DebugUi,
+    onTestMode: (Boolean) -> Unit,
+    onShift: (Int) -> Unit,
+    onToday: () -> Unit,
+    onScenario: (String) -> Unit,
+    onAskReset: () -> Unit,
+) {
+    item { Label("DEPURACIÓN") }
+    item { TestModeRow(debug.testMode, enabled = !debug.busy, onToggle = { onTestMode(!debug.testMode) }) }
+    if (debug.testMode) {
+        item { Label("FECHA SIMULADA") }
+        item {
+            Text(
+                debug.simulatedDate,
+                style = monoStyle(14),
+                color = IsitekiColors.White,
+                modifier = Modifier.padding(horizontal = SideMargin, vertical = Spacing.s),
+            )
+        }
+        item {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = SideMargin, vertical = Spacing.s),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+            ) {
+                SmallButton("−1 DÍA", enabled = !debug.busy, modifier = Modifier.weight(1f)) { onShift(-1) }
+                SmallButton("+1 DÍA", enabled = !debug.busy, modifier = Modifier.weight(1f)) { onShift(1) }
+                SmallButton("VOLVER A HOY", enabled = !debug.busy, modifier = Modifier.weight(1.6f), onClick = onToday)
+            }
+        }
+        item {
+            Text(
+                debug.status,
+                style = monoStyle(12),
+                color = IsitekiColors.Secondary,
+                modifier = Modifier.padding(horizontal = SideMargin, vertical = Spacing.m),
+            )
+        }
+        item { Label("ESCENARIOS") }
+        items(debug.scenarios, key = { it.id }) { scenario ->
+            ScenarioRow(scenario, enabled = !debug.busy) { onScenario(scenario.id) }
+        }
+    } else {
+        item { Spacer(Modifier.height(Spacing.s)) }
+        item {
+            Text(
+                "Reiniciar mis datos",
+                style = MaterialTheme.typography.bodyLarge,
+                color = IsitekiColors.White,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(enabled = !debug.busy, role = Role.Button, onClick = onAskReset)
+                    .padding(horizontal = SideMargin, vertical = Spacing.l),
+            )
+            Divider()
+        }
+    }
+    debug.error?.let { error ->
+        item { Text(error, style = monoStyle(12), color = IsitekiColors.White, modifier = Modifier.padding(SideMargin)) }
+    }
+}
+
+@Composable
+private fun TestModeRow(active: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .height(64.dp)
+            .clickable(enabled = enabled, role = Role.Switch, onClick = onToggle)
+            .semantics { contentDescription = "Modo prueba, ${if (active) "activo" else "apagado"}" }
+            .padding(horizontal = SideMargin),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("Modo prueba", style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
+            Text("Otra base de datos. Tus datos reales no se tocan.", style = monoStyle(11), color = IsitekiColors.Muted)
+        }
+        Spacer(Modifier.width(Spacing.m))
+        SquareSwitch(checked = active, onToggle = onToggle, enabled = enabled)
+    }
+    Divider()
+}
+
+@Composable
+private fun ScenarioRow(scenario: ScenarioInfo, enabled: Boolean, onClick: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = SideMargin, vertical = Spacing.m),
+    ) {
+        Text(scenario.title, style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
+        Text(scenario.description, style = monoStyle(11), color = IsitekiColors.Muted)
+    }
+    Divider()
+}
+
+@Composable
+private fun SmallButton(text: String, enabled: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Box(
+        modifier
+            .height(44.dp)
+            .border(BorderWidth, if (enabled) IsitekiColors.White else IsitekiColors.Line)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(text, style = monoStyle(12), color = if (enabled) IsitekiColors.White else IsitekiColors.Muted)
+    }
+}
