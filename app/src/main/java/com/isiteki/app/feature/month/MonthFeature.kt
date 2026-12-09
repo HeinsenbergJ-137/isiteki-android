@@ -12,18 +12,33 @@ import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.navigation.Tab
 
-/** Mes: cuadrícula hábitos × días con sueño y lo mejor del día (pestaña MES). */
+/** Mes al estilo del método y VIDA (pestaña MES, D-031). */
 object MonthFeature : Feature {
     override val tab = Tab(Routes.MONTH, "MES", R.drawable.ic_tab_month)
 
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            MonthViewModel(c.dateProvider, c.journalRepository)
+            MonthViewModel(
+                dates = c.dateProvider,
+                journal = c.journalRepository,
+                dayPlans = c.dayPlanRepository,
+                monthPlans = c.monthPlanRepository,
+                dayNotes = c.dayNoteRepository,
+                logs = c.habitLogRepository,
+                habits = c.habitRepository,
+                settings = c.settingsRepository,
+            )
         }
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
-        graph.composable(Routes.MONTH) { MonthScreen() }
+        graph.composable(Routes.MONTH) {
+            MonthScreen(
+                // Etapa 3 de la Fase 6: abrirá «Prepara el mes» (`nav.open(Routes.prepareMonth(it))`).
+                onPrepare = {},
+                onSetBirthDate = { nav.open(Routes.settings(Routes.SETTINGS_FOCUS_BIRTH)) },
+            )
+        }
     }
 }
