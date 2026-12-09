@@ -15,6 +15,7 @@ import com.isiteki.app.domain.rules.PlanCheck
 import com.isiteki.app.domain.rules.SnoozeCheck
 import com.isiteki.app.domain.rules.checkPlan
 import com.isiteki.app.domain.rules.effectiveTime
+import com.isiteki.app.domain.rules.on
 import com.isiteki.app.domain.rules.snoozeCheck
 import com.isiteki.app.domain.rules.snoozePlan
 import com.isiteki.app.domain.time.DateProvider
@@ -57,7 +58,8 @@ class RoomDayPlanRepository(
     }
 
     override suspend fun snooze(habitId: String, date: LocalDate, now: LocalTime): SnoozeResult = tx.inTransaction {
-        val item = loadHabit(habitDao, scheduleDao, habitId) ?: return@inTransaction SnoozeResult.UnknownHabit
+        // Con los valores del hábito ese día (D-031): un pendiente que empieza hoy ya cuenta.
+        val item = loadHabit(habitDao, scheduleDao, habitId)?.on(date) ?: return@inTransaction SnoozeResult.UnknownHabit
         val current = planDao.find(habitId, date)?.takeIf { !it.sync.isDeleted }?.toDomain()
         val logged = logDao.find(habitId, date)?.let { !it.sync.isDeleted } == true
         val allowed = snoozeCheck(item, current, logged, now)

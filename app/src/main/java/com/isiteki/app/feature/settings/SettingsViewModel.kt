@@ -20,6 +20,7 @@ import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.domain.rules.emptyFutureSelf
 import com.isiteki.app.domain.rules.habitDetailText
 import com.isiteki.app.domain.rules.habitNameInput
+import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.isArchivedBy
 import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.domain.time.DateProvider
@@ -82,10 +83,11 @@ class SettingsViewModel(
         fun ui(item: HabitWithSchedules): SettingsHabitUi {
             val pending = item.habit.archivedOn?.takeIf { it > today }
             // `Cuerpo · 45 min · L M X J V · 07:00` (D-028): la hora por defecto, si la tiene.
+            val habit = habitOn(item.habit, today)
             val detail = habitDetailText(draftOf(item, today)) +
-                (item.habit.startTime?.let { " · ${formatTime(it)}" } ?: "") +
+                (habit.startTime?.let { " · ${formatTime(it)}" } ?: "") +
                 (pending?.let { " · se archiva el ${twoDigits(it.day)}/${twoDigits(it.month.number)}" } ?: "")
-            return SettingsHabitUi(item.habit.id, item.habit.title, detail, item.habit.type)
+            return SettingsHabitUi(habit.id, habit.title, detail, habit.type)
         }
         SettingsUiState(
             loaded = profile != null,

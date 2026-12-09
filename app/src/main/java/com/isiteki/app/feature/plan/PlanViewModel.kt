@@ -16,6 +16,7 @@ import com.isiteki.app.domain.rules.ReminderInput
 import com.isiteki.app.domain.rules.agendaOrder
 import com.isiteki.app.domain.rules.daySetting
 import com.isiteki.app.domain.rules.habitAlarmCount
+import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.isPlannableDate
 import com.isiteki.app.domain.rules.planWithMinutes
 import com.isiteki.app.domain.rules.planWithTime
@@ -134,7 +135,8 @@ class PlanViewModel(
 
     private fun edit(habitId: String, change: (DayPlan, Habit) -> DayPlan) {
         if (!state.value.canSave) return
-        val habit = latest?.habits?.firstOrNull { it.habit.id == habitId }?.habit ?: return
+        // Con los valores del hábito en el día planificado (D-031): un pendiente del día 1 ya cuenta.
+        val habit = latest?.habits?.firstOrNull { it.habit.id == habitId }?.habit?.let { habitOn(it, target) } ?: return
         draft.update { d -> d?.plus(habitId to change(d[habitId] ?: DayPlan(habitId, target), habit)) }
     }
 

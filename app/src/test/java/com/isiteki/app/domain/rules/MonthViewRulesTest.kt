@@ -68,7 +68,7 @@ class MonthViewRulesTest {
         val base = habit().habit
         assertThat(upcomingChange(base, today)).isNull()
         assertThat(upcomingChange(base.copy(createdOn = jan1), today)).isEqualTo(UpcomingChange(UpcomingKind.STARTS, jan1))
-        val pending = PendingHabitChange(jan1, Area.MIND, HabitType.ASPIRATIONAL, 15, null)
+        val pending = PendingHabitChange(jan1, area = Area.MIND, type = HabitType.ASPIRATIONAL, minutes = 15)
         assertThat(upcomingChange(base.copy(pending = pending), today)).isEqualTo(UpcomingChange(UpcomingKind.CHANGES, jan1))
         assertThat(upcomingChange(base.copy(pending = pending.copy(from = today)), today)).isNull() // ya vale
         assertThat(upcomingChange(base.copy(archivedOn = jan1, pending = pending), today))

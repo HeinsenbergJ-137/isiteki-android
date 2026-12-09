@@ -175,8 +175,13 @@ class MigrationTest {
                 .containsExactly("2026-12-05|Concierto en vivo", "2026-12-09|Viaje a Roma").inOrder()
             // Ningún hábito tiene cambios pendientes.
             assertThat(
-                texts(db, "SELECT COALESCE(pending_from, pending_area, pending_type, pending_minutes, pending_start_time) FROM habits"),
+                texts(
+                    db,
+                    "SELECT COALESCE(pending_from, pending_title, pending_area, pending_type, pending_minutes, pending_start_time) " +
+                        "FROM habits",
+                ),
             ).containsExactly(null)
+            assertThat(texts(db, "SELECT pending_clear_time FROM habits")).containsExactly("0")
             // month_plans es local (sin sync) y empieza vacía.
             assertThat(texts(db, "SELECT month FROM month_plans")).isEmpty()
             db.execSQL("INSERT INTO month_plans VALUES ('2027-01', 'Una cosa a la vez.', 'API', NULL, NULL, 1, 0, 0, 5)")

@@ -46,13 +46,16 @@ fun isScheduled(item: HabitWithSchedules, date: LocalDate): Boolean {
 /** Si [item] es un hábito de «N veces por semana» activo en [date]. */
 fun isWeeklyOn(item: HabitWithSchedules, date: LocalDate): Boolean = cadenceOn(item, date) is Cadence.TimesPerWeek
 
-/** Hábitos programados en [date] (días fijos), en su orden de la pantalla Hoy. */
+/**
+ * Hábitos programados en [date] (días fijos), en su orden de la pantalla Hoy, con sus valores de ese
+ * día ([on], D-031).
+ */
 fun scheduledOn(items: Collection<HabitWithSchedules>, date: LocalDate): List<HabitWithSchedules> =
-    items.filter { isScheduled(it, date) }.sortedWith(habitOrder)
+    items.filter { isScheduled(it, date) }.map { it.on(date) }.sortedWith(habitOrder)
 
-/** Hábitos de «N veces por semana» activos en [date], en su orden de la pantalla Hoy. */
+/** Hábitos de «N veces por semana» activos en [date], en su orden de Hoy y con sus valores de ese día. */
 fun weeklyOn(items: Collection<HabitWithSchedules>, date: LocalDate): List<HabitWithSchedules> =
-    items.filter { isWeeklyOn(it, date) }.sortedWith(habitOrder)
+    items.filter { isWeeklyOn(it, date) }.map { it.on(date) }.sortedWith(habitOrder)
 
 /** Si algún hábito estaba programado en [date] (días fijos). */
 fun anyScheduled(items: Collection<HabitWithSchedules>, date: LocalDate): Boolean =

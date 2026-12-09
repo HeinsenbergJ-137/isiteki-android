@@ -88,14 +88,17 @@ data class HabitEntity(
     /** Hora por defecto `HH:mm`, o `null` si no tiene (v6, D-028). No versionada. */
     @ColumnInfo(name = "start_time") val startTime: LocalTime? = null,
     /**
-     * Cambio pendiente de «Prepara el mes» (v7, D-031): valores completos desde [pendingFrom] (día 1).
-     * Todos `null` si no hay. Viajan con el hábito: no es una tabla aparte.
+     * Cambio pendiente de «Prepara el mes» (v7, D-031): desde [pendingFrom], **solo los campos que se
+     * cambiaron** (`null` = sin cambio); [pendingClearTime] = quitar la hora. Nunca se aplica
+     * reescribiendo la fila: cada fecha lo resuelve (`habitOn`). Viaja con el hábito.
      */
     @ColumnInfo(name = "pending_from") val pendingFrom: LocalDate? = null,
+    @ColumnInfo(name = "pending_title") val pendingTitle: String? = null,
     @ColumnInfo(name = "pending_area") val pendingArea: Area? = null,
     @ColumnInfo(name = "pending_type") val pendingType: HabitType? = null,
     @ColumnInfo(name = "pending_minutes") val pendingMinutes: Int? = null,
     @ColumnInfo(name = "pending_start_time") val pendingStartTime: LocalTime? = null,
+    @ColumnInfo(name = "pending_clear_time", defaultValue = "0") val pendingClearTime: Boolean = false,
     @Embedded val sync: SyncColumns,
 ) {
     /** La fila con los campos editables de [habit] (título, área, tipo, minutos, hora, archivo y pendiente). */
@@ -107,10 +110,12 @@ data class HabitEntity(
         startTime = habit.startTime,
         archivedOn = habit.archivedOn,
         pendingFrom = habit.pending?.from,
+        pendingTitle = habit.pending?.title,
         pendingArea = habit.pending?.area,
         pendingType = habit.pending?.type,
         pendingMinutes = habit.pending?.minutes,
         pendingStartTime = habit.pending?.startTime,
+        pendingClearTime = habit.pending?.clearTime == true,
         sync = sync.touched(now),
     )
 }
@@ -227,16 +232,18 @@ fun HabitEntity.toDomain() = Habit(
     pending = pendingChange(),
 )
 
-/** El cambio pendiente de la fila, o `null` si no hay (o si está incompleto). */
+/** El cambio pendiente de la fila, o `null` si no hay (o si no cambia ningún campo). */
 private fun HabitEntity.pendingChange(): PendingHabitChange? {
     val from = pendingFrom ?: return null
     return PendingHabitChange(
         from = from,
-        area = pendingArea ?: return null,
-        type = pendingType ?: return null,
-        minutes = pendingMinutes ?: return null,
+        title = pendingTitle,
+        area = pendingArea,
+        type = pendingType,
+        minutes = pendingMinutes,
         startTime = pendingStartTime,
-    )
+        clearTime = pendingClearTime,
+    ).takeUnless { it.isEmpty }
 }
 
 fun HabitScheduleEntity.toDomain() = HabitSchedule(

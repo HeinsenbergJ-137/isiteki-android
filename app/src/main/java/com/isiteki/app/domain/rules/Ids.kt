@@ -4,9 +4,11 @@ import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 // Identificadores generados en el cliente (D-001).
-// - Perfiles y hábitos: UUIDv4 aleatorio.
+// - Perfiles y hábitos: UUIDv4 aleatorio, salvo las altas de «Prepara el mes» (UUIDv5 del formulario,
+//   para que un reintento de `LISTO` no cree el hábito dos veces, D-031).
 // - Registros, planes de un día, revisiones y versiones de programación: UUIDv5 determinista a partir de su
 //   clave natural, para que marcar el mismo hábito el mismo día en dos dispositivos produzca
 //   el mismo id y la sincronización futura no cree duplicados.
@@ -27,6 +29,13 @@ fun dayPlanId(habitId: String, date: LocalDate): String = uuidV5("plan|$habitId|
 
 /** Id de la versión de programación de [habitId] que empieza en [effectiveFrom]. */
 fun scheduleId(habitId: String, effectiveFrom: LocalDate): String = uuidV5("schedule|$habitId|$effectiveFrom")
+
+/**
+ * Id del hábito nuevo número [index] de «Prepara el mes» de [month], abierto sobre la versión
+ * [openedPreparedAt] y llamado [title] (ya normalizado): el mismo formulario da siempre el mismo id.
+ */
+fun prepHabitId(month: YearMonth, openedPreparedAt: Long?, index: Int, title: String): String =
+    uuidV5("prep|$month|${openedPreparedAt ?: "-"}|$index|$title")
 
 /** UUID versión 5 (SHA-1, RFC 9562) de [name] en el espacio de nombres de Isiteki. */
 internal fun uuidV5(name: String): String {

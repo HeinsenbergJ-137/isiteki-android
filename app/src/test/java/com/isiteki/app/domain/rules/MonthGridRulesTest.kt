@@ -3,6 +3,7 @@ package com.isiteki.app.domain.rules
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.model.PendingHabitChange
 import com.isiteki.app.testing.WEEKDAYS
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.habit
@@ -120,12 +121,27 @@ class MonthGridRulesTest {
         val must1 = habit("m1").let { it.copy(habit = it.habit.copy(sortOrder = 1)) }
         val gone = habit("g", type = HabitType.ASPIRATIONAL, archivedOn = LocalDate(2026, 11, 30))
 
-        val groups = monthColumnGroups(listOf(avoid, want, must2, must1, gone), december)
+        val groups = monthColumnGroups(listOf(avoid, want, must2, must1, gone), december, today)
 
         assertThat(groups.map { it.type }).containsExactly(HabitType.NON_NEGOTIABLE, HabitType.ASPIRATIONAL, HabitType.AVOID).inOrder()
         assertThat(groups[0].habits.map { it.habit.id }).containsExactly("m1", "m2").inOrder()
         assertThat(groups[1].habits.map { it.habit.id }).containsExactly("w")
-        assertThat(monthColumnGroups(listOf(want), december).map { it.type }).containsExactly(HabitType.ASPIRATIONAL)
+        assertThat(monthColumnGroups(listOf(want), december, today).map { it.type }).containsExactly(HabitType.ASPIRATIONAL)
+    }
+
+    @Test
+    fun `las columnas se rotulan con los valores del mes que se ve`() {
+        val jan1 = LocalDate(2027, 1, 1)
+        val item = habit(createdOn = dec(1)).let {
+            it.copy(habit = it.habit.copy(pending = PendingHabitChange(jan1, title = "Correr", type = HabitType.ASPIRATIONAL)))
+        }
+        val inDecember = monthColumnGroups(listOf(item), december, dec(26)).single()
+        assertThat(inDecember.type).isEqualTo(HabitType.NON_NEGOTIABLE)
+        assertThat(inDecember.habits.single().habit.title).isEqualTo("Hábito h1")
+        val inJanuary = monthColumnGroups(listOf(item), YearMonth(2027, 1), dec(26)).single()
+        assertThat(inJanuary.type).isEqualTo(HabitType.ASPIRATIONAL)
+        assertThat(inJanuary.habits.single().habit.title).isEqualTo("Correr")
+        assertThat(monthReferenceDate(december, LocalDate(2027, 2, 3))).isEqualTo(dec(31))
     }
 
     @Test

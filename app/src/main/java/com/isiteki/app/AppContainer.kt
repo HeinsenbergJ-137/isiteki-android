@@ -227,21 +227,5 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     }
 }
 
-/**
- * Aplica los cambios pendientes de «Prepara el mes» (D-031) ahora y en cada cambio de día (también
- * el de la fecha simulada). Como los avisos, solo lo vigila el contenedor del modo activo.
- */
-fun AppContainer.startPendingChanges(): Job = appScope.launch {
-    dateProvider.today.collectLatest {
-        try {
-            habitRepository.applyDuePendingChanges()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("IsitekiPending", "No se pudieron aplicar los cambios pendientes", e)
-        }
-    }
-}
-
 /** Contenedor de la app desde una fábrica de ViewModels (`initializer { container() }`). */
 fun CreationExtras.container(): AppContainer = (this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as IsitekiApp).container

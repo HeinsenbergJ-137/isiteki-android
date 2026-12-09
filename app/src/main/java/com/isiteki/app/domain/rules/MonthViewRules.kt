@@ -48,7 +48,7 @@ enum class UpcomingKind {
     /** Alta futura (hábito nuevo del mes que viene). */
     STARTS,
 
-    /** Cambio pendiente de área, tipo, minutos u hora ([Habit.pending]). */
+    /** Cambio pendiente de nombre, área, tipo, minutos u hora ([Habit.pending]). */
     CHANGES,
 
     /** Archivo futuro (`FUERA` del mes que viene). */

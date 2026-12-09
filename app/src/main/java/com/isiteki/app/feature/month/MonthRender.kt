@@ -17,6 +17,7 @@ import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.domain.rules.formatDuration
 import com.isiteki.app.domain.rules.formatThousands
 import com.isiteki.app.domain.rules.habitDetailText
+import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.habitOrder
 import com.isiteki.app.domain.rules.isArchivedBy
 import com.isiteki.app.domain.rules.isMonthPlanEditable
@@ -26,6 +27,8 @@ import com.isiteki.app.domain.rules.monthColumnCadence
 import com.isiteki.app.domain.rules.monthColumnGroups
 import com.isiteki.app.domain.rules.monthHabitTotals
 import com.isiteki.app.domain.rules.monthPercent
+import com.isiteki.app.domain.rules.monthReferenceDate
+import com.isiteki.app.domain.rules.on
 import com.isiteki.app.domain.rules.prepareMonthOffer
 import com.isiteki.app.domain.rules.sleepByWakeDate
 import com.isiteki.app.domain.rules.upcomingChange
@@ -54,7 +57,7 @@ internal data class MonthSources(
 internal class MonthGridData(sources: MonthSources, val month: YearMonth) {
     val today: LocalDate = sources.journal.today
     val reviewed: Set<LocalDate> = sources.journal.reviews.map { it.reviewedDate }.toSet()
-    val groups = monthColumnGroups(sources.journal.habits, month)
+    val groups = monthColumnGroups(sources.journal.habits, month, today)
     val columns: List<HabitWithSchedules> = groups.flatMap { it.habits }
     val days: List<LocalDate> = month.days.toList()
     val cells: Map<String, List<MonthCell>> = columns.associate {
@@ -133,7 +136,7 @@ private fun daySheet(grid: MonthGridData, s: MonthSources, date: LocalDate): Day
         habits = grid.columns.zip(cells).filter { (_, cell) -> cell != MonthCell.NOT_DUE }.map { (item, cell) ->
             DayHabitUi(
                 id = item.habit.id,
-                title = item.habit.title,
+                title = habitOn(item.habit, date).title,
                 done = cell == MonthCell.DONE,
                 markable = checkLog(item, date, grid.today, grid.reviewed) == LogCheck.OK,
             )
@@ -142,7 +145,7 @@ private fun daySheet(grid: MonthGridData, s: MonthSources, date: LocalDate): Day
 }
 
 private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirmArchive: Boolean): HabitSheetUi? {
-    val item = s.journal.habits.firstOrNull { it.habit.id == id } ?: return null
+    val item = s.journal.habits.firstOrNull { it.habit.id == id }?.on(monthReferenceDate(grid.month, grid.today)) ?: return null
     val cells = grid.cells[id]
     val percent = cells?.let { monthPercent(item, grid.month, it, grid.today, grid.reviewed) }
     val totals = monthHabitTotals(id, grid.month, s.journal.logs, grid.today)
@@ -160,14 +163,15 @@ private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirm
 
 /** `Cuerpo · 45 min · L M X J V · 07:00` y, si algo cambia más adelante, `desde el 1 ENE`. */
 private fun habitUi(item: HabitWithSchedules, today: LocalDate): MonthHabitUi {
-    val detail = habitDetailText(draftOf(item, today)) + (item.habit.startTime?.let { " · ${formatTime(it)}" } ?: "")
+    val habit = habitOn(item.habit, today)
+    val detail = habitDetailText(draftOf(item, today)) + (habit.startTime?.let { " · ${formatTime(it)}" } ?: "")
     val upcoming = upcomingChange(item.habit, today)?.let {
         when (it.kind) {
             UpcomingKind.STARTS, UpcomingKind.CHANGES -> formatPendingFrom(it.from)
             UpcomingKind.ENDS -> "fuera ${formatPendingFrom(it.from)}"
         }
     }
-    return MonthHabitUi(item.habit.id, item.habit.title, detail, item.habit.type, upcoming)
+    return MonthHabitUi(habit.id, habit.title, detail, habit.type, upcoming)
 }
 
 private fun lifeUi(s: MonthSources): LifeUi {

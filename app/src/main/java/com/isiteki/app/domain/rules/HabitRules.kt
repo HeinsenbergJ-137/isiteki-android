@@ -59,15 +59,18 @@ fun validateHabitDraft(draft: HabitDraft): Set<HabitDraftError> = buildSet {
 fun habitNameInput(raw: String): String =
     java.text.Normalizer.normalize(raw.replace('\n', ' '), java.text.Normalizer.Form.NFC).take(HABIT_NAME_MAX)
 
-/** La hoja de edición de [item] tal como está vigente en [date]. */
-fun draftOf(item: HabitWithSchedules, date: LocalDate): HabitDraft = HabitDraft(
-    name = item.habit.title,
-    area = item.habit.area,
-    type = item.habit.type,
-    minutes = item.habit.minutes,
-    cadence = scheduleOn(item.schedules, maxOf(date, item.habit.createdOn))?.cadence ?: EVERY_DAY,
-    startTime = item.habit.startTime,
-)
+/** La hoja de edición de [item] tal como está vigente en [date] (con su pendiente si ya vale, [habitOn]). */
+fun draftOf(item: HabitWithSchedules, date: LocalDate): HabitDraft {
+    val habit = habitOn(item.habit, date)
+    return HabitDraft(
+        name = habit.title,
+        area = habit.area,
+        type = habit.type,
+        minutes = habit.minutes,
+        cadence = scheduleOn(item.schedules, maxOf(date, habit.createdOn))?.cadence ?: EVERY_DAY,
+        startTime = habit.startTime,
+    )
+}
 
 /** Hábito de una plantilla o de un escenario de prueba. */
 data class HabitSeed(

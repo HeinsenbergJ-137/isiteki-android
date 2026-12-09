@@ -66,7 +66,7 @@ const val SETTING_SAVED = "Ajuste guardado."
  * @param logs registros ya escritos, incluido el de [date].
  */
 fun evidenceLine(item: HabitWithSchedules, logs: Collection<HabitLog>, date: LocalDate): String {
-    val title = item.habit.title
+    val title = habitOn(item.habit, date).title
     val own = logs.filter { it.habitId == item.habit.id && it.localDate <= date }
     if (own.size <= 1) return "$title · primera vez."
     weeklyProgress(item, logs, date)?.let { return "$title · ${minOf(it.done, it.target)} de ${it.target} esta semana." }

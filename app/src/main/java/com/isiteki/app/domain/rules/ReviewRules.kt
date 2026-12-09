@@ -200,6 +200,7 @@ fun reviewItems(
     val loggedIds = logs.filter { it.localDate == target }.map { it.habitId }.toSet()
     val shown = habits
         .filter { isScheduled(it, target) || isWeeklyOn(it, target) || it.habit.id in loggedIds }
+        .map { it.on(target) } // con sus valores de ese día (D-031)
         .sortedWith(habitOrder)
     return ReviewItems(habits = shown, done = loggedIds intersect shown.map { it.habit.id }.toSet())
 }

@@ -37,6 +37,8 @@ interface MonthPlanRepository {
      * `LISTO` de «Prepara el mes» en **una transacción**: valida ([com.isiteki.app.domain.rules.validateMonthPrep]),
      * aplica los cambios de hábitos que decide `monthPlanChanges` (altas, archivos, versiones y
      * cambios pendientes) y guarda mantra, objetivos y `prepared_at`. Si algo falla no escribe nada.
+     * Solo el mes que toca hoy; un reintento del mismo `LISTO` ya guardado da `Ok` sin escribir, y un
+     * formulario abierto antes de otra preparación da `STALE` (`prepVersionCheck`).
      */
     suspend fun prepare(prep: MonthPrep): MonthPlanResult
 }

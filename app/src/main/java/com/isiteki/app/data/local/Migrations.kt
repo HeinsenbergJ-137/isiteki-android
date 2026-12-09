@@ -91,7 +91,8 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
 
 /**
  * v6 → v7 (Fase 6, D-031):
- * 1. Cambio pendiente de «Prepara el mes» en `habits` (`pending_*`, nulas: ningún hábito tiene uno).
+ * 1. Cambio pendiente de «Prepara el mes» en `habits` (`pending_*`, nulas y `pending_clear_time` a 0:
+ *    ningún hábito tiene uno). Solo los campos cambiados; se resuelve por fecha, nunca se aplica.
  * 2. Tablas **locales** `month_plans` y `day_notes`, sin columnas de sync (D-023).
  * 3. Copia a `day_notes` cada `memorable_moment` de una revisión viva, en su mismo día (`local_date` =
  *    día revisado), normalizado como lo escribe la app (espacios, tabuladores y saltos colapsados a
@@ -103,10 +104,12 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
     override fun migrate(db: SupportSQLiteDatabase) {
         val pending = listOf(
             "`pending_from` TEXT",
+            "`pending_title` TEXT",
             "`pending_area` TEXT",
             "`pending_type` TEXT",
             "`pending_minutes` INTEGER",
             "`pending_start_time` TEXT",
+            "`pending_clear_time` INTEGER NOT NULL DEFAULT 0",
         )
         pending.forEach { db.execSQL("ALTER TABLE `habits` ADD COLUMN $it") }
         db.execSQL(

@@ -18,6 +18,7 @@ import com.isiteki.app.domain.rules.MonthHabitChoice
 import com.isiteki.app.domain.rules.MonthPrep
 import com.isiteki.app.domain.rules.MonthPrepError
 import com.isiteki.app.domain.rules.draftOf
+import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.isDueOn
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
@@ -74,7 +75,7 @@ class MonthPlanRepositoryTest {
         val habits = repos.habit.observeHabits().first()
         val trainNow = habits.single { it.habit.id == train }.habit
         assertThat(trainNow.minutes).isEqualTo(30) // diciembre sigue igual
-        assertThat(trainNow.pending).isEqualTo(PendingHabitChange(jan1, Area.BODY, HabitType.NON_NEGOTIABLE, 45, LocalTime(7, 0)))
+        assertThat(trainNow.pending).isEqualTo(PendingHabitChange(jan1, minutes = 45, startTime = LocalTime(7, 0)))
         val newOne = habits.single { it.habit.title == "Leer" }
         assertThat(newOne.habit.createdOn).isEqualTo(jan1)
         assertThat(newOne.habit.sortOrder).isEqualTo(1)
@@ -83,7 +84,7 @@ class MonthPlanRepositoryTest {
     }
 
     @Test
-    fun `los pendientes se aplican el dia 1 y no antes, y FUERA archiva el dia 1`() = runTest {
+    fun `los pendientes valen desde el dia 1 sin reescribir la fila, y FUERA archiva el dia 1`() = runTest {
         dates.set(dec(1))
         val train = setUp()
         repos.habit.create(reading)
@@ -91,16 +92,15 @@ class MonthPlanRepositoryTest {
         dates.set(dec(26))
         val prep = MonthPrep(jan2027, null, emptyList(), listOf(choice(train) { it.copy(minutes = 45) }, choice(readId, keep = false)))
         assertThat(repos.monthPlan.prepare(prep)).isEqualTo(MonthPlanResult.Ok)
+        val rowsAfterPrep = db.habits.value
 
-        assertThat(repos.habit.applyDuePendingChanges()).isEqualTo(0)
+        // Codex 9: llegar al día 1 no reescribe nada (ni toca `updated_at`): la fecha resuelve los valores.
         dates.set(jan1)
-        assertThat(repos.habit.applyDuePendingChanges()).isEqualTo(1)
-        assertThat(repos.habit.applyDuePendingChanges()).isEqualTo(0) // ya aplicado
-
+        assertThat(db.habits.value).isEqualTo(rowsAfterPrep)
         val habits = repos.habit.observeHabits().first()
         val trainNow = habits.single { it.habit.id == train }.habit
-        assertThat(trainNow.minutes).isEqualTo(45)
-        assertThat(trainNow.pending).isNull()
+        assertThat(habitOn(trainNow, dec(31)).minutes).isEqualTo(30)
+        assertThat(habitOn(trainNow, jan1).minutes).isEqualTo(45)
         assertThat(habits.single { it.habit.id == readId }.habit.archivedOn).isEqualTo(jan1)
     }
 

@@ -13,11 +13,13 @@ import com.isiteki.app.domain.repository.MonthPlanResult
 import com.isiteki.app.domain.rules.MonthPlanChanges
 import com.isiteki.app.domain.rules.MonthPrep
 import com.isiteki.app.domain.rules.MonthPrepError
+import com.isiteki.app.domain.rules.PrepVersion
 import com.isiteki.app.domain.rules.isMonthPlanEditable
 import com.isiteki.app.domain.rules.isValidMantra
 import com.isiteki.app.domain.rules.monthPlanChanges
 import com.isiteki.app.domain.rules.planWithGoalDone
 import com.isiteki.app.domain.rules.planWithMantra
+import com.isiteki.app.domain.rules.prepVersionCheck
 import com.isiteki.app.domain.rules.preparedPlan
 import com.isiteki.app.domain.rules.validateMonthPrep
 import com.isiteki.app.domain.time.DateProvider
@@ -63,9 +65,17 @@ class RoomMonthPlanRepository(
         val existing = combineHabits(habitDao.getAll(), scheduleDao.getAll())
         val errors = validateMonthPrep(prep, existing, today, lastReviewed)
         if (errors.isNotEmpty()) return@inTransaction MonthPlanResult.Invalid(errors)
+        val changes = monthPlanChanges(prep, existing, today, lastReviewed)
+        val current = monthPlanDao.get(prep.month)?.toDomain()
+        // Un reintento de un LISTO ya guardado no escribe nada; un formulario caducado, tampoco.
+        when (prepVersionCheck(prep, current, changes)) {
+            PrepVersion.RETRY -> return@inTransaction MonthPlanResult.Ok
+            PrepVersion.STALE -> return@inTransaction MonthPlanResult.Invalid(setOf(MonthPrepError.STALE))
+            PrepVersion.FRESH -> Unit
+        }
         val now = dates.nowMillis()
-        writeHabitChanges(profile.id, monthPlanChanges(prep, existing, today, lastReviewed), now)
-        monthPlanDao.upsert(MonthPlanEntity.of(preparedPlan(monthPlanDao.get(prep.month)?.toDomain(), prep, now)))
+        writeHabitChanges(profile.id, changes, now)
+        monthPlanDao.upsert(MonthPlanEntity.of(preparedPlan(current, prep, now)))
         MonthPlanResult.Ok
     }
 
@@ -74,7 +84,17 @@ class RoomMonthPlanRepository(
         var order = habitDao.maxSortOrder() ?: -1
         changes.created.forEach {
             order += 1
-            insertHabit(habitDao, scheduleDao, profileId, it.draft, templateKey = null, sortOrder = order, today = it.createdOn, now = now)
+            insertHabit(
+                habitDao,
+                scheduleDao,
+                profileId,
+                it.draft,
+                templateKey = null,
+                sortOrder = order,
+                today = it.createdOn,
+                now = now,
+                habitId = it.id,
+            )
         }
         changes.updated.forEach { habit -> habitDao.get(habit.id)?.let { habitDao.upsert(it.withValues(habit, now)) } }
         changes.schedules.forEach { upsertSchedule(scheduleDao, it.habitId, it.effectiveFrom, it.cadence, now) }

@@ -38,8 +38,9 @@ enum class HabitType(val displayName: String) {
  * Los días anteriores conservan su historia y sus horas.
  * @param startTime hora por defecto del hábito, o `null` si no tiene (D-028). No está versionada: no
  * cambia horas ni semana, así que cambiarla vale desde ya. Un [DayPlan] puede cambiarla para un día.
- * @param pending cambio preparado para el mes siguiente que aún no vale (D-031): se aplica el día
- * [PendingHabitChange.from] (`applyPendingChange`). Hasta entonces mandan los valores de arriba.
+ * @param pending cambio preparado en «Prepara el mes» con fecha efectiva (D-031). No se aplica
+ * reescribiendo la fila: los valores de cada fecha los resuelve `habitOn` (los de arriba antes de
+ * [PendingHabitChange.from], con el pendiente encima desde ese día).
  */
 data class Habit(
     val id: String,
@@ -56,19 +57,27 @@ data class Habit(
 )
 
 /**
- * Cambio de un hábito preparado en «Prepara el mes» para el mes siguiente (D-031). Área, tipo,
- * minutos y hora no son historia versionada (D-002 solo versiona los días): se guardan aquí con los
- * valores **completos** que tendrá el hábito desde [from] (el día 1) y se aplican ese día.
+ * Cambio de un hábito preparado en «Prepara el mes» (D-031): **solo los campos que se cambiaron**
+ * al prepararlo (`null` = sin cambio). Vale desde [from] (el día 1, o el primer día editable si se
+ * prepara el mes en curso con hoy ya cerrado). Antes de [from] mandan los valores del hábito. Una
+ * edición normal posterior de un mismo campo gana: borra ese campo de aquí.
  *
- * @param startTime hora desde [from]; `null` = sin hora.
+ * @param clearTime desde [from] el hábito va sin hora («quitar la hora»). Distingue «sin cambio»
+ * (`startTime = null`, `clearTime = false`) de «quitar la hora». Manda sobre [startTime].
  */
 data class PendingHabitChange(
     val from: LocalDate,
-    val area: Area,
-    val type: HabitType,
-    val minutes: Int,
-    val startTime: LocalTime?,
-)
+    val title: String? = null,
+    val area: Area? = null,
+    val type: HabitType? = null,
+    val minutes: Int? = null,
+    val startTime: LocalTime? = null,
+    val clearTime: Boolean = false,
+) {
+    /** Si no cambia ningún campo. */
+    val isEmpty: Boolean
+        get() = title == null && area == null && type == null && minutes == null && startTime == null && !clearTime
+}
 
 /**
  * Plan de un hábito para un día concreto (D-028): lo que cambia «solo ese día» sin tocar el hábito.

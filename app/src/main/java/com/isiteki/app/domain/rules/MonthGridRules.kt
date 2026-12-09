@@ -90,6 +90,12 @@ fun isInMonth(item: HabitWithSchedules, month: YearMonth): Boolean {
     return h.createdOn <= month.lastDay && (h.archivedOn == null || h.archivedOn > maxOf(month.firstDay, h.createdOn))
 }
 
+/**
+ * Día con el que se rotula [month] visto desde [today] (nombre, tipo y valores de las columnas, D-031):
+ * hoy si cae en el mes; si no, el último día de un mes pasado o el primero de uno futuro.
+ */
+fun monthReferenceDate(month: YearMonth, today: LocalDate): LocalDate = today.coerceIn(month.firstDay, month.lastDay)
+
 /** Orden de los grupos de columnas: `CUMPLIR SIEMPRE`, `ME GUSTARÍA`, `EVITAR`. */
 val MONTH_GROUP_ORDER: List<HabitType> = listOf(HabitType.NON_NEGOTIABLE, HabitType.ASPIRATIONAL, HabitType.AVOID)
 
@@ -99,10 +105,12 @@ data class MonthColumnGroup(val type: HabitType, val habits: List<HabitWithSched
 /**
  * Columnas de [month]: los hábitos que salen en el mes ([isInMonth]) agrupados por tipo en
  * [MONTH_GROUP_ORDER] y, dentro de cada grupo, en el orden del usuario ([habitOrder]). Los grupos
- * vacíos no salen. El tipo es el vigente del hábito (un cambio pendiente aún no cuenta).
+ * vacíos no salen. Cada hábito va con sus valores de [monthReferenceDate] (`on`, D-031): un cambio
+ * preparado para el día 1 ya rotula el mes que empieza ese día, y no el anterior.
  */
-fun monthColumnGroups(habits: Collection<HabitWithSchedules>, month: YearMonth): List<MonthColumnGroup> {
-    val shown = habits.filter { isInMonth(it, month) }
+fun monthColumnGroups(habits: Collection<HabitWithSchedules>, month: YearMonth, today: LocalDate): List<MonthColumnGroup> {
+    val reference = monthReferenceDate(month, today)
+    val shown = habits.filter { isInMonth(it, month) }.map { it.on(reference) }
     return MONTH_GROUP_ORDER.mapNotNull { type ->
         shown.filter { it.habit.type == type }.sortedWith(habitOrder).takeIf { it.isNotEmpty() }?.let { MonthColumnGroup(type, it) }
     }

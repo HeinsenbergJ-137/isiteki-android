@@ -82,13 +82,13 @@ class MonthPlanRulesTest {
         val changes = monthPlanChanges(prep, listOf(train, call), today = dec(26), lastReviewedDate = dec(25))
 
         assertThat(changes.from).isEqualTo(jan1)
-        assertThat(changes.created).containsExactly(NewHabitPlan(reading, jan1))
+        assertThat(changes.created.map { it.draft to it.createdOn }).containsExactly(reading to jan1)
         assertThat(changes.updated).containsExactly(call.habit.copy(archivedOn = jan1))
         assertThat(changes.schedules).containsExactly(HabitSchedule("t", jan1, mondays))
     }
 
     @Test
-    fun `minutos, hora, area y tipo del mes siguiente quedan pendientes para el dia 1`() {
+    fun `nombre, minutos, hora y tipo del mes siguiente quedan pendientes para el dia 1`() {
         val train = habit("t", createdOn = dec(1), minutes = 45)
         val prep = prep(
             jan2027,
@@ -97,17 +97,17 @@ class MonthPlanRulesTest {
 
         val changed = monthPlanChanges(prep, listOf(train), dec(26), null).updated.single()
 
-        // El nombre cambia ya; los minutos y la hora siguen igual hasta el día 1.
-        assertThat(changed.title).isEqualTo("Entrenar fuerte")
-        assertThat(changed.minutes).isEqualTo(45)
-        assertThat(changed.startTime).isNull()
-        assertThat(changed.type).isEqualTo(HabitType.NON_NEGOTIABLE)
-        assertThat(changed.pending).isEqualTo(PendingHabitChange(jan1, Area.BODY, HabitType.ASPIRATIONAL, 60, LocalTime(7, 0)))
-        // El pendiente se aplica el día 1, no antes.
-        assertThat(applyPendingChange(changed, dec(31))).isEqualTo(changed)
-        val applied = applyPendingChange(changed, jan1)
-        assertThat(listOf(applied.minutes, applied.startTime, applied.type, applied.pending))
-            .containsExactly(60, LocalTime(7, 0), HabitType.ASPIRATIONAL, null).inOrder()
+        // Codex 11 (decisión del equipo): también el nombre espera al día 1. Nada cambia en diciembre.
+        assertThat(changed.copy(pending = null)).isEqualTo(train.habit)
+        // Solo los campos cambiados: el área sigue igual y no se guarda.
+        assertThat(changed.pending).isEqualTo(
+            PendingHabitChange(jan1, title = "Entrenar fuerte", type = HabitType.ASPIRATIONAL, minutes = 60, startTime = LocalTime(7, 0)),
+        )
+        // Cada fecha resuelve sus valores: el 31 los de antes, el 1 los nuevos.
+        assertThat(habitOn(changed, dec(31))).isEqualTo(changed)
+        val applied = habitOn(changed, jan1)
+        assertThat(listOf(applied.title, applied.minutes, applied.startTime, applied.type, applied.pending))
+            .containsExactly("Entrenar fuerte", 60, LocalTime(7, 0), HabitType.ASPIRATIONAL, null).inOrder()
     }
 
     @Test
@@ -116,7 +116,7 @@ class MonthPlanRulesTest {
         assertThat(monthPlanChanges(prep(jan2027, keep(train)), listOf(train), dec(26), null).updated).isEmpty()
 
         val withPending = train.copy(
-            habit = train.habit.copy(pending = PendingHabitChange(jan1, Area.BODY, HabitType.NON_NEGOTIABLE, 90, null)),
+            habit = train.habit.copy(pending = PendingHabitChange(jan1, minutes = 90)),
         )
         val undone = monthPlanChanges(prep(jan2027, keep(withPending) { it.copy(minutes = 30) }), listOf(withPending), dec(27), null)
         assertThat(undone.updated.single().pending).isNull()
@@ -173,7 +173,7 @@ class MonthPlanRulesTest {
         val changes = monthPlanChanges(prep, listOf(train, call), today = dec(3), lastReviewedDate = dec(2))
 
         assertThat(changes.from).isEqualTo(dec(3))
-        assertThat(changes.created).containsExactly(NewHabitPlan(reading, dec(3)))
+        assertThat(changes.created.map { it.draft to it.createdOn }).containsExactly(reading to dec(3))
         assertThat(changes.schedules).containsExactly(HabitSchedule("t", dec(3), Cadence.TimesPerWeek(3)))
         val changed = changes.updated.first { it.id == "t" }
         assertThat(listOf(changed.minutes, changed.startTime, changed.pending)).containsExactly(60, LocalTime(7, 0), null).inOrder()
@@ -206,20 +206,6 @@ class MonthPlanRulesTest {
     }
 
     // ---- Pendientes y plan ----
-
-    @Test
-    fun `duePendingChanges devuelve solo los pendientes que ya valen, aplicados`() {
-        val pending = PendingHabitChange(jan1, Area.MIND, HabitType.AVOID, 15, LocalTime(22, 0))
-        val due = habit("d").habit.copy(pending = pending)
-        val later = habit("l").habit.copy(pending = pending.copy(from = LocalDate(2027, 2, 1)))
-        val none = habit("n").habit
-
-        assertThat(duePendingChanges(listOf(due, later, none), dec(31))).isEmpty()
-        val applied = duePendingChanges(listOf(due, later, none), LocalDate(2027, 1, 2)).single()
-        assertThat(
-            applied,
-        ).isEqualTo(due.copy(area = Area.MIND, type = HabitType.AVOID, minutes = 15, startTime = LocalTime(22, 0), pending = null))
-    }
 
     @Test
     fun `el plan preparado guarda mantra y objetivos y conserva solo los logrados iguales`() {
