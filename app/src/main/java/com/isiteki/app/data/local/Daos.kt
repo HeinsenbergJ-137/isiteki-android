@@ -2,6 +2,7 @@ package com.isiteki.app.data.local
 
 import androidx.room.Dao
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -145,4 +146,21 @@ interface DayNoteDao {
 
     @Upsert
     suspend fun upsert(note: DayNoteEntity)
+}
+
+/** Hitos (v8, D-034): tabla local, sin sync. Nunca se borra una fila: un hito es para toda la vida. */
+@Dao
+interface MilestoneDao {
+    @Query("SELECT * FROM milestones ORDER BY achieved_on, id")
+    fun observeAll(): Flow<List<MilestoneEntity>>
+
+    @Query("SELECT * FROM milestones ORDER BY achieved_on, id")
+    suspend fun getAll(): List<MilestoneEntity>
+
+    /** Los que ya existen se ignoran: nunca se pisa `celebrated` ni la fecha del primero. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertNew(milestones: List<MilestoneEntity>)
+
+    @Query("UPDATE milestones SET celebrated = 1 WHERE id = :id")
+    suspend fun markCelebrated(id: String)
 }

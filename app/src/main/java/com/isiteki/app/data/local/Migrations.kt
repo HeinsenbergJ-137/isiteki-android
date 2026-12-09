@@ -143,5 +143,23 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
     }
 }
 
+/**
+ * v7 → v8 (Fase 8):
+ * 1. `morning_reviews.mood` (D-035), nula: las revisiones anteriores quedan sin ánimo. Privada.
+ * 2. Tabla **local** `milestones` (D-034), sin columnas de sync, vacía. Los hitos ya alcanzados no se
+ *    siembran aquí (hacen falta las reglas de `domain`): los guarda `CheckMilestones` al abrir la app,
+ *    ya celebrados y sin mostrarse.
+ * Ninguna fila existente cambia.
+ */
+val MIGRATION_7_8: Migration = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `morning_reviews` ADD COLUMN `mood` INTEGER")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `milestones` (`id` TEXT NOT NULL, `type` TEXT NOT NULL, `value` INTEGER NOT NULL, `area` TEXT, `achieved_on` TEXT NOT NULL, `celebrated` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+    }
+}
+
 /** Todas las migraciones manuales, en orden de versión. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+val ALL_MIGRATIONS: Array<Migration> =
+    arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)

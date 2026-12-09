@@ -18,6 +18,7 @@ import androidx.room.withTransaction
         HabitDayPlanEntity::class,
         MonthPlanEntity::class,
         DayNoteEntity::class,
+        MilestoneEntity::class,
     ],
     version = IsitekiDatabase.VERSION,
     exportSchema = true,
@@ -33,10 +34,11 @@ abstract class IsitekiDatabase : RoomDatabase() {
     abstract fun habitDayPlanDao(): HabitDayPlanDao
     abstract fun monthPlanDao(): MonthPlanDao
     abstract fun dayNoteDao(): DayNoteDao
+    abstract fun milestoneDao(): MilestoneDao
 
     companion object {
         /** Versión del esquema. Subirla exige el JSON de `app/schemas/` y una migración (ARCHITECTURE.md §5.1). */
-        const val VERSION = 7
+        const val VERSION = 8
 
         const val NAME = "isiteki.db"
 
