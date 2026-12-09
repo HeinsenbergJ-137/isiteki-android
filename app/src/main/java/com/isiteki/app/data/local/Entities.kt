@@ -58,7 +58,7 @@ data class ProfileEntity(
     val name: String,
     @ColumnInfo(name = "start_date") val startDate: LocalDate,
     @ColumnInfo(name = "review_time") val reviewTime: LocalTime,
-    @ColumnInfo(name = "birth_date") val birthDate: LocalDate,
+    @ColumnInfo(name = "birth_date") val birthDate: LocalDate?,
     @ColumnInfo(name = "life_horizon_years") val lifeHorizonYears: Int,
     /** Usuario de Supabase al que se vincula el perfil local (Fase 3). */
     @ColumnInfo(name = "remote_user_id") val remoteUserId: String? = null,
@@ -184,7 +184,13 @@ fun Cadence.toColumns(): Pair<Set<DayOfWeek>, Int?> = when (this) {
     is Cadence.TimesPerWeek -> emptySet<DayOfWeek>() to times
 }
 
-fun HabitLogEntity.toDomain() = HabitLog(habitId = habitId, localDate = localDate, minutes = minutes, areaAtLog = areaAtLog)
+fun HabitLogEntity.toDomain() = HabitLog(
+    habitId = habitId,
+    localDate = localDate,
+    minutes = minutes,
+    areaAtLog = areaAtLog,
+    createdAtMillis = sync.createdAt,
+)
 
 fun MorningReviewEntity.toDomain() =
     MorningReview(reviewedDate = localDate, sleepHours = sleepHours, memorableMoment = memorableMoment)

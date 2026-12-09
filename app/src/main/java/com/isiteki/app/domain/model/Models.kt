@@ -70,12 +70,16 @@ data class HabitSchedule(
 /**
  * Registro de un hábito cumplido (o evitado) en un día local. Como mucho uno por hábito y día.
  * Los minutos y el área se congelan al registrar: editar el hábito después no cambia el pasado.
+ *
+ * @param createdAtMillis cuándo se creó el registro (epoch ms UTC, `created_at`), solo auditoría:
+ * nunca decide el día (D-001). Sirve para saber si se marcó tarde ([com.isiteki.app.domain.rules.isLateLog]).
  */
 data class HabitLog(
     val habitId: String,
     val localDate: LocalDate,
     val minutes: Int,
     val areaAtLog: Area,
+    val createdAtMillis: Long? = null,
 )
 
 /**
@@ -93,7 +97,8 @@ data class MorningReview(
 )
 
 /**
- * @param birthDate fecha de nacimiento, para el reloj de vida en semanas.
+ * @param birthDate fecha de nacimiento, para el reloj de vida en semanas. Opcional: sin ella, Hoy
+ * muestra solo la fecha.
  * @param lifeHorizonYears horizonte de referencia del reloj de vida (50 a 100, 80 por defecto).
  */
 data class Profile(
@@ -101,7 +106,7 @@ data class Profile(
     val name: String,
     val startDate: LocalDate,
     val reviewTime: LocalTime,
-    val birthDate: LocalDate,
+    val birthDate: LocalDate?,
     val lifeHorizonYears: Int = DEFAULT_LIFE_HORIZON_YEARS,
 )
 

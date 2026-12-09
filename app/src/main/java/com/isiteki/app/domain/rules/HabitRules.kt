@@ -59,7 +59,7 @@ fun draftOf(item: HabitWithSchedules, date: LocalDate): HabitDraft = HabitDraft(
     cadence = scheduleOn(item.schedules, maxOf(date, item.habit.createdOn))?.cadence ?: EVERY_DAY,
 )
 
-/** Hábito del perfil de prueba o de una plantilla. */
+/** Hábito de una plantilla o de un escenario de prueba. */
 data class HabitSeed(
     val name: String,
     val area: Area,
@@ -74,16 +74,3 @@ data class HabitSeed(
 val WORKDAYS: Cadence = Cadence.Days(
     setOf(DayOfWeek.MONDAY, DayOfWeek.TUESDAY, DayOfWeek.WEDNESDAY, DayOfWeek.THURSDAY, DayOfWeek.FRIDAY),
 )
-
-/** Perfil de prueba mientras no exista el onboarding nuevo (Fase 3, §2). */
-object DemoProfile {
-    const val NAME = "Jesús"
-    val BIRTH_DATE = LocalDate(2000, 1, 1)
-
-    val HABITS: List<HabitSeed> = listOf(
-        HabitSeed("Planificar el día", Area.MIND, HabitType.NON_NEGOTIABLE, 10, EVERY_DAY),
-        HabitSeed("Entrenar", Area.BODY, HabitType.ASPIRATIONAL, 45, WORKDAYS),
-        HabitSeed("Trabajo profundo 2 h", Area.CAREER, HabitType.NON_NEGOTIABLE, 120, WORKDAYS),
-        HabitSeed("Llamar a mamá", Area.FAMILY, HabitType.ASPIRATIONAL, 30, Cadence.TimesPerWeek(2)),
-    )
-}

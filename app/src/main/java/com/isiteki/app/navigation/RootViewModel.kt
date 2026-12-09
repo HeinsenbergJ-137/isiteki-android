@@ -7,30 +7,36 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.isiteki.app.container
 import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.ui.formatShortDay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 
-enum class RootState { LOADING, READY }
+enum class RootState { LOADING, NEEDS_ONBOARDING, READY }
 
-/**
- * Decide cuándo pintar la app. Mientras no exista el onboarding nuevo (Fase 4), si no hay perfil
- * se crea el perfil de prueba de la Fase 3 y se entra directamente en Hoy.
- */
-class RootViewModel(profiles: ProfileRepository) : ViewModel() {
+/** Decide la ruta inicial: la configuración inicial si no hay perfil, Hoy si ya lo hay. */
+class RootViewModel(profiles: ProfileRepository, testMode: Boolean = false, today: StateFlow<LocalDate>? = null) : ViewModel() {
     val state: StateFlow<RootState> = profiles.observeProfile()
-        .map { if (it == null) RootState.LOADING else RootState.READY }
+        .map { if (it == null) RootState.NEEDS_ONBOARDING else RootState.READY }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RootState.LOADING)
 
-    init {
-        viewModelScope.launch { profiles.ensureDemoProfile() }
+    /** Franja fija `MODO PRUEBA · fecha simulada LUN 14 DIC` en modo prueba (D-019); `null` con los datos reales. */
+    val testBanner: StateFlow<String?> = if (testMode && today != null) {
+        today.map { "MODO PRUEBA · fecha simulada ${formatShortDay(it)}" }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, "MODO PRUEBA · fecha simulada ${formatShortDay(today.value)}")
+    } else {
+        MutableStateFlow(null)
     }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { RootViewModel(container().profileRepository) }
+            initializer {
+                val c = container()
+                RootViewModel(c.profileRepository, testMode = c.debugTools?.isTestMode == true, today = c.dateProvider.today)
+            }
         }
     }
 }

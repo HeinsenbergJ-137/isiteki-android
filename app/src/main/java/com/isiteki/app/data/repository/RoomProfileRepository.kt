@@ -11,10 +11,11 @@ import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.model.Profile
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.SetupResult
-import com.isiteki.app.domain.rules.DemoProfile
 import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.OnboardingError
 import com.isiteki.app.domain.rules.OnboardingInput
 import com.isiteki.app.domain.rules.habitsToCreate
+import com.isiteki.app.domain.rules.isValidBirthDate
 import com.isiteki.app.domain.rules.randomId
 import com.isiteki.app.domain.rules.validateOnboarding
 import com.isiteki.app.domain.time.DateProvider
@@ -37,13 +38,16 @@ class RoomProfileRepository(
     override fun observeProfile(): Flow<Profile?> = profileDao.observe().map { it?.toDomain() }
 
     override suspend fun completeOnboarding(input: OnboardingInput): SetupResult {
-        val errors = validateOnboarding(input)
+        val errors = validateOnboarding(input).toMutableSet()
+        if (input.birthDate != null && !isValidBirthDate(input.birthDate, dates.currentDate())) {
+            errors += OnboardingError.BIRTH_DATE_INVALID
+        }
         if (errors.isNotEmpty()) return SetupResult.Invalid(errors)
         return tx.inTransaction {
             if (profileDao.get() != null) return@inTransaction SetupResult.AlreadySetUp
             val profileId = createProfile(
                 name = input.name.trim(),
-                birthDate = DemoProfile.BIRTH_DATE,
+                birthDate = input.birthDate,
                 reviewTime = input.reviewTime,
                 habits = habitsToCreate(input).map {
                     HabitDraft(it.title, it.area, it.type, it.minutes, it.cadence) to it.templateKey
@@ -53,22 +57,10 @@ class RoomProfileRepository(
         }
     }
 
-    override suspend fun ensureDemoProfile() {
-        tx.inTransaction {
-            if (profileDao.get() != null) return@inTransaction
-            createProfile(
-                name = DemoProfile.NAME,
-                birthDate = DemoProfile.BIRTH_DATE,
-                reviewTime = DEMO_REVIEW_TIME,
-                habits = DemoProfile.HABITS.map { it.toDraft() to null },
-            )
-        }
-    }
-
     /** Perfil con inicio hoy y sus hábitos en orden. Se llama dentro de una transacción. */
     private suspend fun createProfile(
         name: String,
-        birthDate: LocalDate,
+        birthDate: LocalDate?,
         reviewTime: LocalTime,
         habits: List<Pair<HabitDraft, String?>>,
     ): String {
@@ -90,10 +82,5 @@ class RoomProfileRepository(
             insertHabit(habitDao, scheduleDao, profileId, draft, templateKey, index, today, now)
         }
         return profileId
-    }
-
-    private companion object {
-        /** Hora de la revisión de la mañana por defecto (Fase 3, §2). */
-        val DEMO_REVIEW_TIME = LocalTime(8, 0)
     }
 }

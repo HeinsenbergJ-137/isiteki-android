@@ -4,6 +4,7 @@ import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitType
 import java.text.Normalizer
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
 // Onboarding de 1 pantalla, objetivo < 30 s (D-006): nombre, hora de la revisión matutina,
@@ -45,11 +46,13 @@ data class CustomHabitInput(
     val type: HabitType,
 )
 
+/** @param birthDate opcional: sin ella, Hoy muestra solo la fecha, sin la semana de vida. */
 data class OnboardingInput(
     val name: String,
     val reviewTime: LocalTime,
     val mainHabit: CustomHabitInput,
     val templateKeys: Set<String>,
+    val birthDate: LocalDate? = null,
 )
 
 enum class OnboardingError {
@@ -60,7 +63,17 @@ enum class OnboardingError {
     TOO_MANY_HABITS,
     DUPLICATE_TITLE,
     UNKNOWN_TEMPLATE,
+
+    /** Fecha de nacimiento posterior a hoy o de hace más de [BIRTH_YEARS_MAX] años. */
+    BIRTH_DATE_INVALID,
 }
+
+/** Edad máxima admitida en la fecha de nacimiento. */
+const val BIRTH_YEARS_MAX = 120
+
+/** Si [birthDate] es admisible visto desde [today]: no posterior a hoy y no anterior a 120 años. */
+fun isValidBirthDate(birthDate: LocalDate, today: LocalDate): Boolean =
+    birthDate <= today && birthDate.year >= today.year - BIRTH_YEARS_MAX
 
 /** Hábito ya resuelto que se va a crear. */
 data class NewHabit(

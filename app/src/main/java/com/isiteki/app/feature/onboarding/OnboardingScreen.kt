@@ -16,14 +16,25 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.DisplayMode
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
@@ -43,12 +54,16 @@ import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.MonoHeadline
 import com.isiteki.app.ui.theme.Spacing
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toKotlinLocalDate
 
 /** Onboarding en 1 pantalla: nombre, hora de revisión, hábito propio y plantillas de 1 toque. */
 @Composable
 fun OnboardingScreen(
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Solo en debug: abre Ajustes > DEPURACIÓN. */
+    onOpenDebug: (() -> Unit)? = null,
     viewModel: OnboardingViewModel = viewModel(factory = OnboardingFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -57,11 +72,13 @@ fun OnboardingScreen(
         state = state,
         onNameChange = viewModel::setName,
         onShiftReviewTime = viewModel::shiftReviewTime,
+        onBirthDate = viewModel::setBirthDate,
         onHabitTitleChange = viewModel::setHabitTitle,
         onAreaSelect = viewModel::setArea,
         onTypeSelect = viewModel::setType,
         onToggleTemplate = viewModel::toggleTemplate,
         onStart = viewModel::start,
+        onOpenDebug = onOpenDebug,
         modifier = modifier,
     )
 }
@@ -71,11 +88,13 @@ private fun OnboardingContent(
     state: OnboardingUiState,
     onNameChange: (String) -> Unit,
     onShiftReviewTime: (Int) -> Unit,
+    onBirthDate: (LocalDate?) -> Unit,
     onHabitTitleChange: (String) -> Unit,
     onAreaSelect: (Area) -> Unit,
     onTypeSelect: (HabitType) -> Unit,
     onToggleTemplate: (String) -> Unit,
     onStart: () -> Unit,
+    onOpenDebug: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -91,6 +110,17 @@ private fun OnboardingContent(
                 .padding(horizontal = Spacing.xl),
         ) {
             Spacer(Modifier.height(Spacing.xl))
+            if (onOpenDebug != null) {
+                Text(
+                    "DEPURACIÓN ›",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = IsitekiColors.Muted,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .clickable(role = Role.Button, onClick = onOpenDebug)
+                        .padding(vertical = Spacing.s),
+                )
+            }
             Text("ISITEKI", style = MaterialTheme.typography.displayMedium, color = IsitekiColors.White)
             Spacer(Modifier.height(Spacing.xs))
             SectionLabel(SYSTEM_TAG)
@@ -106,7 +136,11 @@ private fun OnboardingContent(
                 )
             }
 
-            Block("// 02 REVISIÓN MATUTINA") {
+            Block("// 02 FECHA DE NACIMIENTO (OPCIONAL)") {
+                BirthDateField(state.birthDateLabel, onBirthDate)
+            }
+
+            Block("// 03 REVISIÓN MATUTINA") {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     SelectChip("−", selected = false, onClick = { onShiftReviewTime(-1) })
                     Spacer(Modifier.width(Spacing.l))
@@ -116,7 +150,7 @@ private fun OnboardingContent(
                 }
             }
 
-            Block("// 03 TU HÁBITO PRINCIPAL (OBLIGATORIO)") {
+            Block("// 04 TU HÁBITO PRINCIPAL (OBLIGATORIO)") {
                 IsitekiTextField(value = state.habitTitle, onValueChange = onHabitTitleChange, placeholder = "Ej.: Entrenar 20 min")
                 Spacer(Modifier.height(Spacing.m))
                 ChipRow(Area.entries, { it.label() }, { it == state.habitArea }, onAreaSelect)
@@ -124,7 +158,7 @@ private fun OnboardingContent(
                 ChipRow(HabitType.entries, { it.label() }, { it == state.habitType }, onTypeSelect)
             }
 
-            Block("// 04 PLANTILLAS OPCIONALES · 1 TOQUE") {
+            Block("// 05 PLANTILLAS OPCIONALES · 1 TOQUE") {
                 state.templates.forEach { t -> TemplateRow(t, onClick = { onToggleTemplate(t.key) }) }
             }
 
@@ -174,6 +208,54 @@ private fun TemplateRow(t: TemplateItem, onClick: () -> Unit) {
         DoneBox(t.selected, size = 20.dp)
     }
 }
+
+/**
+ * Fecha de nacimiento opcional: un toque abre el selector (modo escribir, sin formas redondas) y
+ * «QUITAR» la deja vacía. Sin ella, Hoy no muestra la semana de vida.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BirthDateField(label: String?, onPick: (LocalDate?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SelectChip(label ?: "Elegir fecha", selected = label != null, onClick = { open = true })
+        if (label != null) {
+            Spacer(Modifier.width(Spacing.m))
+            SelectChip("QUITAR", selected = false, onClick = { onPick(null) })
+        }
+    }
+    if (open) {
+        val pickerState = rememberDatePickerState(initialDisplayMode = DisplayMode.Input)
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            shape = RectangleShape,
+            colors = DatePickerDefaults.colors(containerColor = IsitekiColors.Surface),
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        pickerState.selectedDateMillis?.let { onPick(utcMillisToDate(it)) }
+                        open = false
+                    },
+                    shape = RectangleShape,
+                ) { Text("ACEPTAR", color = IsitekiColors.White) }
+            },
+            dismissButton = {
+                TextButton(onClick = { open = false }, shape = RectangleShape) { Text("CANCELAR", color = IsitekiColors.Secondary) }
+            },
+        ) {
+            DatePicker(
+                state = pickerState,
+                showModeToggle = false,
+                title = null,
+                colors = DatePickerDefaults.colors(containerColor = IsitekiColors.Surface),
+            )
+        }
+    }
+}
+
+/** El selector devuelve la medianoche UTC del día elegido. */
+private fun utcMillisToDate(millis: Long): LocalDate =
+    java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneOffset.UTC).toLocalDate().toKotlinLocalDate()
 
 @Composable
 private fun Block(label: String, content: @Composable () -> Unit) {

@@ -21,10 +21,4 @@ interface ProfileRepository {
 
     /** Crea perfil, hábitos y su programación en una sola transacción. */
     suspend fun completeOnboarding(input: OnboardingInput): SetupResult
-
-    /**
-     * Si no hay perfil, crea el perfil de prueba de la Fase 3 (`DemoProfile`) con sus hábitos, en una
-     * sola transacción. Si ya hay uno, no hace nada. Se sustituye por el onboarding de la Fase 4.
-     */
-    suspend fun ensureDemoProfile()
 }
