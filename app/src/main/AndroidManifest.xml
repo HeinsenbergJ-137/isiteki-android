@@ -9,6 +9,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- «ABRIR AJUSTES» en HONOR/Huawei: pide quitar la optimización de batería de la app. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+    <!-- Enfoque (D-032): actualización en vivo de la notificación fijada en Android 16+. -->
+    <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
 
     <application
         android:name=".IsitekiApp"
@@ -35,6 +37,11 @@
         <!-- Alarmas y botones de los avisos: solo de la propia app. -->
         <receiver
             android:name=".reminders.ReminderReceiver"
+            android:exported="false" />
+
+        <!-- Alarma de fin y botones del enfoque (D-032): solo de la propia app. -->
+        <receiver
+            android:name=".reminders.FocusReceiver"
             android:exported="false" />
 
         <!-- Eventos del sistema que obligan a reprogramar los avisos. -->

@@ -19,6 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
@@ -48,6 +51,7 @@ private val SideMargin = 20.dp
 fun FocusScreen(
     onExit: (FocusExit) -> Unit,
     modifier: Modifier = Modifier,
+    askFinish: Boolean = false,
     viewModel: FocusViewModel = viewModel(factory = FocusFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -55,6 +59,14 @@ fun FocusScreen(
     DisposableEffect(view) {
         view.keepScreenOn = true
         onDispose { view.keepScreenOn = false }
+    }
+    // `TERMINAR` desde la notificación: la hoja se abre una vez (no otra al girar la pantalla).
+    var askedFinish by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(askFinish) {
+        if (askFinish && !askedFinish) {
+            askedFinish = true
+            viewModel.askFinish()
+        }
     }
     LaunchedEffect(state.exit) { state.exit?.let(onExit) }
     LaunchedEffect(state.gone) { if (state.gone) onExit(FocusExit.Closed()) }

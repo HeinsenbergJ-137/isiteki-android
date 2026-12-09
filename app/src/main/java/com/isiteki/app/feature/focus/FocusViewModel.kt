@@ -77,8 +77,11 @@ class FocusViewModel(
 
     /** `TERMINAR`: hoja `Llevas 18 min. ¿Lo marcas como hecho?`, sin reproches. */
     fun askFinish() {
-        val session = latest ?: return
-        transient.update { it.copy(confirm = confirmText(session.elapsedMinutes(dates.nowMillis()))) }
+        // Se lee la sesión guardada: desde la notificación, la pantalla aún puede estar cargando.
+        viewModelScope.launch {
+            val session = focus.observe().first() ?: return@launch
+            transient.update { it.copy(confirm = confirmText(session.elapsedMinutes(dates.nowMillis()))) }
+        }
     }
 
     fun dismissFinish() = transient.update { it.copy(confirm = null) }

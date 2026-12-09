@@ -47,8 +47,15 @@ object Routes {
 
     fun prepareMonth(month: YearMonth) = "prepare/$month"
 
-    /** Pantalla de enfoque (D-032): sin argumentos, solo hay una sesión a la vez. */
+    /** Pantalla de enfoque (D-032): sin sesión en el argumento, solo hay una a la vez. */
     const val FOCUS = "focus"
+
+    /** Argumento opcional del enfoque: abre la hoja de `TERMINAR` (desde la notificación). */
+    const val FOCUS_FINISH_ARG = "finish"
+    const val FOCUS_PATTERN = "focus?$FOCUS_FINISH_ARG={$FOCUS_FINISH_ARG}"
+
+    /** El enfoque con la hoja `Llevas N min. ¿Lo marcas como hecho?` abierta. */
+    const val FOCUS_FINISH = "focus?$FOCUS_FINISH_ARG=true"
 
     /**
      * Clave del resultado que el enfoque deja a Hoy al registrar con `HECHO` (`<hábito>|<día>`): Hoy

@@ -4,7 +4,9 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.isiteki.app.container
 import com.isiteki.app.navigation.Feature
 import com.isiteki.app.navigation.Navigator
@@ -23,8 +25,17 @@ object FocusFeature : Feature {
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
-        graph.composable(Routes.FOCUS) {
+        graph.composable(
+            Routes.FOCUS_PATTERN,
+            arguments = listOf(
+                navArgument(Routes.FOCUS_FINISH_ARG) {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+            ),
+        ) { entry ->
             FocusScreen(
+                askFinish = entry.arguments?.getBoolean(Routes.FOCUS_FINISH_ARG) ?: false,
                 onExit = { exit ->
                     when (exit) {
                         is FocusExit.Logged -> nav.backTo(Routes.TODAY, Routes.FOCUS_DONE_RESULT, Routes.focusDone(exit.habitId, exit.date))

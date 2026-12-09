@@ -28,18 +28,30 @@ class Navigator(private val controller: NavHostController) {
     /** Abre [route] encima de la actual, sin duplicarla si ya está arriba. */
     fun open(route: String) = controller.navigate(route) { launchSingleTop = true }
 
-    /** Vuelve a [route], que ya está en la pila, cerrando lo que haya encima. */
+    /**
+     * Vuelve a [route] cerrando lo que haya encima. Si no está en la pila (p. ej. una pantalla abierta
+     * desde una notificación), la abre como única pantalla.
+     */
     fun backTo(route: String) {
-        controller.popBackStack(route, inclusive = false)
+        if (!controller.popBackStack(route, inclusive = false)) openAlone(route)
     }
 
     /**
      * Vuelve a [route] dejándole [result] en su `savedStateHandle` con la clave [key] (p. ej. el
-     * aviso `Día planificado.` para Hoy). Solo si [route] es la pantalla anterior; si no, solo vuelve.
+     * aviso `Día planificado.` para Hoy). Si [route] no está en la pila, la abre con [result].
      */
     fun backTo(route: String, key: String, result: String) {
         controller.previousBackStackEntry?.takeIf { it.destination.route == route }?.savedStateHandle?.set(key, result)
-        controller.popBackStack(route, inclusive = false)
+        if (!controller.popBackStack(route, inclusive = false)) {
+            openAlone(route)
+            controller.currentBackStackEntry?.savedStateHandle?.set(key, result)
+        }
+    }
+
+    /** Abre [route] vaciando la pila. */
+    private fun openAlone(route: String) = controller.navigate(route) {
+        popUpTo(controller.graph.id) { inclusive = true }
+        launchSingleTop = true
     }
 
     /**

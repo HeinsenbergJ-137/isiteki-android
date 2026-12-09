@@ -4,7 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
+import com.isiteki.app.data.focus.AlarmFocusEndAlarm
 import com.isiteki.app.data.focus.DataStoreFocusRepository
+import com.isiteki.app.data.focus.SystemFocusPoster
 import com.isiteki.app.data.local.IsitekiDatabase
 import com.isiteki.app.data.local.RoomTransactionRunner
 import com.isiteki.app.data.local.TransactionRunner
@@ -39,10 +41,12 @@ import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
-import com.isiteki.app.domain.repository.SilentFocusNotifier
 import com.isiteki.app.domain.repository.SoundPlayer
+import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
+import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.reminders.FocusReceiver
 import com.isiteki.app.reminders.ReminderReceiver
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -75,8 +79,27 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     val focusStore: DataStoreFocusRepository by lazy { DataStoreFocusRepository(settingsDataStore) }
     val focusRepository: FocusRepository get() = focusStore
 
-    /** Notificación fijada del enfoque: llega en la etapa 2 (D-032); de momento no muestra nada. */
-    val focusNotifier: FocusNotifier = SilentFocusNotifier
+    /**
+     * Notificación fijada y alarma de fin del enfoque (D-032), con los datos y la fecha simulada de
+     * este modo (D-019).
+     */
+    val focusSync: FocusSync by lazy {
+        FocusSync(
+            focusRepository,
+            journalRepository,
+            habitLogRepository,
+            SystemFocusPoster(appContext, FocusReceiver::class.java),
+            AlarmFocusEndAlarm(appContext, FocusReceiver::class.java, mode.name),
+            dateProvider,
+            zone = { TimeZone.currentSystemDefault() },
+            offsetDays = { dateProvider.simulatedOffsetDays },
+            mode = mode.name,
+        )
+    }
+    val focusNotifier: FocusNotifier get() = focusSync
+
+    /** Empieza enfoques desde «Solo hoy» y desde `EMPEZAR` del aviso de un hábito. */
+    val startFocus: StartFocus by lazy { StartFocus(journalRepository, dayPlanRepository, focusRepository, focusNotifier, dateProvider) }
 
     /** Ajustes locales (modo duro, pistas vistas): la misma instancia de DataStore que [preferences]. */
     val settingsRepository: SettingsRepository get() = preferences

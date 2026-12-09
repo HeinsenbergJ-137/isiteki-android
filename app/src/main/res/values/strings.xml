@@ -9,4 +9,13 @@
     <string name="channel_routine_description">Revisión de la mañana y aviso de la noche.</string>
     <string name="reminder_action_done">HECHO</string>
     <string name="reminder_action_snooze">+10 MIN</string>
+    <string name="reminder_action_start">EMPEZAR</string>
+    <string name="channel_focus">Enfoque</string>
+    <string name="channel_focus_description">Cuenta atrás del enfoque en curso.</string>
+    <string name="channel_focus_end">Fin del enfoque</string>
+    <string name="channel_focus_end_description">Cuando se cumple el tiempo del enfoque.</string>
+    <string name="focus_action_pause">PAUSAR</string>
+    <string name="focus_action_resume">SEGUIR</string>
+    <string name="focus_action_finish">TERMINAR</string>
+    <string name="focus_action_extend">+5 MIN</string>
 </resources>
