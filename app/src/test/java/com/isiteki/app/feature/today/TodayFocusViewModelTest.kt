@@ -4,17 +4,16 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.domain.repository.FocusEvent
 import com.isiteki.app.domain.rules.CelebrationSound
 import com.isiteki.app.domain.rules.FocusSession
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.testing.EVERY_DAY
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
-import com.isiteki.app.testing.FakeFocusNotifier
 import com.isiteki.app.testing.FakeFocusRepository
 import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.FakeSoundPlayer
+import com.isiteki.app.testing.FocusKit
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -40,7 +39,7 @@ class TodayFocusViewModelTest {
     private val repos = db.repositories(dates)
     private val sounds = FakeSoundPlayer()
     private val focus = FakeFocusRepository()
-    private val notifier = FakeFocusNotifier()
+    private val kit = FocusKit(focus, repos, dates)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -57,7 +56,7 @@ class TodayFocusViewModelTest {
     }
 
     private fun TestScope.newViewModel(): TodayViewModel {
-        val vm = TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, FakeSettings(), sounds, dates, focus, notifier)
+        val vm = TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, FakeSettings(), sounds, dates, focus, kit.start)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm
     }
@@ -85,7 +84,7 @@ class TodayFocusViewModelTest {
         assertThat(session.habitId).isEqualTo(train)
         assertThat(session.date).isEqualTo(dec(9))
         assertThat(session.plannedMinutes).isEqualTo(30)
-        assertThat(notifier.events).containsExactly(FocusEvent.STARTED to "Entrenar")
+        assertThat(kit.poster.ongoing?.title).isEqualTo("Entrenar")
         with(vm.state.value) {
             assertThat(openFocus).isTrue()
             assertThat(solo).isNull()
@@ -97,7 +96,7 @@ class TodayFocusViewModelTest {
         focus.session.value = session.pause(session.startedAtMillis + 60_000)
         assertThat(vm.state.value.focusStrip).isEqualTo(FocusStripUi("‖ ENTRENAR", "29:00"))
 
-        focus.end(train)
+        focus.end(session.id)
         assertThat(vm.state.value.focusStrip).isNull()
     }
 
@@ -111,7 +110,7 @@ class TodayFocusViewModelTest {
         vm.startFocus()
         assertThat(focus.session.value!!.habitId).isEqualTo(train)
         assertThat(vm.state.value.openFocus).isTrue()
-        assertThat(notifier.events).isEmpty()
+        assertThat(kit.poster.calls).isEmpty()
 
         vm.openSolo(train)
         assertThat(vm.state.value.solo!!.focus!!.label).isEqualTo("VOLVER AL ENFOQUE")

@@ -1,40 +1,41 @@
 package com.isiteki.app.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
-import com.isiteki.app.domain.repository.FocusEvent
+import com.isiteki.app.domain.repository.FocusAction
 import com.isiteki.app.domain.rules.FOCUS_EXTEND_MINUTES
+import com.isiteki.app.domain.rules.FocusCommand
 import com.isiteki.app.domain.rules.FocusSession
 import com.isiteki.app.domain.rules.habitDoneText
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
-import com.isiteki.app.testing.FakeFocusEndAlarm
-import com.isiteki.app.testing.FakeFocusPoster
 import com.isiteki.app.testing.FakeFocusRepository
+import com.isiteki.app.testing.FocusKit
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
-import kotlinx.datetime.TimeZone
 import org.junit.Test
 
-// Notificación fijada y alarma de fin del enfoque (D-032, etapa 2), con fakes de Android.
+// Coordinador del enfoque (D-032, etapa 2 y revisión de Codex): notificación fijada, alarma de fin y
+// eventos caducados, con fakes de Android.
 class FocusSyncTest {
     private val db = FakeDatabase()
     private val dates = FakeDateProvider(dec(9))
     private val repos = db.repositories(dates)
     private val focus = FakeFocusRepository()
-    private val poster = FakeFocusPoster()
-    private val alarm = FakeFocusEndAlarm()
-    private val sync = FocusSync(focus, repos.journal, repos.log, poster, alarm, dates, { TimeZone.UTC }, mode = "REAL")
+    private val kit = FocusKit(focus, repos, dates)
+    private val sync = kit.sync
+    private val poster = kit.poster
+    private val alarm = kit.alarm
     private val min = 60_000L
     private val t0 = 1_800_000_000_000L
     private val end = t0 + 30 * min
 
-    /** «Entrenar» con una sesión de 30 min que empieza en [t0]. Devuelve la sesión. */
+    /** «Entrenar» con una sesión `s1` de 30 min que empieza en [t0]. Devuelve la sesión. */
     private suspend fun seed(): FocusSession {
         repos.profile.completeOnboarding(onboardingInput())
         val id = repos.habit.observeHabits().first().single().habit.id
-        return FocusSession(id, dec(9), 30, t0).also { focus.session.value = it }
+        return FocusSession(id, dec(9), 30, t0, id = "s1").also { focus.session.value = it }
     }
 
     private fun at(millis: Long) {
@@ -43,12 +44,13 @@ class FocusSyncTest {
     }
 
     @Test
-    fun `al empezar publica la notificacion fijada y programa el fin`() = runTest {
+    fun `al abrir publica la notificacion fijada y programa el fin de esa version`() = runTest {
         val s = seed()
         at(t0)
-        sync.onFocus(FocusEvent.STARTED, s, "Entrenar")
+        sync.republish()
         assertThat(poster.ongoing?.text).isEqualTo("Enfoque · termina a las 08:30")
-        assertThat(alarm.scheduled).isEqualTo(Triple(end, s.habitId, end))
+        assertThat(poster.ongoingRef).isEqualTo(s.ref)
+        assertThat(alarm.scheduled).isEqualTo(end to s.ref)
     }
 
     @Test
@@ -56,8 +58,8 @@ class FocusSyncTest {
         val s = seed()
         dates.simulatedShiftMillis = 3 * 24 * 60 * min
         at(t0)
-        sync.onFocus(FocusEvent.STARTED, s, "Entrenar")
-        assertThat(alarm.scheduled).isEqualTo(Triple(end, s.habitId, end))
+        sync.republish()
+        assertThat(alarm.scheduled).isEqualTo(end to s.ref)
         // Cambiar la fecha simulada no da la sesión por cumplida.
         dates.simulatedShiftMillis = 30 * 24 * 60 * min
         at(t0 + min)
@@ -70,64 +72,82 @@ class FocusSyncTest {
     fun `PAUSAR desde la notificacion para la sesion y cancela la alarma, SEGUIR la reprograma`() = runTest {
         val s = seed()
         at(t0 + 10 * min)
-        sync.togglePause(s.habitId)
-        assertThat(focus.session.value?.isPaused).isTrue()
+        assertThat(sync.handle(FocusAction.PAUSE, s.ref, "REAL")).isTrue()
+        val paused = focus.session.value!!
+        assertThat(paused.isPaused).isTrue()
+        assertThat(paused.revision).isEqualTo(1)
         assertThat(poster.ongoing?.text).isEqualTo("En pausa · quedan 20 min")
         assertThat(alarm.scheduled).isNull()
 
         at(t0 + 15 * min)
-        sync.togglePause(s.habitId)
+        sync.handle(FocusAction.RESUME, paused.ref, "REAL")
         assertThat(focus.session.value?.isPaused).isFalse()
         // 5 min de pausa: termina 5 min más tarde.
-        assertThat(alarm.scheduled).isEqualTo(Triple(end + 5 * min, s.habitId, end + 5 * min))
+        assertThat(alarm.scheduled).isEqualTo(end + 5 * min to focus.session.value!!.ref)
+    }
+
+    @Test
+    fun `dos PAUSAR seguidos con la misma version dejan la sesion en pausa`() = runTest {
+        val s = seed()
+        at(t0 + 10 * min)
+        sync.handle(FocusAction.PAUSE, s.ref, "REAL")
+        assertThat(sync.handle(FocusAction.PAUSE, s.ref, "REAL")).isFalse()
+        assertThat(focus.session.value!!.isPaused).isTrue()
+    }
+
+    @Test
+    fun `dos +5 MIN sobre el mismo fin suman 5, no 10`() = runTest {
+        val s = seed()
+        at(end + 2 * min)
+        sync.command(s.ref, FocusCommand.EXTEND)
+        sync.command(s.ref, FocusCommand.EXTEND)
+        assertThat(focus.session.value!!.plannedMinutes).isEqualTo(30 + FOCUS_EXTEND_MINUTES)
+        assertThat(alarm.scheduled?.first).isEqualTo(end + 7 * min)
+        assertThat(poster.end).isNull()
     }
 
     @Test
     fun `la alarma de fin sustituye la fijada por el aviso que suena`() = runTest {
         val s = seed()
         at(t0)
-        sync.onFocus(FocusEvent.STARTED, s, "Entrenar")
+        sync.republish()
         at(end)
-        sync.onAlarm(s.habitId, end, "REAL")
+        assertThat(sync.handle(FocusAction.END, s.ref, "REAL")).isTrue()
         assertThat(poster.ongoing).isNull()
         assertThat(poster.end).isEqualTo("Entrenar" to true)
+        assertThat(poster.endRef).isEqualTo(s.ref)
     }
 
     @Test
-    fun `una alarma de otros datos o de una sesion cambiada no avisa`() = runTest {
+    fun `una alarma de otros datos o de una version anterior no hace nada`() = runTest {
         val s = seed()
         at(end)
-        sync.onAlarm(s.habitId, end, "TEST")
+        assertThat(sync.handle(FocusAction.END, s.ref, "TEST")).isFalse()
         assertThat(poster.end).isNull()
 
-        focus.session.value = s.extend(end - min)
+        // `+5 MIN` antes del fin desde otra pantalla: la alarma antigua caducó.
+        focus.session.value = s.extend(end - min).copy(revision = 1)
         at(end)
-        sync.onAlarm(s.habitId, end, "REAL")
-        assertThat(poster.end).isNull()
-        // Sigue corriendo: vuelve la fijada con su fin nuevo.
-        assertThat(alarm.scheduled?.third).isEqualTo(end + FOCUS_EXTEND_MINUTES * min)
+        assertThat(sync.handle(FocusAction.END, s.ref, "REAL")).isFalse()
+        assertThat(poster.calls).isEmpty()
+        assertThat(alarm.scheduled).isNull()
     }
 
     @Test
-    fun `+5 MIN quita el aviso de fin y programa el nuevo final desde ahora`() = runTest {
+    fun `una alarma adelantada de la version en curso reprograma el fin`() = runTest {
         val s = seed()
-        at(end + 2 * min)
-        sync.onFocus(FocusEvent.FINISHED, s, "Entrenar")
-        assertThat(poster.end).isNotNull()
-
-        at(end + 2 * min)
-        sync.extend(s.habitId)
+        at(end - min)
+        sync.handle(FocusAction.END, s.ref, "REAL")
         assertThat(poster.end).isNull()
-        assertThat(poster.ongoing).isNotNull()
-        assertThat(alarm.scheduled?.first).isEqualTo(end + 7 * min)
+        assertThat(alarm.scheduled).isEqualTo(end to s.ref)
     }
 
     @Test
     fun `HECHO desde el aviso registra por la ruta de siempre y cierra la sesion`() = runTest {
         val s = seed()
         at(end)
-        sync.onAlarm(s.habitId, end, "REAL")
-        sync.done(s.habitId)
+        sync.handle(FocusAction.END, s.ref, "REAL")
+        assertThat(sync.handle(FocusAction.DONE, s.ref, "REAL")).isTrue()
         val log = db.activeLogs().single()
         assertThat(log.localDate).isEqualTo(dec(9))
         assertThat(focus.session.value).isNull()
@@ -136,10 +156,44 @@ class FocusSyncTest {
     }
 
     @Test
+    fun `un HECHO antiguo no registra ni cierra la sesion nueva del mismo habito`() = runTest {
+        val old = seed()
+        // La sesión s1 se cerró con NO y empezó otra del mismo hábito.
+        sync.close(old.id)
+        val fresh = old.copy(id = "s2", startedAtMillis = t0 + 40 * min)
+        focus.session.value = fresh
+        at(t0 + 41 * min)
+        sync.republish()
+        poster.calls.clear()
+
+        assertThat(sync.handle(FocusAction.DONE, old.ref, "REAL")).isFalse()
+        assertThat(db.activeLogs()).isEmpty()
+        assertThat(focus.session.value).isEqualTo(fresh)
+        // Sin efectos: ni se quita la notificación ni la alarma de la sesión nueva.
+        assertThat(poster.calls).isEmpty()
+        assertThat(alarm.scheduled?.second).isEqualTo(fresh.ref)
+    }
+
+    @Test
+    fun `un boton de otra sesion no cancela la notificacion de la que corre`() = runTest {
+        val s = seed()
+        at(t0 + min)
+        sync.republish()
+        poster.calls.clear()
+        val stale = s.ref.copy(sessionId = "otra")
+        listOf(FocusAction.PAUSE, FocusAction.RESUME, FocusAction.EXTEND, FocusAction.DONE, FocusAction.END).forEach {
+            assertThat(sync.handle(it, stale, "REAL")).isFalse()
+        }
+        assertThat(poster.calls).isEmpty()
+        assertThat(alarm.scheduled?.second).isEqualTo(s.ref)
+        assertThat(focus.session.value).isEqualTo(s)
+    }
+
+    @Test
     fun `HECHO con el dia ya cerrado no registra y lo dice`() = runTest {
         val s = seed()
         dates.set(dec(11))
-        sync.done(s.habitId)
+        sync.handle(FocusAction.DONE, s.ref, "REAL")
         assertThat(db.activeLogs()).isEmpty()
         assertThat(focus.session.value).isNull()
         assertThat(poster.endResult).isEqualTo("Entrenar" to "Ese día ya está cerrado.")
@@ -150,7 +204,7 @@ class FocusSyncTest {
         val s = seed()
         at(t0 + min)
         sync.republish()
-        assertThat(poster.ongoingHabit).isEqualTo(s.habitId)
+        assertThat(poster.ongoingRef).isEqualTo(s.ref)
 
         at(end + 10 * min)
         sync.republish()
@@ -160,9 +214,9 @@ class FocusSyncTest {
 
     @Test
     fun `sin sesion no queda nada publicado ni programado`() = runTest {
-        val s = seed()
+        seed()
         at(t0)
-        sync.onFocus(FocusEvent.STARTED, s, "Entrenar")
+        sync.republish()
         focus.session.value = null
         sync.republish()
         assertThat(poster.ongoing).isNull()

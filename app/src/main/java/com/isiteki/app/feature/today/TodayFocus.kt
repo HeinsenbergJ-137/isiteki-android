@@ -2,11 +2,8 @@ package com.isiteki.app.feature.today
 
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitWithSchedules
-import com.isiteki.app.domain.repository.DayPlanRepository
-import com.isiteki.app.domain.repository.FocusNotifier
 import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.Journal
-import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.rules.FocusCheck
 import com.isiteki.app.domain.rules.FocusSession
 import com.isiteki.app.domain.rules.focusMinutes
@@ -74,15 +71,7 @@ internal sealed interface FocusStart {
 }
 
 /** Empieza enfoques desde «Solo hoy» (D-032) con el caso de uso común ([StartFocus]). */
-internal class TodayFocusStarter(
-    journal: JournalRepository,
-    plans: DayPlanRepository,
-    focus: FocusRepository,
-    notifier: FocusNotifier,
-    dates: DateProvider,
-) {
-    private val startFocus = StartFocus(journal, plans, focus, notifier, dates)
-
+internal class TodayFocusStarter(private val startFocus: StartFocus) {
     /**
      * Empieza un enfoque de [habitId] hoy si el dominio lo permite. Con otra sesión en curso no
      * empieza nada: se abre la que corre, para terminarla antes.

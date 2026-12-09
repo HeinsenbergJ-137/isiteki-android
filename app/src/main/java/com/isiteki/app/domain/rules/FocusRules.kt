@@ -29,6 +29,10 @@ private const val MINUTE_MS = 60_000L
  * @property startedAtMillis inicio, en epoch ms del reloj de pared real (nunca el simulado).
  * @property pausedAtMillis inicio de la pausa en curso; `null` si corre.
  * @property pausedTotalMillis suma de las pausas ya terminadas.
+ * @property id identificador de esta sesión (UUID al empezar): distingue una sesión nueva del mismo
+ *   hábito de la anterior.
+ * @property revision sube en cada transición ([applyFocusCommand]): los eventos de una versión
+ *   anterior caducan.
  */
 data class FocusSession(
     val habitId: String,
@@ -37,13 +41,19 @@ data class FocusSession(
     val startedAtMillis: Long,
     val pausedAtMillis: Long? = null,
     val pausedTotalMillis: Long = 0,
+    val id: String = "",
+    val revision: Int = 0,
 ) {
     init {
         require(plannedMinutes > 0) { "Una sesión dura al menos 1 minuto" }
         require(pausedTotalMillis >= 0) { "Las pausas no pueden restar tiempo" }
+        require(revision >= 0) { "La revisión empieza en 0" }
     }
 
     val isPaused: Boolean get() = pausedAtMillis != null
+
+    /** Esta versión de la sesión: la llevan los botones de la notificación y la alarma. */
+    val ref: FocusRef get() = FocusRef(id, revision)
 
     private val plannedMillis: Long get() = plannedMinutes * MINUTE_MS
 
@@ -140,13 +150,17 @@ fun checkFocusStart(
 fun focusMinutes(item: HabitWithSchedules, plan: DayPlan?, date: LocalDate, oneMinute: Boolean): Int =
     if (oneMinute) FOCUS_DEBUG_MINUTES else effectiveMinutes(habitOn(item.habit, date), plan)
 
-/** Sesión nueva de [item] en [date] que empieza en [now] ([focusMinutes]). Comprobar antes con [checkFocusStart]. */
-fun newFocusSession(item: HabitWithSchedules, plan: DayPlan?, date: LocalDate, now: Long, oneMinute: Boolean): FocusSession =
+/**
+ * Sesión [id] nueva de [item] en [date] que empieza en [now] (reloj real, [focusMinutes]), en la
+ * revisión 0. Comprobar antes con [checkFocusStart].
+ */
+fun newFocusSession(item: HabitWithSchedules, plan: DayPlan?, date: LocalDate, now: Long, oneMinute: Boolean, id: String): FocusSession =
     FocusSession(
         habitId = item.habit.id,
         date = date,
         plannedMinutes = focusMinutes(item, plan, date, oneMinute),
         startedAtMillis = now,
+        id = id,
     )
 
 /**

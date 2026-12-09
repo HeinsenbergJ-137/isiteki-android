@@ -6,7 +6,6 @@ import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.Habit
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.DayPlanRepository
-import com.isiteki.app.domain.repository.FocusNotifier
 import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
@@ -24,6 +23,7 @@ import com.isiteki.app.domain.rules.planWithMinutes
 import com.isiteki.app.domain.rules.planWithTime
 import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.domain.time.DateProvider
+import com.isiteki.app.domain.usecase.StartFocus
 import com.isiteki.app.ui.components.EditorUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,13 +45,13 @@ class TodayViewModel(
     sounds: SoundPlayer,
     dates: DateProvider,
     focus: FocusRepository,
-    notifier: FocusNotifier,
+    startFocus: StartFocus,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(Transient())
     private var latestSettings = LocalSettings()
     private val celebrator = TodayCelebrator(journal, settings, sounds, transient) { latestSettings }
-    private val focusStarter = TodayFocusStarter(journal, plans, focus, notifier, dates)
+    private val focusStarter = TodayFocusStarter(startFocus)
 
     /** Hábitos vistos en el último estado (para abrir la hoja de edición). */
     private var latestHabits: List<HabitWithSchedules> = emptyList()

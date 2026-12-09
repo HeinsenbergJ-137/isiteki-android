@@ -30,7 +30,7 @@ object TodayFeature : Feature {
                 c.soundPlayer,
                 c.dateProvider,
                 c.focusRepository,
-                c.focusNotifier,
+                c.startFocus,
             )
         }
     }

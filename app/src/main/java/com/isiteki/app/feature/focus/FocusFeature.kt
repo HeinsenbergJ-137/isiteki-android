@@ -20,7 +20,7 @@ object FocusFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            FocusViewModel(c.focusRepository, c.journalRepository, c.habitLogRepository, c.focusNotifier, c.dateProvider)
+            FocusViewModel(c.focusRepository, c.journalRepository, c.focusSync, c.dateProvider)
         }
     }
 

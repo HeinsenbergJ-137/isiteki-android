@@ -2,12 +2,11 @@ package com.isiteki.app.feature.focus
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.DayPlan
-import com.isiteki.app.domain.repository.FocusEvent
 import com.isiteki.app.domain.rules.FocusSession
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
-import com.isiteki.app.testing.FakeFocusNotifier
 import com.isiteki.app.testing.FakeFocusRepository
+import com.isiteki.app.testing.FocusKit
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +33,7 @@ class FocusViewModelTest {
     private val dates = FakeDateProvider(dec(9))
     private val repos = db.repositories(dates)
     private val focus = FakeFocusRepository()
-    private val notifier = FakeFocusNotifier()
+    private val kit = FocusKit(focus, repos, dates)
     private val min = 60_000L
     private val t0 = 1_800_000_000_000L
 
@@ -48,7 +47,7 @@ class FocusViewModelTest {
     private suspend fun seed(planned: Int = 30): String {
         repos.profile.completeOnboarding(onboardingInput())
         val id = repos.habit.observeHabits().first().single().habit.id
-        focus.session.value = FocusSession(id, dec(9), planned, t0)
+        focus.session.value = FocusSession(id, dec(9), planned, t0, id = "s1")
         return id
     }
 
@@ -58,7 +57,7 @@ class FocusViewModelTest {
     }
 
     private fun TestScope.newViewModel(): FocusViewModel {
-        val vm = FocusViewModel(focus, repos.journal, repos.log, notifier, dates) { TimeZone.UTC }
+        val vm = FocusViewModel(focus, repos.journal, kit.sync, dates) { TimeZone.UTC }
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm
     }
@@ -104,8 +103,9 @@ class FocusViewModelTest {
         vm.togglePause()
         // El reloj falso suma 1 ms por lectura: 5 min, al milisegundo.
         assertThat(focus.session.value!!.pausedTotalMillis).isIn(com.google.common.collect.Range.closed(5 * min - 5, 5 * min))
-        assertThat(notifier.events.map { it.first }).containsExactly(FocusEvent.PAUSED, FocusEvent.RESUMED).inOrder()
-        assertThat(notifier.events.last().second).isEqualTo("Entrenar")
+        assertThat(focus.session.value!!.revision).isEqualTo(2)
+        assertThat(kit.poster.ongoing?.title).isEqualTo("Entrenar")
+        assertThat(kit.alarm.scheduled).isNotNull()
     }
 
     @Test
@@ -116,8 +116,11 @@ class FocusViewModelTest {
         assertThat(vm.state.value.finished).isTrue()
         assertThat(vm.state.value.countdown).isEqualTo("00:00")
         vm.dismissFinish()
-        assertThat(notifier.events.count { it.first == FocusEvent.FINISHED }).isEqualTo(1)
+        assertThat(kit.poster.calls.count { it == "showEnd" }).isEqualTo(1)
+        assertThat(kit.poster.end).isEqualTo("Entrenar" to false)
 
+        // Dos toques de `+5 MIN` sobre el mismo fin suman 5.
+        vm.extend()
         vm.extend()
         assertThat(focus.session.value!!.plannedMinutes).isEqualTo(35)
         assertThat(vm.state.value.finished).isFalse()
@@ -137,7 +140,8 @@ class FocusViewModelTest {
         assertThat(db.activeLogs()).isEmpty()
         assertThat(vm.state.value.exit).isEqualTo(FocusExit.Closed())
         assertThat(vm.state.value.gone).isFalse()
-        assertThat(notifier.events.last().first).isEqualTo(FocusEvent.ENDED)
+        assertThat(kit.poster.calls).contains("cancelOngoing")
+        assertThat(kit.alarm.scheduled).isNull()
     }
 
     @Test

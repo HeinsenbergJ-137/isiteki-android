@@ -63,20 +63,6 @@ class FocusNotificationRulesTest {
     }
 
     @Test
-    fun `una alarma de fin vale solo para la misma sesion sin cambios`() {
-        val end = t0 + 30 * min
-        assertThat(isCurrentFocusEnd(session, "h", end, end)).isTrue()
-        assertThat(isCurrentFocusEnd(session, "otro", end, end)).isFalse()
-        assertThat(isCurrentFocusEnd(null, "h", end, end)).isFalse()
-        // +5 MIN: el fin se movió, la alarma antigua no vale.
-        assertThat(isCurrentFocusEnd(session.extend(end - min), "h", end, end)).isFalse()
-        // En pausa no se cumple.
-        assertThat(isCurrentFocusEnd(session.pause(end - min), "h", end, end)).isFalse()
-        // Aún no se cumplió (reloj cambiado).
-        assertThat(isCurrentFocusEnd(session, "h", end, end - 1)).isFalse()
-    }
-
-    @Test
     fun `un dia cerrado se dice sin reproches`() {
         assertThat(focusLogNotice(LogCheck.OUT_OF_WINDOW)).isEqualTo("Ese día ya está cerrado.")
     }

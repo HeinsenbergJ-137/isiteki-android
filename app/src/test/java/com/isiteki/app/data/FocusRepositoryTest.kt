@@ -4,7 +4,10 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.data.focus.DataStoreFocusRepository
 import com.isiteki.app.domain.repository.FocusStartResult
+import com.isiteki.app.domain.rules.FocusCheck
+import com.isiteki.app.domain.rules.FocusCommand
 import com.isiteki.app.domain.rules.FocusSession
+import com.isiteki.app.domain.rules.applyFocusCommand
 import java.io.File
 import java.nio.file.Files
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +25,7 @@ class FocusRepositoryTest {
 
     private val dir: File = Files.createTempDirectory("focus").toFile()
     private val scopes = mutableListOf<CoroutineScope>()
-    private val session = FocusSession("h", LocalDate(2026, 12, 9), 45, 1_000L)
+    private val session = FocusSession("h", LocalDate(2026, 12, 9), 45, 1_000L, id = "s1")
 
     /** Un DataStore sobre el mismo archivo, como el de un proceso nuevo. */
     private fun open(): DataStoreFocusRepository {
@@ -47,15 +50,27 @@ class FocusRepositoryTest {
     }
 
     @Test
-    fun `pausar, seguir y terminar solo tocan la sesion de ese habito`() = runBlocking {
+    fun `la comprobacion final dentro de la escritura puede rechazar el arranque`() = runBlocking {
+        val repo = open()
+        assertThat(repo.start(session) { FocusCheck.LOGGED }).isEqualTo(FocusStartResult.Rejected(FocusCheck.LOGGED))
+        assertThat(repo.observe().first()).isNull()
+    }
+
+    @Test
+    fun `pausar, seguir y terminar solo tocan la version y la sesion pedidas`() = runBlocking {
         val repo = open()
         repo.start(session)
-        assertThat(repo.update("otro") { it.pause(2_000) }).isNull()
-        assertThat(repo.update("h") { it.pause(2_000) }).isEqualTo(session.copy(pausedAtMillis = 2_000))
-        assertThat(repo.update("h") { it.resume(5_000) }).isEqualTo(session.copy(pausedTotalMillis = 3_000))
-        repo.end("otro")
+        val stale = session.ref.copy(sessionId = "otra")
+        assertThat(repo.update { applyFocusCommand(it, stale, FocusCommand.PAUSE, 2_000) }).isNull()
+        val paused = repo.update { applyFocusCommand(it, session.ref, FocusCommand.PAUSE, 2_000) }
+        assertThat(paused).isEqualTo(session.copy(pausedAtMillis = 2_000, revision = 1))
+        // Un segundo PAUSAR con la versión vieja no cambia nada.
+        assertThat(repo.update { applyFocusCommand(it, session.ref, FocusCommand.PAUSE, 3_000) }).isNull()
+        val resumed = repo.update { applyFocusCommand(it, paused!!.ref, FocusCommand.RESUME, 5_000) }
+        assertThat(resumed).isEqualTo(session.copy(pausedTotalMillis = 3_000, revision = 2))
+        repo.end("otra")
         assertThat(repo.observe().first()).isNotNull()
-        repo.end("h")
+        repo.end("s1")
         assertThat(repo.observe().first()).isNull()
     }
 
@@ -64,7 +79,7 @@ class FocusRepositoryTest {
         val paused = session.pause(10_000)
         open().apply {
             start(session)
-            update("h") { paused }
+            update { paused }
         }
         scopes.forEach { it.cancel() }
         assertThat(open().observe().first()).isEqualTo(paused)

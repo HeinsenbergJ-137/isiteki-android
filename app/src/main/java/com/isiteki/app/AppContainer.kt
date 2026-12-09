@@ -30,7 +30,6 @@ import com.isiteki.app.debugtools.createDebugTools
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.DebugTools
-import com.isiteki.app.domain.repository.FocusNotifier
 import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
@@ -88,17 +87,16 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             focusRepository,
             journalRepository,
             habitLogRepository,
-            SystemFocusPoster(appContext, FocusReceiver::class.java),
+            SystemFocusPoster(appContext, FocusReceiver::class.java, mode.name),
             AlarmFocusEndAlarm(appContext, FocusReceiver::class.java, mode.name),
             dateProvider,
             zone = { TimeZone.currentSystemDefault() },
             mode = mode.name,
         )
     }
-    val focusNotifier: FocusNotifier get() = focusSync
 
     /** Empieza enfoques desde «Solo hoy» y desde `EMPEZAR` del aviso de un hábito. */
-    val startFocus: StartFocus by lazy { StartFocus(journalRepository, dayPlanRepository, focusRepository, focusNotifier, dateProvider) }
+    val startFocus: StartFocus by lazy { StartFocus(journalRepository, dayPlanRepository, focusRepository, focusSync, dateProvider) }
 
     /** Ajustes locales (modo duro, pistas vistas): la misma instancia de DataStore que [preferences]. */
     val settingsRepository: SettingsRepository get() = preferences

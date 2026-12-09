@@ -18,6 +18,7 @@ import com.isiteki.app.R
 import com.isiteki.app.domain.repository.FocusNotificationPoster
 import com.isiteki.app.domain.rules.FOCUS_END_TEXT
 import com.isiteki.app.domain.rules.FocusNotificationView
+import com.isiteki.app.domain.rules.FocusRef
 
 /**
  * Notificaciones del enfoque (D-032). Canal `enfoque` (importancia baja: no suena en cada cambio)
@@ -27,8 +28,9 @@ import com.isiteki.app.domain.rules.FocusNotificationView
  * sonido de un canal no cambia después de crearlo, así que no puede ser el canal `habitos`.
  *
  * @param receiver el receptor de los botones (`PAUSAR`/`SEGUIR`, `HECHO`, `+5 MIN`).
+ * @param mode modo de datos que publica (D-019): viaja en cada botón con la versión de la sesión.
  */
-class SystemFocusPoster(context: Context, private val receiver: Class<*>) : FocusNotificationPoster {
+class SystemFocusPoster(context: Context, private val receiver: Class<*>, private val mode: String) : FocusNotificationPoster {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
 
@@ -49,9 +51,10 @@ class SystemFocusPoster(context: Context, private val receiver: Class<*>) : Focu
         manager.createNotificationChannels(listOf(ongoing, end))
     }
 
-    override fun showOngoing(habitId: String, view: FocusNotificationView) {
+    override fun showOngoing(ref: FocusRef, view: FocusNotificationView) {
         ensureChannels()
         val toggle = if (view.paused) R.string.focus_action_resume else R.string.focus_action_pause
+        val command = if (view.paused) FocusIntents.ACTION_RESUME else FocusIntents.ACTION_PAUSE
         val builder = NotificationCompat.Builder(appContext, CHANNEL_FOCUS)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(Color.BLACK)
@@ -62,16 +65,12 @@ class SystemFocusPoster(context: Context, private val receiver: Class<*>) : Focu
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setShowWhen(!view.paused)
-            .setContentIntent(FocusIntents.openApp(appContext, FocusIntents.OPEN, habitId))
-            .addAction(
-                0,
-                appContext.getString(toggle),
-                FocusIntents.actionIntent(appContext, receiver, FocusIntents.ACTION_TOGGLE, habitId),
-            )
+            .setContentIntent(FocusIntents.openApp(appContext, FocusIntents.OPEN, ref.sessionId))
+            .addAction(0, appContext.getString(toggle), action(command, ref))
             .addAction(
                 0,
                 appContext.getString(R.string.focus_action_finish),
-                FocusIntents.openApp(appContext, FocusIntents.FINISH, habitId),
+                FocusIntents.openApp(appContext, FocusIntents.FINISH, ref.sessionId),
             )
         if (!view.paused) {
             builder.setWhen(view.realEndsAtMillis).setUsesChronometer(true).setChronometerCountDown(true)
@@ -82,7 +81,7 @@ class SystemFocusPoster(context: Context, private val receiver: Class<*>) : Focu
 
     override fun cancelOngoing() = manager.cancel(FocusIntents.ONGOING_ID)
 
-    override fun showEnd(habitId: String, title: String, sound: Boolean) {
+    override fun showEnd(ref: FocusRef, title: String, sound: Boolean) {
         ensureChannels()
         val notification = NotificationCompat.Builder(appContext, CHANNEL_END)
             .setSmallIcon(R.drawable.ic_notification)
@@ -94,9 +93,9 @@ class SystemFocusPoster(context: Context, private val receiver: Class<*>) : Focu
             .setOnlyAlertOnce(true)
             .setSilent(!sound)
             .setAutoCancel(true)
-            .setContentIntent(FocusIntents.openApp(appContext, FocusIntents.OPEN, habitId))
-            .addAction(0, appContext.getString(R.string.reminder_action_done), action(FocusIntents.ACTION_DONE, habitId))
-            .addAction(0, appContext.getString(R.string.focus_action_extend), action(FocusIntents.ACTION_EXTEND, habitId))
+            .setContentIntent(FocusIntents.openApp(appContext, FocusIntents.OPEN, ref.sessionId))
+            .addAction(0, appContext.getString(R.string.reminder_action_done), action(FocusIntents.ACTION_DONE, ref))
+            .addAction(0, appContext.getString(R.string.focus_action_extend), action(FocusIntents.ACTION_EXTEND, ref))
             .build()
         post(FocusIntents.END_ID, notification)
     }
@@ -133,7 +132,7 @@ class SystemFocusPoster(context: Context, private val receiver: Class<*>) : Focu
         view.shortText?.let(builder::setShortCriticalText)
     }
 
-    private fun action(action: String, habitId: String) = FocusIntents.actionIntent(appContext, receiver, action, habitId)
+    private fun action(action: String, ref: FocusRef) = FocusIntents.actionIntent(appContext, receiver, action, mode, ref)
 
     private fun post(id: Int, notification: Notification) {
         // En Android 12 o anterior, ContextCompat responde según «notificaciones activadas».

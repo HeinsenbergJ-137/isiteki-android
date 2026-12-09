@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.FocusStartResult
+import com.isiteki.app.domain.rules.FocusCheck
 import com.isiteki.app.domain.rules.FocusSession
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -24,30 +25,32 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
 
     override fun observe(): Flow<FocusSession?> = dataStore.data.map(::read).distinctUntilChanged()
 
-    override suspend fun start(session: FocusSession): FocusStartResult {
+    override suspend fun start(session: FocusSession, recheck: suspend () -> FocusCheck): FocusStartResult {
         var result: FocusStartResult = FocusStartResult.Started(session)
         dataStore.edit { prefs ->
             val current = read(prefs)
-            if (current != null) {
-                result = FocusStartResult.Busy(current)
-            } else {
-                write(prefs, session)
+            result = when {
+                current != null -> FocusStartResult.Busy(current)
+                else -> when (val check = recheck()) {
+                    FocusCheck.OK -> FocusStartResult.Started(session).also { write(prefs, session) }
+                    else -> FocusStartResult.Rejected(check)
+                }
             }
         }
         return result
     }
 
-    override suspend fun update(habitId: String, change: (FocusSession) -> FocusSession): FocusSession? {
+    override suspend fun update(change: (FocusSession) -> FocusSession?): FocusSession? {
         var updated: FocusSession? = null
         dataStore.edit { prefs ->
-            val current = read(prefs)?.takeIf { it.habitId == habitId } ?: return@edit
-            updated = change(current).also { write(prefs, it) }
+            val current = read(prefs) ?: return@edit
+            updated = change(current)?.also { write(prefs, it) }
         }
         return updated
     }
 
-    override suspend fun end(habitId: String) {
-        dataStore.edit { prefs -> if (read(prefs)?.habitId == habitId) clear(prefs) }
+    override suspend fun end(sessionId: String) {
+        dataStore.edit { prefs -> if (read(prefs)?.id == sessionId) clear(prefs) }
     }
 
     override fun observeOneMinute(): Flow<Boolean> = dataStore.data.map { it[ONE_MINUTE] ?: false }.distinctUntilChanged()
@@ -57,14 +60,19 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         dataStore.edit { it[ONE_MINUTE] = enabled }
     }
 
-    /** La sesión guardada; si falta un campo o es ilegible, ninguna. */
+    /**
+     * La sesión guardada; si falta un campo o es ilegible, ninguna. Una sesión guardada antes de
+     * tener id (rama sin fusionar) toma uno fijo derivado de su inicio.
+     */
     private fun read(prefs: Preferences): FocusSession? {
         val habitId = prefs[HABIT_ID] ?: return null
         val date = prefs[DATE]?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
         val planned = prefs[PLANNED]?.takeIf { it > 0 } ?: return null
         val started = prefs[STARTED] ?: return null
         val pausedTotal = prefs[PAUSED_TOTAL]?.takeIf { it >= 0 } ?: 0L
-        return FocusSession(habitId, date, planned, started, prefs[PAUSED_AT], pausedTotal)
+        val id = prefs[SESSION_ID] ?: "legacy-$started"
+        val revision = prefs[REVISION]?.takeIf { it >= 0 } ?: 0
+        return FocusSession(habitId, date, planned, started, prefs[PAUSED_AT], pausedTotal, id, revision)
     }
 
     private fun write(prefs: MutablePreferences, s: FocusSession) {
@@ -73,6 +81,8 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         prefs[PLANNED] = s.plannedMinutes
         prefs[STARTED] = s.startedAtMillis
         prefs[PAUSED_TOTAL] = s.pausedTotalMillis
+        prefs[SESSION_ID] = s.id
+        prefs[REVISION] = s.revision
         val pausedAt = s.pausedAtMillis
         if (pausedAt == null) prefs.remove(PAUSED_AT) else prefs[PAUSED_AT] = pausedAt
     }
@@ -81,6 +91,8 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         listOf(HABIT_ID, DATE).forEach { prefs.remove(it) }
         prefs.remove(PLANNED)
         listOf(STARTED, PAUSED_AT, PAUSED_TOTAL).forEach { prefs.remove(it) }
+        prefs.remove(SESSION_ID)
+        prefs.remove(REVISION)
     }
 
     private companion object {
@@ -90,6 +102,8 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         val STARTED = longPreferencesKey("focus_started_at")
         val PAUSED_AT = longPreferencesKey("focus_paused_at")
         val PAUSED_TOTAL = longPreferencesKey("focus_paused_total")
+        val SESSION_ID = stringPreferencesKey("focus_session_id")
+        val REVISION = intPreferencesKey("focus_revision")
         val ONE_MINUTE = booleanPreferencesKey("debug_focus_one_minute")
     }
 }

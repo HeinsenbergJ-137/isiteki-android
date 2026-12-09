@@ -64,17 +64,6 @@ fun shouldSoundFocusEnd(session: FocusSession, now: Long): Boolean =
     session.isFinished(now) && !session.isPaused && now - session.endsAt(now) < FOCUS_END_SOUND_GRACE_MS
 
 /**
- * Si una alarma de fin programada para [scheduledEndsAt] sigue valiendo para [session] en [now]: la
- * misma sesión (sin pausa ni `+5 MIN` después) y el tiempo ya cumplido.
- */
-fun isCurrentFocusEnd(session: FocusSession?, habitId: String, scheduledEndsAt: Long, now: Long): Boolean =
-    session != null &&
-        session.habitId == habitId &&
-        !session.isPaused &&
-        session.endsAt(now) == scheduledEndsAt &&
-        session.isFinished(now)
-
-/**
  * Aviso cuando `HECHO` no puede registrar la sesión (D-016): el día de la sesión ya no admite marcas.
  * Lo usan la pantalla de enfoque y la notificación.
  */

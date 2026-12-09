@@ -1,34 +1,59 @@
 package com.isiteki.app.domain.usecase
 
 import com.isiteki.app.domain.repository.DoneResult
+import com.isiteki.app.domain.repository.FocusAction
 import com.isiteki.app.domain.repository.FocusEndAlarm
-import com.isiteki.app.domain.repository.FocusEvent
 import com.isiteki.app.domain.repository.FocusNotificationPoster
-import com.isiteki.app.domain.repository.FocusNotifier
 import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.rules.FocusCommand
+import com.isiteki.app.domain.rules.FocusRef
 import com.isiteki.app.domain.rules.FocusSession
 import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.applyFocusCommand
 import com.isiteki.app.domain.rules.focusLogNotice
 import com.isiteki.app.domain.rules.focusNotificationView
 import com.isiteki.app.domain.rules.habitDoneConfirmation
 import com.isiteki.app.domain.rules.habitOn
+import com.isiteki.app.domain.rules.isCurrentFocus
 import com.isiteki.app.domain.rules.isCurrentFocusEnd
+import com.isiteki.app.domain.rules.isSameFocus
 import com.isiteki.app.domain.rules.shouldSoundFocusEnd
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 
+/** Resultado de `HECHO` en una sesión de enfoque. */
+sealed interface FocusDone {
+    /** La sesión en curso ya no es la que se veía: no se hizo nada. */
+    data object Stale : FocusDone
+
+    data class Logged(val habitId: String, val date: LocalDate, val minutes: Int) : FocusDone
+
+    data object AlreadyDone : FocusDone
+
+    /** El hábito ya no existe: la sesión se cerró sin registrar. */
+    data object UnknownHabit : FocusDone
+
+    /** El día no admite la marca ([reason]): la sesión se cierra, salvo con `FUTURE` (reloj atrás). */
+    data class Rejected(val reason: LogCheck) : FocusDone
+}
+
 /**
- * Notificación fijada y alarma de fin del enfoque (D-032, etapa 2). Es el [FocusNotifier] de la app:
- * la pantalla de enfoque y Hoy lo llaman en cada cambio, y los botones de la notificación y la
- * alarma entran por sus funciones. Sin servicio en primer plano: la cuenta atrás la lleva el sistema
- * (cronómetro) y una alarma exacta (D-029) avisa del final.
+ * Coordinador del enfoque (D-032): la única puerta para cambiar la sesión y lo que Android muestra
+ * de ella. La pantalla de enfoque, Hoy (con [StartFocus]), el receptor de la notificación y la
+ * alarma, y la app al abrirse pasan por aquí. Un [Mutex] ordena cada transición: primero la
+ * escritura en DataStore y después la alarma y la notificación de esa misma versión, sin que otra
+ * transición se cuele entre medias (revisión de Codex 2). Sin servicio en primer plano: la cuenta
+ * atrás la lleva el sistema (cronómetro) y una alarma exacta (D-029) avisa del final.
  *
- * Usa los datos del modo activo (D-019). La sesión vive en el reloj real (la fecha simulada solo da
- * el día del registro), así que la alarma se programa en su fin tal cual y lleva el [mode] para
- * descartarse si suena en otros datos.
+ * Los eventos de las notificaciones y la alarma llevan la versión que vieron ([FocusRef]) y el
+ * [mode] de datos (D-019): si caducaron (otra sesión u otra revisión) o son de otros datos, se
+ * descartan sin efectos (Codex 1). La sesión vive en el reloj real: la alarma se programa en su fin.
  */
 class FocusSync(
     private val focus: FocusRepository,
@@ -39,95 +64,142 @@ class FocusSync(
     private val dates: DateProvider,
     private val zone: () -> TimeZone,
     val mode: String = RescheduleReminders.DEFAULT_MODE,
-) : FocusNotifier {
+) {
+    private val lock = Mutex()
 
-    override fun onFocus(event: FocusEvent, session: FocusSession, habitTitle: String) {
-        val now = dates.realNowMillis()
-        when (event) {
-            FocusEvent.STARTED, FocusEvent.RESUMED, FocusEvent.EXTENDED, FocusEvent.PAUSED -> {
-                poster.cancelEnd()
-                publish(session, habitTitle, now)
-            }
-            FocusEvent.FINISHED -> showEnd(session, habitTitle, shouldSoundFocusEnd(session, now))
-            FocusEvent.ENDED -> clear()
-        }
+    /** Lo que solo se hace con el turno tomado ([exclusive]). */
+    inner class Turn internal constructor() {
+        /** Publica [session] recién empezada (hábito [title]): notificación fijada y alarma de fin. */
+        fun publishStarted(session: FocusSession, title: String) = publishFresh(session, title, dates.realNowMillis())
     }
+
+    private val turn = Turn()
+
+    /** Ejecuta [block] en exclusiva con las demás transiciones. [block] no puede volver a llamar a esta clase. */
+    suspend fun <T> exclusive(block: suspend Turn.() -> T): T = lock.withLock { turn.block() }
 
     /**
      * Vuelve a publicar lo que toca para la sesión guardada (al abrir la app, tras reiniciar el
-     * móvil): si se quitó la notificación deslizándola, la sesión sigue y la notificación vuelve.
+     * móvil): si se quitó la notificación deslizándola, la sesión sigue y la notificación vuelve. Va
+     * en turno: nunca limpia una sesión que otro acaba de empezar.
      */
-    suspend fun republish() {
-        val session = focus.observe().first() ?: return clear()
+    suspend fun republish() = lock.withLock {
+        val session = current() ?: return@withLock clear()
         val now = dates.realNowMillis()
         val title = title(session)
         if (session.isFinished(now)) showEnd(session, title, sound = false) else publish(session, title, now)
     }
 
     /**
-     * Suena la alarma de fin de la sesión de [habitId] que terminaba en [endsAt], programada con los
-     * datos de [mode]. Si es de otros datos o la sesión cambió (pausa, `+5 MIN`, cerrada), se ignora.
+     * Evento de una notificación o de la alarma, para la versión [ref] y con los datos de [mode].
+     * Devuelve si se aplicó: uno caducado o de otros datos no hace nada.
      */
-    suspend fun onAlarm(habitId: String, endsAt: Long, mode: String) {
-        if (mode != this.mode) return
-        val session = focus.observe().first()
-        val now = dates.realNowMillis()
-        if (isCurrentFocusEnd(session, habitId, endsAt, now) && session != null) {
-            poster.cancelOngoing()
-            poster.showEnd(session.habitId, title(session), sound = true)
-        } else if (session != null && session.habitId == habitId) {
-            // La sesión sigue corriendo (alarma adelantada o reloj cambiado): se vuelve a programar.
-            republish()
+    suspend fun handle(action: FocusAction, ref: FocusRef, mode: String): Boolean {
+        if (mode != this.mode) return false
+        return when (action) {
+            FocusAction.END -> onAlarm(ref)
+            FocusAction.PAUSE -> command(ref, FocusCommand.PAUSE) != null
+            FocusAction.RESUME -> command(ref, FocusCommand.RESUME) != null
+            FocusAction.EXTEND -> command(ref, FocusCommand.EXTEND) != null
+            FocusAction.DONE -> doneFromNotice(ref)
         }
-    }
-
-    /** `PAUSAR` / `SEGUIR` desde la notificación. */
-    suspend fun togglePause(habitId: String) {
-        val now = dates.realNowMillis()
-        val changed = focus.update(habitId) { if (it.isPaused) it.resume(now) else it.pause(now) } ?: return clear()
-        onFocus(if (changed.isPaused) FocusEvent.PAUSED else FocusEvent.RESUMED, changed, title(changed))
-    }
-
-    /** `+5 MIN` desde el aviso de fin. */
-    suspend fun extend(habitId: String) {
-        val now = dates.realNowMillis()
-        val changed = focus.update(habitId) { it.extend(now) } ?: return clear()
-        onFocus(FocusEvent.EXTENDED, changed, title(changed))
     }
 
     /**
-     * `HECHO` desde el aviso de fin: registra por la ruta de siempre (`markDone`: `checkLog` y minutos
-     * efectivos congelados, D-015) en el día de la sesión y la cierra. El aviso pasa a `Hecho. +45 min`.
-     * Si el día aún no llegó (reloj atrás), la sesión sigue.
+     * `PAUSAR`, `SEGUIR` o `+5 MIN` pedido viendo la versión [ref] ([applyFocusCommand]). Devuelve la
+     * sesión nueva y la publica, o `null` si no se aplicó (sin efectos).
      */
-    suspend fun done(habitId: String) {
-        val session = focus.observe().first()?.takeIf { it.habitId == habitId } ?: return clear()
-        val title = title(session)
-        val text = when (val result = logs.markDone(habitId, session.date)) {
-            is DoneResult.Created -> habitDoneConfirmation(result.minutes)
-            DoneResult.AlreadyDone -> habitDoneConfirmation(null)
-            DoneResult.UnknownHabit -> null
-            is DoneResult.Rejected -> {
-                if (result.reason == LogCheck.FUTURE) return poster.showEndResult(title, focusLogNotice(result.reason))
-                focusLogNotice(result.reason)
-            }
-        }
-        focus.end(habitId)
+    suspend fun command(ref: FocusRef, command: FocusCommand): FocusSession? = lock.withLock {
+        val now = dates.realNowMillis()
+        val changed = focus.update { applyFocusCommand(it, ref, command, now) } ?: return@withLock null
+        publishFresh(changed, title(changed), now)
+        changed
+    }
+
+    /** El tiempo de la versión [ref] se cumplió con la pantalla de enfoque abierta: aviso de fin. */
+    suspend fun onFinished(ref: FocusRef) = lock.withLock {
+        val session = current() ?: return@withLock
+        val now = dates.realNowMillis()
+        if (isCurrentFocusEnd(session, ref, now)) showEnd(session, title(session), shouldSoundFocusEnd(session, now))
+    }
+
+    /**
+     * `HECHO` desde la app en la sesión [sessionId]: registra por la ruta de siempre (`markDone`:
+     * `checkLog` y minutos efectivos congelados, D-015) en el día de la sesión y la cierra.
+     */
+    suspend fun done(sessionId: String): FocusDone = lock.withLock {
+        val session = current()?.takeIf { isSameFocus(it, sessionId) } ?: return@withLock FocusDone.Stale
+        markDone(session)
+    }
+
+    /** `NO`: cierra la sesión [sessionId] sin registrar. `false` si la sesión en curso es otra. */
+    suspend fun close(sessionId: String): Boolean = lock.withLock {
+        if (!isSameFocus(current(), sessionId)) return@withLock false
+        focus.end(sessionId)
         clear()
+        true
+    }
+
+    /** Alarma de fin: avisa si es la versión en curso y se cumplió; si aún no (reloj cambiado), reprograma. */
+    private suspend fun onAlarm(ref: FocusRef): Boolean = lock.withLock {
+        val session = current()?.takeIf { isCurrentFocus(it, ref) } ?: return@withLock false
+        val now = dates.realNowMillis()
+        val title = title(session)
+        if (isCurrentFocusEnd(session, ref, now)) {
+            poster.cancelOngoing()
+            poster.showEnd(ref, title, sound = true)
+        } else {
+            publish(session, title, now)
+        }
+        true
+    }
+
+    /** `HECHO` del aviso de fin de la versión [ref]. El aviso pasa a `Hecho. +45 min` o al motivo. */
+    private suspend fun doneFromNotice(ref: FocusRef): Boolean = lock.withLock {
+        val session = current()?.takeIf { isCurrentFocus(it, ref) } ?: return@withLock false
+        val title = title(session)
+        val text = when (val result = markDone(session)) {
+            is FocusDone.Logged -> habitDoneConfirmation(result.minutes)
+            FocusDone.AlreadyDone -> habitDoneConfirmation(null)
+            FocusDone.UnknownHabit, FocusDone.Stale -> null
+            is FocusDone.Rejected -> focusLogNotice(result.reason)
+        }
         text?.let { poster.showEndResult(title, it) }
+        true
+    }
+
+    /** Registra [session] y la cierra; con un día que aún no llega (reloj atrás), sigue. Solo en turno. */
+    private suspend fun markDone(session: FocusSession): FocusDone {
+        val result = when (val r = logs.markDone(session.habitId, session.date)) {
+            is DoneResult.Created -> FocusDone.Logged(session.habitId, session.date, r.minutes)
+            DoneResult.AlreadyDone -> FocusDone.AlreadyDone
+            DoneResult.UnknownHabit -> FocusDone.UnknownHabit
+            is DoneResult.Rejected -> FocusDone.Rejected(r.reason)
+        }
+        if (result != FocusDone.Rejected(LogCheck.FUTURE)) {
+            focus.end(session.id)
+            clear()
+        }
+        return result
+    }
+
+    /** Publica una versión nueva: quita el aviso de fin anterior y pone la fijada. */
+    private fun publishFresh(session: FocusSession, title: String, now: Long) {
+        poster.cancelEnd()
+        publish(session, title, now)
     }
 
     private fun publish(session: FocusSession, title: String, now: Long) {
         if (session.isFinished(now)) return showEnd(session, title, sound = false)
         val view = focusNotificationView(session, title, now, zone())
-        poster.showOngoing(session.habitId, view)
-        if (session.isPaused) alarm.cancel() else alarm.schedule(view.realEndsAtMillis, session.habitId, session.endsAt(now))
+        poster.showOngoing(session.ref, view)
+        if (session.isPaused) alarm.cancel() else alarm.schedule(view.realEndsAtMillis, session.ref)
     }
 
     private fun showEnd(session: FocusSession, title: String, sound: Boolean) {
         alarm.cancel()
         poster.cancelOngoing()
-        poster.showEnd(session.habitId, title, sound)
+        poster.showEnd(session.ref, title, sound)
     }
 
     private fun clear() {
@@ -135,6 +207,8 @@ class FocusSync(
         poster.cancelOngoing()
         poster.cancelEnd()
     }
+
+    private suspend fun current(): FocusSession? = focus.observe().first()
 
     private suspend fun title(session: FocusSession): String = journal.observe().first().habits
         .firstOrNull { it.habit.id == session.habitId }

@@ -162,8 +162,8 @@ class FocusRulesTest {
         assertThat(focusMinutes(prepared, null, dec9, oneMinute = false)).isEqualTo(30)
         assertThat(focusMinutes(prepared, null, LocalDate(2026, 12, 8), oneMinute = false)).isEqualTo(45)
 
-        val s = newFocusSession(item, null, dec9, t0, oneMinute = false)
-        assertThat(s).isEqualTo(FocusSession("h", dec9, 45, t0))
+        val s = newFocusSession(item, null, dec9, t0, oneMinute = false, id = "s1")
+        assertThat(s).isEqualTo(FocusSession("h", dec9, 45, t0, id = "s1"))
     }
 
     @Test
