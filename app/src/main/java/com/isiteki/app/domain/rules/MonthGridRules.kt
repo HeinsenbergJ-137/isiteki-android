@@ -1,5 +1,6 @@
 package com.isiteki.app.domain.rules
 
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitType
@@ -7,6 +8,7 @@ import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
+import kotlinx.datetime.yearMonth
 
 // Cuadrícula de Mes al estilo del método (D-031, sustituye a la de D-008): días en filas, hábitos en
 // columnas agrupadas por tipo. Funciones puras.
@@ -82,13 +84,14 @@ fun monthCells(
 }
 
 /**
- * Si [item] sale en [month]: dado de alta antes de fin de mes y sin archivar antes de que empiece.
- * Uno archivado el mismo día de su alta no existió nunca y no sale.
+ * Si [item] sale en [month]: activo algún día del mes **o** con un registro visible en él (hasta
+ * [today], D-011). Así no se pierde la columna de un hábito con progreso real que se archivó el mismo
+ * día de su alta o de su registro. Uno dado de alta y archivado el mismo día sin registros no
+ * existió nunca y no sale.
  */
-fun isInMonth(item: HabitWithSchedules, month: YearMonth): Boolean {
-    val h = item.habit
-    return h.createdOn <= month.lastDay && (h.archivedOn == null || h.archivedOn > maxOf(month.firstDay, h.createdOn))
-}
+fun isInMonth(item: HabitWithSchedules, month: YearMonth, logs: Collection<HabitLog>, today: LocalDate): Boolean =
+    month.days.any { isActiveOn(item, it) } ||
+        logs.any { it.habitId == item.habit.id && it.localDate.yearMonth == month && it.localDate <= today }
 
 /**
  * Día con el que se rotula [month] visto desde [today] (nombre, tipo y valores de las columnas, D-031):
@@ -108,19 +111,25 @@ data class MonthColumnGroup(val type: HabitType, val habits: List<HabitWithSched
  * vacíos no salen. Cada hábito va con sus valores de [monthReferenceDate] (`on`, D-031): un cambio
  * preparado para el día 1 ya rotula el mes que empieza ese día, y no el anterior.
  */
-fun monthColumnGroups(habits: Collection<HabitWithSchedules>, month: YearMonth, today: LocalDate): List<MonthColumnGroup> {
+fun monthColumnGroups(
+    habits: Collection<HabitWithSchedules>,
+    month: YearMonth,
+    logs: Collection<HabitLog>,
+    today: LocalDate,
+): List<MonthColumnGroup> {
     val reference = monthReferenceDate(month, today)
-    val shown = habits.filter { isInMonth(it, month) }.map { it.on(reference) }
+    val shown = habits.filter { isInMonth(it, month, logs, today) }.map { it.on(reference) }
     return MONTH_GROUP_ORDER.mapNotNull { type ->
         shown.filter { it.habit.type == type }.sortedWith(habitOrder).takeIf { it.isNotEmpty() }?.let { MonthColumnGroup(type, it) }
     }
 }
 
 /**
- * `% este mes` de [item] (hoja del hábito) a partir de sus [cells] de [month]: cumplidos / (cumplidos
+ * `% este mes` de [item] (hoja del hábito) a partir de sus [cells] de [month], **solo sobre los días
+ * en que tuvo días fijos** (D-031, decisión del equipo «% de los días fijos»): cumplidos / (cumplidos
  * + días cerrados que tocaban), con los quitados cerrados como no cumplidos (quitar no libra, D-028).
- * Los pendientes y futuros no cuentan. `null` sin días cerrados que tocaran, o si el hábito fue
- * semanal algún día del mes (un semanal nunca falla un día concreto).
+ * Los pendientes, los futuros y los días en que era semanal no cuentan. `null` sin días cerrados que
+ * tocaran: entre ellos, si fue semanal todo el mes ([isWeeklyAllMonth]: se muestran las veces).
  */
 fun monthPercent(
     item: HabitWithSchedules,
@@ -131,12 +140,19 @@ fun monthPercent(
 ): Int? {
     val days = month.days.toList()
     require(cells.size == days.size) { "Una celda por día del mes" }
-    if (days.any { isWeeklyOn(item, it) }) return null
+    val fixed = days.indices.filter { cadenceOn(item, days[it]) is Cadence.Days }
     val closed = { i: Int -> days[i] <= today && !isDayOpen(days[i], today, reviewedDates) }
-    val due = cells.indices.count { i ->
+    val due = fixed.count { i ->
         cells[i] == MonthCell.DONE || cells[i] == MonthCell.MISSED || (cells[i] == MonthCell.SKIPPED && closed(i))
     }
-    return if (due == 0) null else Math.round(cells.count { it == MonthCell.DONE } * 100f / due)
+    val done = fixed.count { cells[it] == MonthCell.DONE }
+    return if (due == 0) null else Math.round(done * 100f / due)
+}
+
+/** Si [item] fue semanal todos los días del mes en que estuvo activo (y alguno lo estuvo). */
+fun isWeeklyAllMonth(item: HabitWithSchedules, month: YearMonth): Boolean {
+    val cadences = month.days.mapNotNull { cadenceOn(item, it) }.toList()
+    return cadences.isNotEmpty() && cadences.all { it is Cadence.TimesPerWeek }
 }
 
 /** Por qué no se puede escribir «lo mejor del día» de un día. */

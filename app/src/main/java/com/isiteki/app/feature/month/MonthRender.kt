@@ -21,6 +21,7 @@ import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.habitOrder
 import com.isiteki.app.domain.rules.isArchivedBy
 import com.isiteki.app.domain.rules.isMonthPlanEditable
+import com.isiteki.app.domain.rules.isWeeklyAllMonth
 import com.isiteki.app.domain.rules.lifeWeeks
 import com.isiteki.app.domain.rules.monthCells
 import com.isiteki.app.domain.rules.monthColumnCadence
@@ -31,6 +32,7 @@ import com.isiteki.app.domain.rules.monthReferenceDate
 import com.isiteki.app.domain.rules.on
 import com.isiteki.app.domain.rules.prepareMonthOffer
 import com.isiteki.app.domain.rules.sleepByWakeDate
+import com.isiteki.app.domain.rules.timesThisMonth
 import com.isiteki.app.domain.rules.upcomingChange
 import com.isiteki.app.ui.dayLetter
 import com.isiteki.app.ui.formatDay
@@ -57,7 +59,7 @@ internal data class MonthSources(
 internal class MonthGridData(sources: MonthSources, val month: YearMonth) {
     val today: LocalDate = sources.journal.today
     val reviewed: Set<LocalDate> = sources.journal.reviews.map { it.reviewedDate }.toSet()
-    val groups = monthColumnGroups(sources.journal.habits, month, today)
+    val groups = monthColumnGroups(sources.journal.habits, month, sources.journal.logs, today)
     val columns: List<HabitWithSchedules> = groups.flatMap { it.habits }
     val days: List<LocalDate> = month.days.toList()
     val cells: Map<String, List<MonthCell>> = columns.associate {
@@ -150,10 +152,13 @@ private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirm
     val percent = cells?.let { monthPercent(item, grid.month, it, grid.today, grid.reviewed) }
     val totals = monthHabitTotals(id, grid.month, s.journal.logs, grid.today)
     val canEdit = !isArchivedBy(item, grid.today)
+    // Semanal todo el mes: las veces en lugar del % (decisión «% de los días fijos», D-031).
+    val weekly = isWeeklyAllMonth(item, grid.month)
     return HabitSheetUi(
         id = id,
         title = item.habit.title,
-        percent = percent?.let { "$it %" } ?: "--",
+        percentLabel = if (weekly) "SEMANAL" else "% ESTE MES",
+        percent = if (weekly) timesThisMonth(totals.times) else percent?.let { "$it %" } ?: "--",
         times = "${totals.times}",
         minutes = formatDuration(totals.minutes),
         canEdit = canEdit,

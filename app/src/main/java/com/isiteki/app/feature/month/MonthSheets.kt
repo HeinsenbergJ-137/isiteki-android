@@ -96,7 +96,7 @@ internal fun DaySheet(sheet: DaySheetUi, onToggle: (String, Boolean) -> Unit, on
 internal fun HabitSheet(sheet: HabitSheetUi, onEdit: () -> Unit, onArchive: () -> Unit, onDismiss: () -> Unit) {
     MonthSheet(onDismiss) {
         Text(sheet.title, style = MaterialTheme.typography.titleLarge, color = IsitekiColors.White)
-        StatRow("% ESTE MES", sheet.percent)
+        StatRow(sheet.percentLabel, sheet.percent)
         StatRow("VECES", sheet.times)
         StatRow("MINUTOS", sheet.minutes)
         if (sheet.canEdit) {

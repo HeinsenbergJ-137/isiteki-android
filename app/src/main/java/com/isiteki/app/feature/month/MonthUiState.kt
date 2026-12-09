@@ -51,7 +51,9 @@ data class DaySheetUi(
 data class HabitSheetUi(
     val id: String,
     val title: String,
-    /** `80 %` o `--`. */
+    /** `% ESTE MES`, o `SEMANAL` si fue semanal todo el mes. */
+    val percentLabel: String = "% ESTE MES",
+    /** `80 %` o `--`; si fue semanal todo el mes, `6 veces este mes`. */
     val percent: String,
     val times: String,
     val minutes: String,

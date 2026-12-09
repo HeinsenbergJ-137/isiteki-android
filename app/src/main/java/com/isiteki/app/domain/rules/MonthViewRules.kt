@@ -43,6 +43,9 @@ fun monthColumnCadence(item: HabitWithSchedules, month: YearMonth, today: LocalD
     return cadenceOn(item, reference)
 }
 
+/** `6 veces este mes` (`1 vez este mes`): la hoja de un hábito semanal todo el mes, en lugar del %. */
+fun timesThisMonth(times: Int): String = if (times == 1) "1 vez este mes" else "$times veces este mes"
+
 /** Qué cambia en un hábito y aún no vale (D-031). */
 enum class UpcomingKind {
     /** Alta futura (hábito nuevo del mes que viene). */

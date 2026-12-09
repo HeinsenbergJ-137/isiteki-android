@@ -1,9 +1,12 @@
 package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.DayPlan
+import com.isiteki.app.domain.model.HabitSchedule
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.PendingHabitChange
+import com.isiteki.app.testing.NOV30
 import com.isiteki.app.testing.WEEKDAYS
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.habit
@@ -53,8 +56,8 @@ class MonthGridRulesTest {
         val item = habit(createdOn = dec(7))
         assertThat(cell(dec(6), item)).isEqualTo(MonthCell.NOT_DUE)
         assertThat(cell(dec(7), item)).isEqualTo(MonthCell.MISSED)
-        assertThat(isInMonth(item, december)).isTrue()
-        assertThat(isInMonth(habit(createdOn = LocalDate(2027, 1, 1)), december)).isFalse()
+        assertThat(isInMonth(item, december, emptyList(), today)).isTrue()
+        assertThat(isInMonth(habit(createdOn = LocalDate(2027, 1, 1)), december, emptyList(), today)).isFalse()
     }
 
     @Test
@@ -63,10 +66,10 @@ class MonthGridRulesTest {
         assertThat(cell(dec(3), item)).isEqualTo(MonthCell.MISSED)
         assertThat(cell(dec(4), item)).isEqualTo(MonthCell.NOT_DUE)
         assertThat(cell(dec(4), item, done = setOf(dec(4)))).isEqualTo(MonthCell.DONE) // el pasado registrado se ve
-        assertThat(isInMonth(item, december)).isTrue()
-        assertThat(isInMonth(item, YearMonth(2027, 1))).isFalse()
-        assertThat(isInMonth(habit(createdOn = dec(1), archivedOn = dec(1)), december)).isFalse() // nunca existió
-        assertThat(isInMonth(habit(createdOn = LocalDate(2026, 11, 1), archivedOn = dec(1)), december)).isFalse()
+        assertThat(isInMonth(item, december, emptyList(), today)).isTrue()
+        assertThat(isInMonth(item, YearMonth(2027, 1), emptyList(), today)).isFalse()
+        assertThat(isInMonth(habit(createdOn = dec(1), archivedOn = dec(1)), december, emptyList(), today)).isFalse() // nunca existió
+        assertThat(isInMonth(habit(createdOn = LocalDate(2026, 11, 1), archivedOn = dec(1)), december, emptyList(), today)).isFalse()
     }
 
     @Test
@@ -121,12 +124,54 @@ class MonthGridRulesTest {
         val must1 = habit("m1").let { it.copy(habit = it.habit.copy(sortOrder = 1)) }
         val gone = habit("g", type = HabitType.ASPIRATIONAL, archivedOn = LocalDate(2026, 11, 30))
 
-        val groups = monthColumnGroups(listOf(avoid, want, must2, must1, gone), december, today)
+        val groups = monthColumnGroups(listOf(avoid, want, must2, must1, gone), december, emptyList(), today)
 
         assertThat(groups.map { it.type }).containsExactly(HabitType.NON_NEGOTIABLE, HabitType.ASPIRATIONAL, HabitType.AVOID).inOrder()
         assertThat(groups[0].habits.map { it.habit.id }).containsExactly("m1", "m2").inOrder()
         assertThat(groups[1].habits.map { it.habit.id }).containsExactly("w")
-        assertThat(monthColumnGroups(listOf(want), december, today).map { it.type }).containsExactly(HabitType.ASPIRATIONAL)
+        assertThat(monthColumnGroups(listOf(want), december, emptyList(), today).map { it.type }).containsExactly(HabitType.ASPIRATIONAL)
+    }
+
+    // ---- Correcciones de la revisión de Codex (docs/audit/codex-fase6-review-2026-12-09.md) ----
+
+    @Test
+    fun `Codex 3 - un habito registrado y archivado el mismo dia conserva su columna`() {
+        val jan2027 = YearMonth(2027, 1)
+        val jan1 = LocalDate(2027, 1, 1)
+        // Marco el 1 de enero y lo archivo con efecto ese mismo día.
+        val item = habit(createdOn = dec(1), archivedOn = jan1)
+        val logs = listOf(logOf(item, jan1))
+        assertThat(isInMonth(item, jan2027, emptyList(), jan1)).isFalse() // sin registro no sale
+        assertThat(isInMonth(item, jan2027, logs, jan1)).isTrue()
+        assertThat(monthColumnGroups(listOf(item), jan2027, logs, jan1).single().habits.single().habit.id).isEqualTo("h1")
+        assertThat(monthCells(item, jan2027, jan1, logs, emptyList(), emptyList()).first()).isEqualTo(MonthCell.DONE)
+        // Crear, cumplir y archivar el mismo día a mitad de mes.
+        val sameDay = habit("s", createdOn = dec(5), archivedOn = dec(5))
+        val sameDayLogs = listOf(logOf(sameDay, dec(5)))
+        assertThat(monthColumnGroups(listOf(sameDay), december, sameDayLogs, today).flatMap { it.habits }).hasSize(1)
+        // Un registro futuro (D-011) aún no la hace salir.
+        assertThat(isInMonth(sameDay, december, sameDayLogs, dec(4))).isFalse()
+    }
+
+    @Test
+    fun `Codex 8 - el porcentaje cuenta solo los dias fijos y un semanal todo el mes da veces`() {
+        val daily = habit(createdOn = NOV30)
+        // Diario con 20 cumplimientos que pasa a 2/sem el lunes 28.
+        val mixed = daily.copy(schedules = daily.schedules + HabitSchedule("h1", dec(28), Cadence.TimesPerWeek(2)))
+        val logs = (1..20).map { logOf(mixed, dec(it)) }
+        val end = dec(31)
+        val cells = monthCells(mixed, december, end, logs, emptyList(), emptyList())
+        // 20 de los 27 días fijos (1 al 27), todos cerrados; los semanales no cuentan.
+        assertThat(monthPercent(mixed, december, cells, end, emptySet())).isEqualTo(74)
+        assertThat(cells[27]).isEqualTo(MonthCell.AVAILABLE) // 28: semanal cerrado sin marca
+        assertThat(isWeeklyAllMonth(mixed, december)).isFalse()
+        // Semanal todo el mes: sin %, con las veces.
+        val weekly = habit("w", createdOn = NOV30, timesPerWeek = 2)
+        val weeklyCells = monthCells(weekly, december, end, (1..6).map { logOf(weekly, dec(it * 3)) }, emptyList(), emptyList())
+        assertThat(monthPercent(weekly, december, weeklyCells, end, emptySet())).isNull()
+        assertThat(isWeeklyAllMonth(weekly, december)).isTrue()
+        assertThat(timesThisMonth(6)).isEqualTo("6 veces este mes")
+        assertThat(timesThisMonth(1)).isEqualTo("1 vez este mes")
     }
 
     @Test
@@ -135,10 +180,10 @@ class MonthGridRulesTest {
         val item = habit(createdOn = dec(1)).let {
             it.copy(habit = it.habit.copy(pending = PendingHabitChange(jan1, title = "Correr", type = HabitType.ASPIRATIONAL)))
         }
-        val inDecember = monthColumnGroups(listOf(item), december, dec(26)).single()
+        val inDecember = monthColumnGroups(listOf(item), december, emptyList(), dec(26)).single()
         assertThat(inDecember.type).isEqualTo(HabitType.NON_NEGOTIABLE)
         assertThat(inDecember.habits.single().habit.title).isEqualTo("Hábito h1")
-        val inJanuary = monthColumnGroups(listOf(item), YearMonth(2027, 1), dec(26)).single()
+        val inJanuary = monthColumnGroups(listOf(item), YearMonth(2027, 1), emptyList(), dec(26)).single()
         assertThat(inJanuary.type).isEqualTo(HabitType.ASPIRATIONAL)
         assertThat(inJanuary.habits.single().habit.title).isEqualTo("Correr")
         assertThat(monthReferenceDate(december, LocalDate(2027, 2, 3))).isEqualTo(dec(31))
