@@ -75,7 +75,7 @@ class SystemFocusPoster(context: Context, private val receiver: Class<*>, privat
         if (!view.paused) {
             builder.setWhen(view.realEndsAtMillis).setUsesChronometer(true).setChronometerCountDown(true)
         }
-        if (canPromote()) promote(builder, view)
+        if (view.promote && canPromote()) promote(builder, view, ref)
         post(FocusIntents.ONGOING_ID, builder.build())
     }
 
@@ -122,13 +122,14 @@ class SystemFocusPoster(context: Context, private val receiver: Class<*>, privat
     /**
      * Actualización en vivo (guía oficial «Live Updates»): fija, con título, sin `setColorized`, sin
      * vistas propias y en un canal que no es `IMPORTANCE_MIN`. `ProgressStyle` con lo ya corrido; el
-     * chip muestra el cronómetro mientras corre y `24 min` en pausa.
+     * chip muestra el cronómetro mientras corre y `24 min` en pausa. Si el usuario la quita, el
+     * `deleteIntent` lo anota para la sesión y no se vuelve a pedir la promoción.
      */
-    private fun promote(builder: NotificationCompat.Builder, view: FocusNotificationView) {
+    private fun promote(builder: NotificationCompat.Builder, view: FocusNotificationView, ref: FocusRef) {
         val style = NotificationCompat.ProgressStyle()
             .setProgressSegments(listOf(NotificationCompat.ProgressStyle.Segment(view.progressMax)))
             .setProgress(view.progress)
-        builder.setStyle(style).setRequestPromotedOngoing(true)
+        builder.setStyle(style).setRequestPromotedOngoing(true).setDeleteIntent(action(FocusIntents.ACTION_DISMISSED, ref))
         view.shortText?.let(builder::setShortCriticalText)
     }
 

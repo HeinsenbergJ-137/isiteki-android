@@ -19,6 +19,7 @@ object FocusIntents {
     const val ACTION_RESUME = "com.isiteki.app.focus.RESUME"
     const val ACTION_DONE = "com.isiteki.app.focus.DONE"
     const val ACTION_EXTEND = "com.isiteki.app.focus.EXTEND"
+    const val ACTION_DISMISSED = "com.isiteki.app.focus.DISMISSED"
 
     const val EXTRA_HABIT = "focus_habit"
     const val EXTRA_SESSION = "focus_session"
@@ -53,6 +54,7 @@ object FocusIntents {
         ACTION_RESUME to FocusAction.RESUME,
         ACTION_DONE to FocusAction.DONE,
         ACTION_EXTEND to FocusAction.EXTEND,
+        ACTION_DISMISSED to FocusAction.DISMISSED,
     )
 
     /** La acción de dominio de una emisión, o `null` si no es del enfoque. */

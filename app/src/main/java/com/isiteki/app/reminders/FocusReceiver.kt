@@ -11,9 +11,10 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 /**
- * Receptor del enfoque (D-032): la alarma de fin y los botones `PAUSAR`, `SEGUIR`, `HECHO` y
- * `+5 MIN` de sus notificaciones. No es exportado. Usa el contenedor del modo activo (D-019); lo
- * decide todo `FocusSync`, que descarta sin efectos lo que llegue caducado o de otros datos.
+ * Receptor del enfoque (D-032): la alarma de fin, los botones `PAUSAR`, `SEGUIR`, `HECHO` y
+ * `+5 MIN` de sus notificaciones y el descarte de la actualización en vivo. No es exportado. Usa el
+ * contenedor del modo activo (D-019); lo decide todo `FocusSync`, que descarta sin efectos lo que
+ * llegue caducado o de otros datos.
  */
 class FocusReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {

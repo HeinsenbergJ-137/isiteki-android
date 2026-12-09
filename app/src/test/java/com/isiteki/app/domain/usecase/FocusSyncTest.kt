@@ -213,6 +213,34 @@ class FocusSyncTest {
     }
 
     @Test
+    fun `quitada la actualizacion en vivo, al reabrir vuelve como notificacion fija normal`() = runTest {
+        val s = seed()
+        at(t0)
+        sync.republish()
+        assertThat(poster.ongoing?.promote).isTrue()
+        poster.calls.clear()
+
+        assertThat(sync.handle(FocusAction.DISMISSED, s.ref, "REAL")).isTrue()
+        // Se anota sin publicar nada.
+        assertThat(poster.calls).isEmpty()
+        assertThat(focus.session.value!!.liveUpdateDismissed).isTrue()
+
+        at(t0 + min)
+        sync.republish()
+        assertThat(poster.ongoing?.promote).isFalse()
+        // Para el resto de la sesión, también tras pausar.
+        sync.command(focus.session.value!!.ref, FocusCommand.PAUSE)
+        assertThat(poster.ongoing?.promote).isFalse()
+    }
+
+    @Test
+    fun `quitar la actualizacion en vivo de otra sesion no cambia la que corre`() = runTest {
+        val s = seed()
+        assertThat(sync.handle(FocusAction.DISMISSED, s.ref.copy(sessionId = "otra"), "REAL")).isFalse()
+        assertThat(focus.session.value).isEqualTo(s)
+    }
+
+    @Test
     fun `sin sesion no queda nada publicado ni programado`() = runTest {
         seed()
         at(t0)

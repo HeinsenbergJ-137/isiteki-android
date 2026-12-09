@@ -12,6 +12,7 @@ import com.isiteki.app.domain.rules.FocusRef
 import com.isiteki.app.domain.rules.FocusSession
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.applyFocusCommand
+import com.isiteki.app.domain.rules.dismissLiveUpdate
 import com.isiteki.app.domain.rules.focusLogNotice
 import com.isiteki.app.domain.rules.focusNotificationView
 import com.isiteki.app.domain.rules.habitDoneConfirmation
@@ -102,6 +103,7 @@ class FocusSync(
             FocusAction.RESUME -> command(ref, FocusCommand.RESUME) != null
             FocusAction.EXTEND -> command(ref, FocusCommand.EXTEND) != null
             FocusAction.DONE -> doneFromNotice(ref)
+            FocusAction.DISMISSED -> liveUpdateDismissed(ref)
         }
     }
 
@@ -166,6 +168,14 @@ class FocusSync(
         }
         text?.let { poster.showEndResult(title, it) }
         true
+    }
+
+    /**
+     * El usuario quitó la actualización en vivo de la sesión de [ref]: se anota y no se publica nada.
+     * Al reabrir la app, [republish] la pone como notificación fija normal (guía de Live Updates).
+     */
+    private suspend fun liveUpdateDismissed(ref: FocusRef): Boolean = lock.withLock {
+        focus.update { dismissLiveUpdate(it, ref.sessionId) } != null
     }
 
     /** Registra [session] y la cierra; con un día que aún no llega (reloj atrás), sigue. Solo en turno. */

@@ -76,7 +76,7 @@ class FocusRepositoryTest {
 
     @Test
     fun `la app muere y vuelve con la misma sesion`() = runBlocking {
-        val paused = session.pause(10_000)
+        val paused = session.pause(10_000).copy(revision = 3, liveUpdateDismissed = true)
         open().apply {
             start(session)
             update { paused }

@@ -20,6 +20,9 @@ enum class FocusAction {
 
     /** `HECHO` del aviso de fin. */
     DONE,
+
+    /** El usuario quitó la actualización en vivo (`setDeleteIntent`). */
+    DISMISSED,
 }
 
 /** Notificaciones del enfoque (data): solo pintan lo que decide el dominio. */

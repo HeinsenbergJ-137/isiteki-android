@@ -2,6 +2,7 @@ package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.testing.dec
+import kotlinx.datetime.TimeZone
 import org.junit.Test
 
 // Versiones y comandos explícitos del enfoque (D-032, revisión de Codex 1 y 3).
@@ -45,6 +46,20 @@ class FocusTransitionsTest {
         assertThat(applyFocusCommand(extended, session.ref, FocusCommand.EXTEND, end + 10 * min)).isNull()
         // Cumplido el nuevo fin, se puede volver a alargar con la versión nueva.
         assertThat(applyFocusCommand(extended, extended.ref, FocusCommand.EXTEND, end + 10 * min)).isNotNull()
+    }
+
+    @Test
+    fun `quitar la actualizacion en vivo se recuerda en la sesion sin cambiar la revision`() {
+        val dismissed = dismissLiveUpdate(session, "s1")!!
+        assertThat(dismissed.liveUpdateDismissed).isTrue()
+        assertThat(dismissed.revision).isEqualTo(0)
+        assertThat(focusNotificationView(dismissed, "Entrenar", t0, TimeZone.UTC).promote).isFalse()
+        assertThat(focusNotificationView(session, "Entrenar", t0, TimeZone.UTC).promote).isTrue()
+        // De otra sesión, o ya anotado: nada.
+        assertThat(dismissLiveUpdate(session, "s0")).isNull()
+        assertThat(dismissLiveUpdate(dismissed, "s1")).isNull()
+        // Sigue anotado tras pausar.
+        assertThat(applyFocusCommand(dismissed, dismissed.ref, FocusCommand.PAUSE, t0 + min)!!.liveUpdateDismissed).isTrue()
     }
 
     @Test

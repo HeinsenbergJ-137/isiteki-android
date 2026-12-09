@@ -25,6 +25,7 @@ private const val SECOND_MS = 1_000L
  * @property progress segundos ya corridos, de 0 a [progressMax] (barra de la actualización en vivo).
  * @property shortText texto del chip de la barra de estado (Android 16+): solo en pausa (`24 min`);
  *   corriendo, el chip muestra el cronómetro del sistema, que nunca se queda viejo.
+ * @property promote si se pide la actualización en vivo: no si el usuario ya la quitó en esta sesión.
  */
 data class FocusNotificationView(
     val title: String,
@@ -34,6 +35,7 @@ data class FocusNotificationView(
     val progress: Int,
     val progressMax: Int,
     val shortText: String?,
+    val promote: Boolean = true,
 )
 
 /** Minutos que faltan en [now], redondeados hacia arriba (como las horas que faltan) y al menos 1. */
@@ -53,6 +55,7 @@ fun focusNotificationView(session: FocusSession, title: String, now: Long, zone:
         progress = (session.elapsed(now) / SECOND_MS).toInt(),
         progressMax = (session.plannedMinutes * MINUTE_MS / SECOND_MS).toInt(),
         shortText = if (session.isPaused) "$minutes min" else null,
+        promote = !session.liveUpdateDismissed,
     )
 }
 

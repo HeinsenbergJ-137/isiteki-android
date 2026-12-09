@@ -41,6 +41,14 @@ fun applyFocusCommand(session: FocusSession, ref: FocusRef, command: FocusComman
 }
 
 /**
+ * El usuario quitó la actualización en vivo de la sesión [sessionId] (revisión de Codex 7): se
+ * recuerda para esa sesión, sin cambiar la revisión (no es una transición del tiempo). `null` si la
+ * sesión en curso es otra o ya estaba anotado.
+ */
+fun dismissLiveUpdate(session: FocusSession, sessionId: String): FocusSession? =
+    if (session.id != sessionId || session.liveUpdateDismissed) null else session.copy(liveUpdateDismissed = true)
+
+/**
  * Si la alarma de fin de [ref] avisa de [session] en [now]: la misma versión (sin pausa ni `+5 MIN`
  * después), corriendo y con el tiempo cumplido.
  */

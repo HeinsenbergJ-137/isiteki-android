@@ -33,6 +33,8 @@ private const val MINUTE_MS = 60_000L
  *   hábito de la anterior.
  * @property revision sube en cada transición ([applyFocusCommand]): los eventos de una versión
  *   anterior caducan.
+ * @property liveUpdateDismissed el usuario quitó la actualización en vivo de esta sesión: se vuelve a
+ *   publicar como notificación fija normal, sin pedir otra vez la promoción.
  */
 data class FocusSession(
     val habitId: String,
@@ -43,6 +45,7 @@ data class FocusSession(
     val pausedTotalMillis: Long = 0,
     val id: String = "",
     val revision: Int = 0,
+    val liveUpdateDismissed: Boolean = false,
 ) {
     init {
         require(plannedMinutes > 0) { "Una sesión dura al menos 1 minuto" }

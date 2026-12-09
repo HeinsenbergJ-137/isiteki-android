@@ -72,7 +72,8 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         val pausedTotal = prefs[PAUSED_TOTAL]?.takeIf { it >= 0 } ?: 0L
         val id = prefs[SESSION_ID] ?: "legacy-$started"
         val revision = prefs[REVISION]?.takeIf { it >= 0 } ?: 0
-        return FocusSession(habitId, date, planned, started, prefs[PAUSED_AT], pausedTotal, id, revision)
+        val dismissed = prefs[LIVE_DISMISSED] ?: false
+        return FocusSession(habitId, date, planned, started, prefs[PAUSED_AT], pausedTotal, id, revision, dismissed)
     }
 
     private fun write(prefs: MutablePreferences, s: FocusSession) {
@@ -83,6 +84,7 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         prefs[PAUSED_TOTAL] = s.pausedTotalMillis
         prefs[SESSION_ID] = s.id
         prefs[REVISION] = s.revision
+        prefs[LIVE_DISMISSED] = s.liveUpdateDismissed
         val pausedAt = s.pausedAtMillis
         if (pausedAt == null) prefs.remove(PAUSED_AT) else prefs[PAUSED_AT] = pausedAt
     }
@@ -93,6 +95,7 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         listOf(STARTED, PAUSED_AT, PAUSED_TOTAL).forEach { prefs.remove(it) }
         prefs.remove(SESSION_ID)
         prefs.remove(REVISION)
+        prefs.remove(LIVE_DISMISSED)
     }
 
     private companion object {
@@ -104,6 +107,7 @@ class DataStoreFocusRepository(private val dataStore: DataStore<Preferences>) : 
         val PAUSED_TOTAL = longPreferencesKey("focus_paused_total")
         val SESSION_ID = stringPreferencesKey("focus_session_id")
         val REVISION = intPreferencesKey("focus_revision")
+        val LIVE_DISMISSED = booleanPreferencesKey("focus_live_dismissed")
         val ONE_MINUTE = booleanPreferencesKey("debug_focus_one_minute")
     }
 }
