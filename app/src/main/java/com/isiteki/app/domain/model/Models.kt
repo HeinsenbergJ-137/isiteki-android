@@ -3,6 +3,7 @@ package com.isiteki.app.domain.model
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.YearMonth
 
 /** Áreas de vida: son los 4 atributos del personaje (D-015). */
 enum class Area(val displayName: String) {
@@ -37,6 +38,8 @@ enum class HabitType(val displayName: String) {
  * Los días anteriores conservan su historia y sus horas.
  * @param startTime hora por defecto del hábito, o `null` si no tiene (D-028). No está versionada: no
  * cambia horas ni semana, así que cambiarla vale desde ya. Un [DayPlan] puede cambiarla para un día.
+ * @param pending cambio preparado para el mes siguiente que aún no vale (D-031): se aplica el día
+ * [PendingHabitChange.from] (`applyPendingChange`). Hasta entonces mandan los valores de arriba.
  */
 data class Habit(
     val id: String,
@@ -49,6 +52,22 @@ data class Habit(
     val sortOrder: Int = 0,
     val templateKey: String? = null,
     val startTime: LocalTime? = null,
+    val pending: PendingHabitChange? = null,
+)
+
+/**
+ * Cambio de un hábito preparado en «Prepara el mes» para el mes siguiente (D-031). Área, tipo,
+ * minutos y hora no son historia versionada (D-002 solo versiona los días): se guardan aquí con los
+ * valores **completos** que tendrá el hábito desde [from] (el día 1) y se aplican ese día.
+ *
+ * @param startTime hora desde [from]; `null` = sin hora.
+ */
+data class PendingHabitChange(
+    val from: LocalDate,
+    val area: Area,
+    val type: HabitType,
+    val minutes: Int,
+    val startTime: LocalTime?,
 )
 
 /**
@@ -116,6 +135,36 @@ data class MorningReview(
     val reviewedDate: LocalDate,
     val sleepHours: Float?,
     val memorableMoment: String?,
+)
+
+/**
+ * «Lo mejor del día» de [date] (D-031): 1 línea, como mucho 80 grafemas. Privado y local (D-023):
+ * nunca se sube. Se escribe en Mes (hoy y ayer abierto) o en la revisión de la mañana.
+ */
+data class DayNote(
+    val date: LocalDate,
+    val bestOfDay: String,
+)
+
+/**
+ * Plan de un mes (D-031): mantra y hasta 3 objetivos. Privado y local, como [FutureSelf]. Los
+ * objetivos son solo texto: no dan horas ni tocan la racha ni la semana.
+ *
+ * @param preparedAtMillis cuándo se pulsó `LISTO` en «Prepara el mes» (epoch ms, solo auditoría);
+ * `null` si el mes no se ha preparado (el mantra se puede escribir sin prepararlo).
+ */
+data class MonthPlan(
+    val month: YearMonth,
+    val mantra: String? = null,
+    val goals: List<MonthGoal> = emptyList(),
+    val preparedAtMillis: Long? = null,
+)
+
+/** Objetivo [slot] (0 a 2) de un mes. */
+data class MonthGoal(
+    val slot: Int,
+    val text: String,
+    val done: Boolean = false,
 )
 
 /**
