@@ -7,8 +7,8 @@ import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
-import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.repository.SetupResult
+import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.rules.EVERY_DAY
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.SnoozeCheck

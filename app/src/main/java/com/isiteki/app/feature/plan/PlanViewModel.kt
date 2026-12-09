@@ -9,9 +9,9 @@ import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.PlanResult
-import com.isiteki.app.domain.rules.PlanCheck
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.DaySetting
+import com.isiteki.app.domain.rules.PlanCheck
 import com.isiteki.app.domain.rules.ReminderInput
 import com.isiteki.app.domain.rules.agendaOrder
 import com.isiteki.app.domain.rules.daySetting
