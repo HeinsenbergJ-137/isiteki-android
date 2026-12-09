@@ -93,8 +93,10 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
  * v6 → v7 (Fase 6, D-031):
  * 1. Cambio pendiente de «Prepara el mes» en `habits` (`pending_*`, nulas: ningún hábito tiene uno).
  * 2. Tablas **locales** `month_plans` y `day_notes`, sin columnas de sync (D-023).
- * 3. Copia a `day_notes` cada `memorable_moment` no vacío de una revisión viva, en su mismo día
- *    (`local_date` = día revisado). La columna antigua se conserva, pero deja de usarse.
+ * 3. Copia a `day_notes` cada `memorable_moment` de una revisión viva, en su mismo día (`local_date` =
+ *    día revisado), normalizado como lo escribe la app (espacios, tabuladores y saltos colapsados a
+ *    un espacio y sin bordes); si queda vacío no se copia. La columna antigua se conserva, pero deja
+ *    de usarse.
  * Ninguna fila existente cambia.
  */
 val MIGRATION_6_7: Migration = object : Migration(6, 7) {
@@ -113,14 +115,28 @@ val MIGRATION_6_7: Migration = object : Migration(6, 7) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `day_notes` (`local_date` TEXT NOT NULL, `best_of_day` TEXT NOT NULL, PRIMARY KEY(`local_date`))",
         )
-        // Una revisión por perfil y día: con un solo perfil no hay choques; si los hubiera, gana la
-        // primera (la más reciente por `updated_at`).
-        db.execSQL(
-            "INSERT OR IGNORE INTO `day_notes` (`local_date`, `best_of_day`) " +
-                "SELECT `local_date`, TRIM(`memorable_moment`) FROM `morning_reviews` " +
-                "WHERE `is_deleted` = 0 AND `memorable_moment` IS NOT NULL AND TRIM(`memorable_moment`) <> '' " +
-                "ORDER BY `updated_at` DESC",
-        )
+        copyBestOfDay(db)
+    }
+
+    /**
+     * Una revisión por perfil y día: con un solo perfil no hay choques; si los hubiera, gana la más
+     * reciente por `updated_at` (la primera que se inserta). La normalización está congelada aquí: no
+     * depende de cómo normalice la app en el futuro.
+     */
+    private fun copyBestOfDay(db: SupportSQLiteDatabase) {
+        val sql = "SELECT `local_date`, `memorable_moment` FROM `morning_reviews` " +
+            "WHERE `is_deleted` = 0 AND `memorable_moment` IS NOT NULL ORDER BY `updated_at` DESC"
+        db.query(sql).use { rows ->
+            while (rows.moveToNext()) {
+                val text = rows.getString(1).replace(Regex("\\s+"), " ").trim()
+                if (text.isNotEmpty()) {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `day_notes` (`local_date`, `best_of_day`) VALUES (?, ?)",
+                        arrayOf<Any?>(rows.getString(0), text),
+                    )
+                }
+            }
+        }
     }
 }
 

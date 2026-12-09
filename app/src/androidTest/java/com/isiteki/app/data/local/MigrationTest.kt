@@ -153,7 +153,7 @@ class MigrationTest {
         }
 
         helper.runMigrationsAndValidate(TEST_DB, 7, true, MIGRATION_6_7).use { db ->
-            // Ninguna fila v6 cambia (las revisiones se comprueban aparte: ahora hay 4).
+            // Ninguna fila v6 cambia (las revisiones se comprueban aparte: ahora hay 6).
             V4_CHECKS.dropLast(1).forEach { (sql, expected) ->
                 db.query(sql).use { c ->
                     assertThat(c.moveToFirst()).isTrue()
@@ -166,12 +166,13 @@ class MigrationTest {
                 assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(V4_CHECKS.last().second)
             }
             assertThat(texts(db, "SELECT memorable_moment FROM morning_reviews ORDER BY local_date"))
-                .containsExactly("Cena con amigos", "  Concierto en vivo  ", "   ", null).inOrder()
+                .containsExactly("Cena con amigos", "  Concierto en vivo  ", "   ", null, "\t", " Viaje\n\ta  Roma ").inOrder()
             assertThat(texts(db, "SELECT id || '|' || skipped FROM habit_day_plans")).containsExactly("pl1|1")
             assertThat(texts(db, "SELECT phrase FROM future_self")).containsExactly("Leo 20 libros")
-            // Solo el momento no vacío de una revisión viva pasa a day_notes, recortado y en su día.
-            assertThat(texts(db, "SELECT local_date || '|' || best_of_day FROM day_notes"))
-                .containsExactly("2026-12-05|Concierto en vivo")
+            // Solo el momento no vacío de una revisión viva pasa a day_notes, normalizado como lo escribe
+            // la app (tabuladores y saltos colapsados, sin bordes) y en su día. Un tabulador solo no pasa.
+            assertThat(texts(db, "SELECT local_date || '|' || best_of_day FROM day_notes ORDER BY local_date"))
+                .containsExactly("2026-12-05|Concierto en vivo", "2026-12-09|Viaje a Roma").inOrder()
             // Ningún hábito tiene cambios pendientes.
             assertThat(
                 texts(db, "SELECT COALESCE(pending_from, pending_area, pending_type, pending_minutes, pending_start_time) FROM habits"),
@@ -219,6 +220,9 @@ class MigrationTest {
             "'r2', '2026-12-05', '  Concierto en vivo  '",
             "'r3', '2026-12-06', '   '",
             "'r4', '2026-12-07', NULL",
+            // Codex, hallazgo 12: un tabulador solo y un texto con salto de línea y tabulador.
+            "'r5', '2026-12-08', char(9)",
+            "'r6', '2026-12-09', ' Viaje' || char(10) || char(9) || 'a  Roma '",
         ).map { values ->
             "INSERT INTO morning_reviews (id, local_date, memorable_moment, profile_id, sleep_hours, created_at, " +
                 "updated_at, server_revision, sync_status, is_deleted) VALUES ($values, 'p1', 7.0, 1, 1, NULL, 'PENDING', 0)"
