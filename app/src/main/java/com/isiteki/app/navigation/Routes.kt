@@ -15,4 +15,13 @@ object Routes {
     const val REVIEW = "review/{$REVIEW_DATE_ARG}"
 
     fun review(target: LocalDate) = "review/$target"
+
+    /** Argumento del plan del día con el día planificado (hoy o mañana), en ISO `YYYY-MM-DD`. */
+    const val PLAN_DATE_ARG = "date"
+    const val PLAN = "plan/{$PLAN_DATE_ARG}"
+
+    fun plan(date: LocalDate) = "plan/$date"
+
+    /** Clave del aviso de sistema que una pantalla deja a la anterior al volver ([Navigator.backTo]). */
+    const val NOTICE_RESULT = "notice"
 }
