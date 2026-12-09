@@ -6,19 +6,25 @@ import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 // Alta y edición de hábitos (hoja de la Fase 3, §3.7). Funciones puras.
 
 /** Máximo de caracteres del nombre de un hábito. */
 const val HABIT_NAME_MAX = 40
 
-/** Lo que se edita en la hoja de un hábito. */
+/**
+ * Lo que se edita en la hoja de un hábito.
+ *
+ * @param startTime hora por defecto («Hora (opcional)»), `null` = sin hora (D-028).
+ */
 data class HabitDraft(
     val name: String,
     val area: Area,
     val type: HabitType,
     val minutes: Int,
     val cadence: Cadence,
+    val startTime: LocalTime? = null,
 )
 
 /** Valores por defecto al añadir: Mente, Me gustaría, 30 min, todos los días. */
@@ -60,6 +66,7 @@ fun draftOf(item: HabitWithSchedules, date: LocalDate): HabitDraft = HabitDraft(
     type = item.habit.type,
     minutes = item.habit.minutes,
     cadence = scheduleOn(item.schedules, maxOf(date, item.habit.createdOn))?.cadence ?: EVERY_DAY,
+    startTime = item.habit.startTime,
 )
 
 /** Hábito de una plantilla o de un escenario de prueba. */

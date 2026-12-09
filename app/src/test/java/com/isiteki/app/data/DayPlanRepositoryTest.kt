@@ -6,6 +6,7 @@ import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.PlanResult
 import com.isiteki.app.domain.repository.ReviewDraft
@@ -14,6 +15,7 @@ import com.isiteki.app.domain.repository.SetupResult
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.PlanCheck
 import com.isiteki.app.domain.rules.dayPlanId
+import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
@@ -124,6 +126,20 @@ class DayPlanRepositoryTest {
         assertThat(result).isEqualTo(ReviewResult.Ok)
         assertThat(db.logs.value.getValue(logId(h, dec(9))).minutes).isEqualTo(50)
         assertThat(db.plans.value.values.single().skipped).isFalse()
+    }
+
+    @Test
+    fun `la hora por defecto se guarda al crear y al editar`() = runTest {
+        val h = setUp()
+        val draft = draftOf(repos.habit.observeHabits().first().single(), dec(9))
+        assertThat(draft.startTime).isNull()
+        assertThat(repos.habit.update(h, draft.copy(startTime = LocalTime(7, 0)))).isEqualTo(HabitWriteResult.Ok)
+        assertThat(repos.habit.observeHabits().first().single().habit.startTime).isEqualTo(LocalTime(7, 0))
+
+        repos.habit.create(draft.copy(name = "Leer", startTime = LocalTime(22, 15)))
+        val read = repos.habit.observeHabits().first().first { it.habit.title == "Leer" }
+        assertThat(read.habit.startTime).isEqualTo(LocalTime(22, 15))
+        assertThat(draftOf(read, dec(9)).startTime).isEqualTo(LocalTime(22, 15))
     }
 
     @Test

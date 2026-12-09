@@ -1,19 +1,12 @@
 package com.isiteki.app.ui.components
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -34,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
@@ -51,7 +43,6 @@ import com.isiteki.app.domain.rules.SIZE_SMALL_MINUTES
 import com.isiteki.app.domain.rules.TIMES_PER_WEEK_MAX
 import com.isiteki.app.domain.rules.TIMES_PER_WEEK_MIN
 import com.isiteki.app.domain.rules.formatDuration
-import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
@@ -186,6 +177,9 @@ fun HabitEditorSheet(
                 }
             }
 
+            Label("Hora (opcional)")
+            HabitTimeField(draft.startTime) { onChange(draft.copy(startTime = it)) }
+
             Spacer(Modifier.height(Spacing.s))
             if (HabitDraftError.DUPLICATE_NAME in editor.errors) {
                 Text("[Ya tienes un hábito con ese nombre.]", style = monoStyle(12), color = IsitekiColors.White)
@@ -221,65 +215,4 @@ fun HabitEditorSheet(
             },
         )
     }
-}
-
-@Composable
-private fun Label(text: String) {
-    Text(text, style = monoStyle(12), color = IsitekiColors.Muted)
-}
-
-/** Chip de tipo con su forma dibujada: ■ Cumplir siempre · □ Me gustaría · ✕ Evitar. */
-@Composable
-private fun TypeChip(type: HabitType, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val content = if (selected) IsitekiColors.Black else IsitekiColors.Secondary
-    Row(
-        modifier
-            .height(48.dp)
-            .background(if (selected) IsitekiColors.White else IsitekiColors.Black)
-            .border(BorderWidth, if (selected) IsitekiColors.White else IsitekiColors.Line)
-            .clickable(role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = Spacing.s),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        HabitTypeGlyph(type, size = 10.dp, color = content)
-        Spacer(Modifier.width(Spacing.xs))
-        Text(type.displayName, style = monoStyle(11), color = content, maxLines = 1)
-    }
-}
-
-/** Casilla cuadrada de 48 dp con una letra o número (días de la semana, veces por semana). */
-@Composable
-private fun SquareToggle(text: String, on: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Box(
-        modifier
-            .height(48.dp)
-            .background(if (on) IsitekiColors.White else IsitekiColors.Black)
-            .border(BorderWidth, if (on) IsitekiColors.White else IsitekiColors.Line)
-            .clickable(role = Role.Checkbox, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(text, style = monoStyle(14), color = if (on) IsitekiColors.Black else IsitekiColors.Secondary)
-    }
-}
-
-@Composable
-private fun Stepper(value: String, onMinus: () -> Unit, onPlus: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        SquareToggle("−", false, Modifier.size(48.dp), onMinus)
-        Text(value, style = monoStyle(16), color = IsitekiColors.White, modifier = Modifier.weight(1f).padding(horizontal = Spacing.m))
-        SquareToggle("+", false, Modifier.size(48.dp), onPlus)
-    }
-}
-
-@Composable
-private fun LinkText(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Text(
-        text,
-        style = monoStyle(12),
-        color = IsitekiColors.Secondary,
-        modifier = modifier
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(vertical = Spacing.m),
-    )
 }

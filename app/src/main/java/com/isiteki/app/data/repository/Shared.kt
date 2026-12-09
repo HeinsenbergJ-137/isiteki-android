@@ -161,6 +161,7 @@ internal suspend fun insertHabit(
             sortOrder = sortOrder,
             createdOn = today,
             archivedOn = null,
+            startTime = draft.startTime,
             sync = SyncColumns.new(now),
         ),
     )

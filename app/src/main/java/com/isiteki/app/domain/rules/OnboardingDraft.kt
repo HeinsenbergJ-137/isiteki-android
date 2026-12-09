@@ -114,7 +114,7 @@ fun decodeDraft(text: String?): OnboardingDraft? {
             FutureSelf(Area.valueOf(area), dec(phrase), goal.toInt())
         }
         val habits = lines.filter { it.first == "habit" }.map { (_, v) ->
-            val p = v.split('|', limit = 8)
+            val p = v.split('|', limit = 9)
             DraftHabit(
                 id = dec(p[0]),
                 templateKey = p[1].takeIf { it != "-" }?.let(::dec),
@@ -123,7 +123,7 @@ fun decodeDraft(text: String?): OnboardingDraft? {
             )
         }
         val editor = one["editor"]?.let { v ->
-            val p = v.split('|', limit = 6)
+            val p = v.split('|', limit = 7)
             DraftEditor(habitId = p[0].takeIf { it != "-" }?.let(::dec), draft = decHabit(p.drop(1)))
         }
         val draft = OnboardingDraft(
@@ -158,8 +158,12 @@ private fun enc(s: String): String = URLEncoder.encode(s, "UTF-8")
 
 private fun dec(s: String): String = URLDecoder.decode(s, "UTF-8")
 
-/** `área|tipo|minutos|cadencia|nombre`. */
-private fun encHabit(d: HabitDraft): String = "${d.area.name}|${d.type.name}|${d.minutes}|${encCadence(d.cadence)}|${enc(d.name)}"
+/**
+ * `área|tipo|minutos|cadencia|nombre[|hora]`. La hora (D-028) va al final y solo si la hay: los
+ * borradores guardados antes de la Fase 5 se leen igual, sin hora.
+ */
+private fun encHabit(d: HabitDraft): String =
+    "${d.area.name}|${d.type.name}|${d.minutes}|${encCadence(d.cadence)}|${enc(d.name)}" + (d.startTime?.let { "|$it" } ?: "")
 
 private fun decHabit(p: List<String>): HabitDraft = HabitDraft(
     dec(p[4]),
@@ -167,6 +171,7 @@ private fun decHabit(p: List<String>): HabitDraft = HabitDraft(
     HabitType.valueOf(p[1]),
     p[2].toInt(),
     decCadence(p[3]),
+    p.getOrNull(5)?.let(LocalTime::parse),
 )
 
 private fun encCadence(c: Cadence): String = when (c) {
