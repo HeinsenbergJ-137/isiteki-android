@@ -14,25 +14,35 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-018). Especificaciones del rediseño por fases: `docs/specs/`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-023). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
 
-- Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` y `lifeHorizonYears`, 80 por defecto).
+- Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Hoy no muestra la semana de vida).
 - **Tiempo invertido, no XP** (D-015, `TimeRules.kt`): cada hábito vale sus minutos (5 a 240, en pasos de 5). Los minutos y el área se congelan en cada registro: cambiar el valor de un hábito no toca el pasado. Los registros con fecha futura no suman hasta su día (D-011). **La revisión matutina no da horas.**
 - **Niveles**: área `2,5 h · L · (L − 1)` (nivel 2 = 5 h, 3 = 15 h, 4 = 30 h…); global `10 h · L · (L − 1)`. Desde 1.000 h un área es **DOMINIO**. Las horas hechas se redondean hacia abajo y las que faltan hacia arriba (enteras desde 10 h, con un decimal por debajo).
 - **Semana** (`WeekRules.kt`): cuenta si llega al **70 %** (días fijos programados más objetivos semanales, cada semanal topado en su objetivo). Estados: contada, no contada, sin registro, antes de la app, actual y futura.
+- **Semana parcial** (D-020, `weeklyTarget`): un hábito «N veces por semana» exige `⌈N × d / 7⌉`, con `d` los días de la semana en que existía, sin archivar y con versión semanal (d = 0: no cuenta). Las marcas de más suman minutos, no %. Hoy muestra el objetivo exigible y `· semana parcial` si es menor que N.
 - **Reloj de vida** (`LifeClock.kt`): 52 semanas por año (80 años = 4.160); la semana 1 es la que contiene el nacimiento y sube cada lunes.
 - **Programación versionada** (`ScheduleRules.kt`): la cadencia vive en versiones con `effectiveFrom`; editar o archivar nunca reescribe el pasado.
-- **Ventana de registro** (`ReviewRules.kt`, D-016): desde Hoy (y Mes) se marca hoy y ayer mientras siga abierto, siempre que el hábito tocara ese día (días fijos o semanal activo); lo impone el dominio con `checkLog`. Confirmar la revisión matutina cierra ayer, y ese cierre manda sobre el reloj local.
+- **Ventana de registro** (`ReviewRules.kt`, D-016, D-022): desde Hoy (pestañas **HOY · AYER**) y Mes se marca hoy y ayer mientras siga abierto, siempre que el hábito tocara ese día (días fijos o semanal activo); lo impone el dominio con `checkLog`. Confirmar la revisión matutina cierra ayer (la pestaña AYER queda en solo lectura), y ese cierre manda sobre el reloj local. Lo marcado tarde (en AYER) da una recompensa menor: sin vibración, `Tarde, pero cuenta.` y nunca «DÍA QUE CUENTA». `isLateLog` dice si un registro se creó un día local posterior al suyo.
 - **Racha** (`StreakRules.kt`): un día cuenta si tiene **al menos 1 registro** (también de un hábito semanal). Un día abierto y con compromisos sin registros es **pendiente**, no fallado. Hay **1 escudo por semana** (lunes a domingo) que salva un día fallado si hay racha activa, imputado a la **semana del día fallado**. Los días sin compromisos son neutros. El récord no se pierde nunca.
 
 ## Stack
 
 - Kotlin + Jetpack Compose (Material 3), un solo módulo `app`, Gradle Kotlin DSL y version catalog (`gradle/libs.versions.toml`).
 - AGP 9 con Kotlin integrado (no se aplica `org.jetbrains.kotlin.android`).
-- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001), con **migraciones reales desde 2026-12-08** (D-012): toda subida de versión exige migración en `data/local/Migrations.kt` + caso en `MigrationTest`; DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
+- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001), con **migraciones reales desde 2026-12-08** (D-012, sin excepciones desde D-021: no hay ningún `fallbackToDestructiveMigration`): toda subida de versión exige migración en `data/local/Migrations.kt` + caso en `MigrationTest`; DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
 - Sin framework de DI: `AppContainer` (`AppContainer.kt`, creado en `IsitekiApp`); cada feature crea sus ViewModels con la `Factory` de su `feature/<x>/XFeature.kt`, registrado en `Features.kt` (navegación en `navigation/`, rutas en `navigation/Routes.kt`).
 - Más adelante: **Supabase** con `supabase-kt`.
 - Tests: JUnit 4, `kotlinx-coroutines-test`, Truth. Instrumentados (Room real y migraciones) en `app/src/androidTest`, con `.\gradlew.bat connectedDebugAndroidTest` y el móvil conectado.
+
+## Modo prueba y DEPURACIÓN (D-019)
+
+- Solo en la compilación **debug**: el código vive en `app/src/debug` (en `app/src/release` la fábrica devuelve `null`) y Ajustes muestra la sección DEPURACIÓN solo si existe.
+- **Modo prueba**: base `isiteki-prueba.db` y DataStore `isiteki_prefs_prueba`; los datos reales no se leen ni se escriben mientras está activo. Franja fija `MODO PRUEBA · fecha simulada …` (fondo blanco, texto negro: la única inversión de color permitida).
+- **Fecha simulada**: desplazamiento de días en `SystemDateProvider`; con la base real lanza un error.
+- **Escenarios** (`Scenarios.kt`, con test en `app/src/testDebug`): escriben directamente en Room, solo contra la base de prueba. Un escenario nuevo lleva su test con la racha, el récord, el escudo y el % de semana que promete.
+- **Reiniciar mis datos**: el único botón que toca la base real, solo con el modo prueba apagado.
+- Por D-004, un día abierto sin registros es pendiente: para ver un fallo cerrado se pasan 2 días (o 1 y se confirma la revisión de ayer).
 
 ## Arquitectura
 
@@ -112,9 +122,17 @@ Cómo aplicarlo:
 
 ## Estado
 
-- **Fase 1 (hecha)**: proyecto base, tema, dominio con tests, pantallas placeholder.
-- **Fase 2 · Bloque 1 (hecho, rama `feat/fase2-v01`)**: Room v2 preparado para sync, onboarding de 1 pantalla, Hoy y revisión matutina atómica. Plan en `docs/plans/fase2-bloque1.md`; auditoría de Codex y su resolución en `docs/audit/`.
-- **Fase 2 · Bloque 2 (en curso)**: Mes (cuadrícula hábitos × días, sueño en el mismo eje, momento memorable) y Personaje con datos reales, hechos. Pendiente: animación del personaje y notificación de la revisión matutina.
-- **Refactor de arquitectura (rama `refactor/arquitectura`)**: plan en `docs/ARCHITECTURE.md` §9. **Plan completado (pasos 1 a 27; el 19 no se aplicó)**: estructura `feature/` con registro, `ArchitectureTest` (capas, reloj, formas y colores), reglas de negocio en `domain`, `JournalRepository`, tests instrumentados de Room, migraciones reales (D-012), copias de seguridad solo por traspaso entre dispositivos (D-013), pantallas con contenido sin estado y «en Hoy solo se edita hoy» impuesto en el dominio (D-014). Las decisiones tomadas en autonomía en D-006, D-007 y D-008 quedaron confirmadas por el equipo el 2026-12-08. Codex (nivel más capaz) revisó `domain/rules` el 2026-12-08: 6 hallazgos, todos corregidos con test (`docs/audit/codex-domain-review-2026-12-08.md`). Pendiente: ejecutar los tests instrumentados en el móvil.
-- **Rediseño (fases 3 a 7, `docs/specs/`)**: una fase cada vez; cada una termina instalada en el móvil con su checklist «Prueba en el móvil» y la siguiente no empieza hasta que esa pasa. **Fase 3 (rama `feat/fase3-horas`)**: dominio de horas, áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy, con perfil de prueba mientras no exista el onboarding nuevo (Fase 4).
+- **En `main`: Fases 1, 2, 3 y 3.1.**
+  - **Fase 1**: proyecto base, tema, dominio con tests.
+  - **Fase 2**: Room preparado para sync, onboarding de 1 pantalla, Hoy, revisión matutina atómica, Mes (cuadrícula, sueño, momento memorable) y Personaje con datos reales; refactor de arquitectura completo (`docs/ARCHITECTURE.md` §9, D-012 a D-014) y revisión de Codex de `domain/rules` (`docs/audit/`).
+  - **Fase 3**: tiempo invertido en vez de XP, 4 áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy (D-015 a D-018, `docs/audit/codex-fase3-review-2026-12-08.md`).
+  - **Fase 3.1**: fuera el perfil de prueba, modo prueba y escenarios en debug (D-019), semana parcial (D-020), migración 2 → 3 explícita (D-021), pestaña AYER (D-022) y decisiones confirmadas (D-023); revisión de Codex en `docs/audit/codex-fase3b-review-2026-12-08.md`.
+- **Pendiente de la Fase 2**: notificación de la revisión matutina (llega en la **Fase 5**, revisión, tono y avisos); animación del personaje, aviso de subida de nivel y logros (llegan en la **Fase 7**, Yo y celebraciones). Tests instrumentados: ejecutar `connectedDebugAndroidTest` en el móvil al tocar `data/local`.
+- **Siguiente: Fase 4** (onboarding completo y ajustes), cuando el equipo pegue su especificación.
+
+### Ramas y fusión
+
+- Cada fase sale de `main` en una rama `feat/faseN-nombre` y vuelve a `main` por petición de fusión **solo cuando el equipo humano aprueba su «Prueba en el móvil»**. Nunca se empuja directamente a `main`.
+- Antes de fusionar: `.\gradlew.bat test` en verde y `assembleDebug` sin errores; los cambios en `domain/rules` pasan la revisión de Codex (nivel más capaz).
+
 - `res/drawable/referencia_personaje.png` es una silueta provisional; se sustituye por la referencia real con el mismo nombre.
