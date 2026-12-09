@@ -97,7 +97,9 @@ private fun IsitekiScaffold(
     val currentDestination = backStackEntry?.destination
     val navigator = remember(navController) { Navigator(navController) }
     val tabs = remember { Features.mapNotNull { it.tab } }
-    val showBottomBar = tabs.any { tab -> currentDestination?.hierarchy?.any { it.route == tab.route } == true }
+    // Una pestaña puede registrarse con argumentos opcionales (`month?focus={focus}`): cuenta su base.
+    val onTab = { tab: Tab -> currentDestination?.hierarchy?.any { it.route?.substringBefore('?') == tab.route } == true }
+    val showBottomBar = tabs.any(onTab)
 
     Scaffold(
         containerColor = IsitekiColors.Black,
@@ -106,7 +108,7 @@ private fun IsitekiScaffold(
             if (showBottomBar) {
                 IsitekiBottomBar(
                     tabs = tabs,
-                    isSelected = { tab -> currentDestination?.hierarchy?.any { it.route == tab.route } == true },
+                    isSelected = onTab,
                     onSelect = { tab ->
                         navController.navigate(tab.route) {
                             // HOY es siempre la raíz tras el onboarding (que sale de la pila).

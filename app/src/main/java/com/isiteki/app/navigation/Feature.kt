@@ -42,6 +42,15 @@ class Navigator(private val controller: NavHostController) {
         controller.popBackStack(route, inclusive = false)
     }
 
+    /**
+     * Abre la pestaña de [route] como si se tocara en la barra inferior, quitando lo que haya
+     * encima de Hoy (p. ej. Ajustes → Mes). [route] puede llevar argumentos.
+     */
+    fun openTab(route: String) = controller.navigate(route) {
+        popUpTo(Routes.TODAY) { saveState = true }
+        launchSingleTop = true
+    }
+
     /** Va a [to] sacando [from] de la pila (p. ej. onboarding → Hoy). */
     fun replace(from: String, to: String) = controller.navigate(to) { popUpTo(from) { inclusive = true } }
 }
