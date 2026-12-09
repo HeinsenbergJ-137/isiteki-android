@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.isiteki.app.domain.model.MilestoneType
 import com.isiteki.app.domain.repository.ScenarioInfo
 import com.isiteki.app.ui.components.SquareSwitch
 import com.isiteki.app.ui.theme.BorderWidth
@@ -41,6 +42,7 @@ internal fun LazyListScope.debugSection(
     onFireReminder: () -> Unit,
     onToggleReminders: () -> Unit,
     onOneMinuteFocus: (Boolean) -> Unit,
+    onSimulateMilestone: (MilestoneType) -> Unit,
 ) {
     item { Label("DEPURACIÓN") }
     item { TestModeRow(debug.testMode, enabled = !debug.busy, onToggle = { onTestMode(!debug.testMode) }) }
@@ -102,6 +104,7 @@ internal fun LazyListScope.debugSection(
             onToggle = { onOneMinuteFocus(!debug.oneMinuteFocus) },
         )
     }
+    milestoneTools(debug, onSimulateMilestone)
     debug.error?.let { error ->
         item { Text(error, style = monoStyle(12), color = IsitekiColors.White, modifier = Modifier.padding(SideMargin)) }
     }
@@ -117,6 +120,29 @@ private fun LazyListScope.reminderTools(debug: DebugUi, onFire: () -> Unit, onTo
     }
     debug.reminders?.let { lines -> items(lines) { DebugLine(it) } }
 }
+
+/** `Simular hito` (D-034): eliges el tipo y la celebración grande se ve sin guardarse. */
+private fun LazyListScope.milestoneTools(debug: DebugUi, onSimulate: (MilestoneType) -> Unit) {
+    item { Label("HITOS") }
+    item { DebugLine("Simular hito: se ve y no se guarda.") }
+    item {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = SideMargin, vertical = Spacing.s),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.s),
+        ) {
+            SimulatedMilestones.forEach { (label, type) ->
+                SmallButton(label, enabled = !debug.busy, modifier = Modifier.weight(1f)) { onSimulate(type) }
+            }
+        }
+    }
+}
+
+private val SimulatedMilestones = listOf(
+    "NIVEL" to MilestoneType.GLOBAL_LEVEL,
+    "ÁREA" to MilestoneType.AREA_LEVEL,
+    "RACHA" to MilestoneType.STREAK,
+    "DOMINIO" to MilestoneType.MASTERY,
+)
 
 @Composable
 private fun DebugAction(text: String, enabled: Boolean, onClick: () -> Unit) {

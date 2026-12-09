@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.model.FutureSelf
+import com.isiteki.app.domain.model.MilestoneType
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.ProfileRepository
@@ -13,9 +14,11 @@ import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.SETTING_SAVED
 import com.isiteki.app.domain.rules.emptyFutureSelf
+import com.isiteki.app.domain.rules.sereneUntil
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.components.SystemNoticeUi
 import com.isiteki.app.ui.twoDigits
+import com.isiteki.app.ui.weekdayName
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +43,7 @@ class SettingsViewModel(
     private val settings: SettingsRepository,
     dates: DateProvider,
     private val debug: DebugTools?,
-    journal: JournalRepository,
+    private val journal: JournalRepository,
     private val version: String,
     private val reminders: ReminderScheduler? = null,
 ) : ViewModel() {
@@ -62,7 +65,8 @@ class SettingsViewModel(
         profiles.observeFutureSelf(),
         settings.observe(),
         dates.today,
-    ) { profile, future, local, today ->
+        journal.observe(),
+    ) { profile, future, local, today, j ->
         SettingsUiState(
             loaded = profile != null,
             today = today,
@@ -78,6 +82,7 @@ class SettingsViewModel(
             habitAlarms = local.habitAlarmsEnabled,
             hardMode = local.hardMode,
             sounds = local.soundsEnabled,
+            sereneLine = sereneUntil(j.reviews, today)?.let { "Modo sereno activo hasta el ${weekdayName(it.dayOfWeek)}" },
             version = version,
         )
     }
@@ -165,6 +170,9 @@ class SettingsViewModel(
 
     /** `Enfoque de 1 minuto` (D-032). */
     fun setOneMinuteFocus(enabled: Boolean) = runDebug { it.setOneMinuteFocus(enabled) }
+
+    /** `Simular hito` (D-034): la celebración grande de [type], sin guardarse. */
+    fun simulateMilestone(type: MilestoneType) = runDebug { it.simulateMilestone(type) }
 
     fun onEffectHandled() {
         _effect.value = null

@@ -2,6 +2,7 @@ package com.isiteki.app.feature.settings
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
@@ -93,5 +94,22 @@ class SettingsViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.notice!!.text).isEqualTo("No se pudo guardar.")
         assertThat(vm.state.value.name).isEqualTo("Neo")
+    }
+
+    @Test
+    fun `Modo dice hasta que dia sigue el modo sereno`() = runTest(dispatcher) {
+        dates.set(dec(6))
+        repos.profile.completeOnboarding(onboardingInput())
+        dates.set(dec(7))
+        repos.review.confirm(ReviewDraft(dec(6), emptySet(), emptySet(), null, "", mood = 1))
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        assertThat(vm.state.value.sereneLine).isNull()
+
+        dates.set(dec(8))
+        repos.review.confirm(ReviewDraft(dec(7), emptySet(), emptySet(), null, "", mood = 2))
+        advanceUntilIdle()
+        // Activo el martes 8, el miércoles 9 y el jueves 10.
+        assertThat(vm.state.value.sereneLine).isEqualTo("Modo sereno activo hasta el jueves")
     }
 }

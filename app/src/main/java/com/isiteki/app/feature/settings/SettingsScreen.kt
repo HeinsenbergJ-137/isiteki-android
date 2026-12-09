@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -47,8 +48,14 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
     var editing by remember { mutableStateOf<Editing?>(null) }
     // Llegar con una fila pedida (VIDA → `PONER FECHA`) la abre una sola vez, con los datos ya cargados.
     var focusHandled by rememberSaveable { mutableStateOf(false) }
+    val listState = rememberLazyListState()
     LaunchedEffect(state.loaded) {
-        if (state.loaded && !focusHandled && focus == Routes.SETTINGS_FOCUS_BIRTH) editing = Editing.BirthDate
+        if (state.loaded && !focusHandled) {
+            if (focus == Routes.SETTINGS_FOCUS_BIRTH) editing = Editing.BirthDate
+            // Desde Personaje (D-033): «Yo futuro» a la vista y, si viene de un área, su frase abierta.
+            if (focus?.startsWith(Routes.SETTINGS_FOCUS_FUTURE) == true) listState.scrollToItem(FUTURE_SECTION_INDEX)
+            Routes.futureAreaOf(focus)?.let { editing = Editing.Future(it) }
+        }
         if (state.loaded) focusHandled = true
     }
     val context = LocalContext.current
@@ -61,7 +68,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         Column(Modifier.fillMaxSize()) {
             ScreenHeader(title = "AJUSTES")
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl)) {
+            LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(bottom = Spacing.xl)) {
                 if (state.loaded) {
                     profileSections(state, onEdit = { editing = it })
                     // Los hábitos se gestionan en Mes (D-031): aquí solo una fila que lleva allí.
@@ -90,6 +97,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onFireReminder = viewModel::fireNextReminder,
                         onToggleReminders = viewModel::toggleReminders,
                         onOneMinuteFocus = viewModel::setOneMinuteFocus,
+                        onSimulateMilestone = viewModel::simulateMilestone,
                     )
                 }
             }
@@ -137,6 +145,9 @@ private fun openExactAlarmSettings(context: Context) {
 
 // ---- Secciones ----
 
+/** Posición de la etiqueta YO FUTURO en la lista: después de TÚ y sus 3 filas. */
+private const val FUTURE_SECTION_INDEX = 4
+
 private fun LazyListScope.profileSections(state: SettingsUiState, onEdit: (Editing) -> Unit) {
     item { Label("TÚ") }
     item { ValueRow("Nombre", state.name) { onEdit(Editing.Name) } }
@@ -177,6 +188,7 @@ private fun LazyListScope.remindersSections(
     item { Label("MODO") }
     item { SwitchRow("Modo duro", state.hardMode) { onHardMode(!state.hardMode) } }
     item { SwitchRow("Sonidos", state.sounds) { onSounds(!state.sounds) } }
+    state.sereneLine?.let { line -> item { InfoLine(line) } }
 
     item { Label("COMPAÑERO") }
     item { ValueRow("Vincular", "Disponible pronto", enabled = false) {} }
