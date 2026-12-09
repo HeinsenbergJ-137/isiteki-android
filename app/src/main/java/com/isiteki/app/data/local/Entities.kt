@@ -9,6 +9,7 @@ import androidx.room.PrimaryKey
 import androidx.room.Relation
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
+import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.Habit
 import com.isiteki.app.domain.model.HabitLog
@@ -83,8 +84,32 @@ data class HabitEntity(
     @ColumnInfo(name = "sort_order") val sortOrder: Int,
     @ColumnInfo(name = "created_on") val createdOn: LocalDate,
     @ColumnInfo(name = "archived_on") val archivedOn: LocalDate?,
+    /** Hora por defecto `HH:mm`, o `null` si no tiene (v6, D-028). No versionada. */
+    @ColumnInfo(name = "start_time") val startTime: LocalTime? = null,
     @Embedded val sync: SyncColumns,
 )
+
+/**
+ * Plan de un hábito para un día (v6, D-028). Id UUIDv5 de (hábito, día), como los registros: dos
+ * dispositivos que planifiquen el mismo hábito el mismo día convergen en la misma fila. Sin CASCADE.
+ */
+@Entity(
+    tableName = "habit_day_plans",
+    foreignKeys = [ForeignKey(entity = HabitEntity::class, parentColumns = ["id"], childColumns = ["habit_id"])],
+    indices = [Index(value = ["habit_id", "local_date"], unique = true), Index("sync_status")],
+)
+data class HabitDayPlanEntity(
+    @PrimaryKey val id: String,
+    @ColumnInfo(name = "habit_id") val habitId: String,
+    @ColumnInfo(name = "local_date") val localDate: LocalDate,
+    @ColumnInfo(name = "start_time") val startTime: LocalTime?,
+    @ColumnInfo(name = "clear_time") val clearTime: Boolean,
+    val minutes: Int?,
+    val skipped: Boolean,
+    @Embedded val sync: SyncColumns,
+) {
+    fun toDomain() = DayPlan(habitId, localDate, startTime, clearTime, minutes, skipped)
+}
 
 /**
  * Versión de la programación de un hábito (D-002). Id UUIDv5 de (hábito, fecha efectiva).
@@ -171,6 +196,7 @@ fun HabitEntity.toDomain() = Habit(
     archivedOn = archivedOn,
     sortOrder = sortOrder,
     templateKey = templateKey,
+    startTime = startTime,
 )
 
 fun HabitScheduleEntity.toDomain() = HabitSchedule(

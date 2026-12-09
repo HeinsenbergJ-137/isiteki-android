@@ -105,6 +105,44 @@ class MigrationTest {
     }
 
     @Test
+    fun la_migracion_5_a_6_deja_los_habitos_sin_hora_y_crea_los_planes_D028() {
+        // Las mismas filas que en la v4 (la v5 no cambió esas tablas) más el yo futuro.
+        helper.createDatabase(TEST_DB, 5).use { db ->
+            V4_ROWS.forEach(db::execSQL)
+            db.execSQL("INSERT INTO future_self VALUES ('MIND', 'Leo 20 libros', 500)")
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 6, true, MIGRATION_5_6).use { db ->
+            // Ninguna fila v5 cambia.
+            V4_CHECKS.forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    val row = (0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }
+                    assertThat(row).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
+            }
+            db.query("SELECT area, phrase, goal_hours FROM future_self").use {
+                assertThat(it.moveToFirst()).isTrue()
+                assertThat(listOf(it.getString(0), it.getString(1), it.getInt(2))).isEqualTo(listOf("MIND", "Leo 20 libros", 500))
+            }
+            // Los hábitos existentes quedan sin hora.
+            db.query("SELECT start_time FROM habits WHERE id = 'h1'").use {
+                assertThat(it.moveToFirst()).isTrue()
+                assertThat(it.isNull(0)).isTrue()
+            }
+            db.query("SELECT COUNT(*) FROM habit_day_plans").use {
+                it.moveToFirst()
+                assertThat(it.getInt(0)).isEqualTo(0)
+            }
+            // La tabla nueva admite un plan con columnas de sync y su clave única (hábito, día).
+            db.execSQL(PLAN_ROW)
+            val duplicate = runCatching { db.execSQL(PLAN_ROW.replace("'pl1'", "'pl2'")) }
+            assertThat(duplicate.isFailure).isTrue()
+        }
+    }
+
+    @Test
     fun la_app_abre_una_base_v2_con_sus_migraciones_sin_borrado_automatico() = runBlocking<Unit> {
         helper.createDatabase(TEST_DB, 2).close()
         val room = IsitekiDatabase.build(instrumentation.targetContext, TEST_DB)
@@ -129,6 +167,11 @@ class MigrationTest {
 
     private companion object {
         const val TEST_DB = "migration-test.db"
+
+        const val PLAN_ROW =
+            "INSERT INTO habit_day_plans (id, habit_id, local_date, start_time, clear_time, minutes, skipped, created_at, " +
+                "updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('pl1', 'h1', '2026-12-09', '07:00', 0, 30, 1, 1, 1, NULL, 'PENDING', 0)"
 
         val V4_ROWS = listOf(
             "INSERT INTO profiles (id, name, start_date, review_time, birth_date, life_horizon_years, remote_user_id, " +

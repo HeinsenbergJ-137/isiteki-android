@@ -35,6 +35,8 @@ enum class HabitType(val displayName: String) {
  * @param createdOn día local de alta: antes no está programado.
  * @param archivedOn día local de baja: desde ese día (incluido) deja de estar programado.
  * Los días anteriores conservan su historia y sus horas.
+ * @param startTime hora por defecto del hábito, o `null` si no tiene (D-028). No está versionada: no
+ * cambia horas ni semana, así que cambiarla vale desde ya. Un [DayPlan] puede cambiarla para un día.
  */
 data class Habit(
     val id: String,
@@ -46,6 +48,26 @@ data class Habit(
     val archivedOn: LocalDate? = null,
     val sortOrder: Int = 0,
     val templateKey: String? = null,
+    val startTime: LocalTime? = null,
+)
+
+/**
+ * Plan de un hábito para un día concreto (D-028): lo que cambia «solo ese día» sin tocar el hábito.
+ * Como mucho uno por hábito y día. Las reglas que lo interpretan están en `PlanRules.kt`.
+ *
+ * @param startTime hora solo para ese día; `null` = la del hábito.
+ * @param clearTime ese día va sin hora aunque el hábito tenga una por defecto. Manda sobre [startTime].
+ * @param minutes minutos solo para ese día; `null` = los del hábito. Los congela el registro de ese día.
+ * @param skipped «quitado de hoy»: sale de la lista de Hoy y no suena, pero **sigue exigido** (la
+ * semana y la racha no cambian). Registrarlo después lo devuelve a `false`.
+ */
+data class DayPlan(
+    val habitId: String,
+    val localDate: LocalDate,
+    val startTime: LocalTime? = null,
+    val clearTime: Boolean = false,
+    val minutes: Int? = null,
+    val skipped: Boolean = false,
 )
 
 /** Cuándo toca un hábito. */
