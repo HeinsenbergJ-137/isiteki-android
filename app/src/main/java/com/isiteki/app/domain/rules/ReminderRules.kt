@@ -220,25 +220,56 @@ fun habitDoneText(minutes: Int): String = "Hecho. +${formatDuration(minutes.toLo
 /** Texto del aviso de la noche: el modo duro aprieta; el normal recuerda que basta uno. */
 fun eveningReminderText(hardMode: Boolean): String = if (hardMode) TODAY_NOT_COUNTING_YET else ONE_HABIT_IS_ENOUGH
 
+/** Respuesta de `+10 MIN` cuando ya no cabe otra hora hoy (D-029). */
+const val SNOOZE_TOO_LATE_TEXT = "Ya no se puede aplazar hoy."
+
 /**
  * Hora nueva tras `+10 MIN` (D-029): [SNOOZE_MINUTES] después de la hora del hábito; si eso ya pasó
- * (el aviso llegó o se tocó tarde), [SNOOZE_MINUTES] después de [now]. Nunca después de [SNOOZE_LATEST].
+ * (el aviso llegó o se tocó tarde), [SNOOZE_MINUTES] después de [now]. Nunca después de
+ * [SNOOZE_LATEST] ni hacia atrás: `null` si el tope no deja una hora posterior a [now] y a [current].
  */
-fun snoozedTime(current: LocalTime, now: LocalTime): LocalTime {
+fun snoozedTime(current: LocalTime, now: LocalTime): LocalTime? {
     val nowMinute = now.toSecondOfDay() / 60
-    val fromHabit = current.toSecondOfDay() / 60 + SNOOZE_MINUTES
+    val currentMinute = current.toSecondOfDay() / 60
+    val fromHabit = currentMinute + SNOOZE_MINUTES
     val wanted = if (fromHabit > nowMinute) fromHabit else nowMinute + SNOOZE_MINUTES
     val next = minOf(wanted, SNOOZE_LATEST.toSecondOfDay() / 60)
+    if (next <= nowMinute || next <= currentMinute) return null
     return LocalTime(next / 60, next % 60)
 }
 
+/** Si un aviso a [time] puede ofrecer `+10 MIN`: antes de [SNOOZE_LATEST]. */
+fun canSnooze(time: LocalTime): Boolean = time < SNOOZE_LATEST
+
+/** Resultado de comprobar `+10 MIN` sobre el plan de un día. */
+enum class SnoozeCheck {
+    OK,
+
+    /** Ese día el hábito no tiene hora: no hay nada que mover. */
+    NO_TIME,
+
+    /** El tope de las 23:50 no deja otra hora futura: se conserva la actual ([SNOOZE_TOO_LATE_TEXT]). */
+    TOO_LATE,
+
+    /** Ya registrado o quitado ese día: el aviso ya no toca. */
+    NOT_PENDING,
+}
+
+/** Si `+10 MIN` puede mover [item] con su [plan] del día a las [now] ([snoozedTime]). */
+fun snoozeCheck(item: HabitWithSchedules, plan: DayPlan?, logged: Boolean, now: LocalTime): SnoozeCheck {
+    if (logged || isSkipped(plan)) return SnoozeCheck.NOT_PENDING
+    val current = effectiveTime(item.habit, plan) ?: return SnoozeCheck.NO_TIME
+    return if (snoozedTime(current, now) == null) SnoozeCheck.TOO_LATE else SnoozeCheck.OK
+}
+
 /**
- * Plan de [date] tras `+10 MIN` en el aviso de [item] (D-028, D-029): la hora pasa a [snoozedTime].
- * `null` si ese día el hábito no tiene hora (no hay nada que mover).
+ * Plan de [date] tras `+10 MIN` en el aviso de [item] (D-028, D-029): solo cambia la hora, a
+ * [snoozedTime]; minutos y «quitado» se conservan. `null` si no hay hora o ya no cabe otra hoy.
  */
 fun snoozePlan(item: HabitWithSchedules, plan: DayPlan?, date: LocalDate, now: LocalTime): DayPlan? {
     val current = effectiveTime(item.habit, plan) ?: return null
-    return planWithTime(plan ?: DayPlan(item.habit.id, date), item.habit, snoozedTime(current, now))
+    val time = snoozedTime(current, now) ?: return null
+    return planWithTime(plan ?: DayPlan(item.habit.id, date), item.habit, time)
 }
 
 /**

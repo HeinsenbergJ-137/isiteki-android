@@ -298,8 +298,28 @@ class ReminderRulesTest {
         assertThat(snoozedTime(LocalTime(7, 0), LocalTime(7, 2))).isEqualTo(LocalTime(7, 10))
         assertThat(snoozedTime(LocalTime(7, 0), LocalTime(7, 15))).isEqualTo(LocalTime(7, 25))
         assertThat(snoozedTime(LocalTime(23, 45), LocalTime(23, 45))).isEqualTo(LocalTime(23, 50))
-        assertThat(snoozedTime(LocalTime(23, 50), LocalTime(23, 50))).isEqualTo(LocalTime(23, 50))
         assertThat(snoozedTime(LocalTime(7, 55), LocalTime(7, 55))).isEqualTo(LocalTime(8, 5))
+    }
+
+    @Test
+    fun `mas 10 min cerca de las 23_50 no mueve la hora hacia atras ni la repite`() {
+        // Codex F6: a las 23:55 sobre un aviso de las 23:55 guardaba las 23:50.
+        assertThat(snoozedTime(LocalTime(23, 55), LocalTime(23, 55))).isNull()
+        assertThat(snoozedTime(LocalTime(23, 50), LocalTime(23, 50))).isNull()
+        assertThat(snoozedTime(LocalTime(23, 55), LocalTime(23, 40))).isNull()
+        assertThat(snoozePlan(timed(train, LocalTime(23, 55)), null, dec(9), LocalTime(23, 55))).isNull()
+        assertThat(snoozeCheck(timed(train, LocalTime(23, 55)), null, logged = false, LocalTime(23, 55))).isEqualTo(SnoozeCheck.TOO_LATE)
+        assertThat(canSnooze(LocalTime(23, 45))).isTrue()
+        assertThat(canSnooze(LocalTime(23, 50))).isFalse()
+    }
+
+    @Test
+    fun `mas 10 min solo vale para un habito pendiente con hora`() {
+        val now = LocalTime(7, 0)
+        assertThat(snoozeCheck(train, null, logged = false, now)).isEqualTo(SnoozeCheck.OK)
+        assertThat(snoozeCheck(train, null, logged = true, now)).isEqualTo(SnoozeCheck.NOT_PENDING)
+        assertThat(snoozeCheck(train, DayPlan("train", dec(9), skipped = true), logged = false, now)).isEqualTo(SnoozeCheck.NOT_PENDING)
+        assertThat(snoozeCheck(read, null, logged = false, now)).isEqualTo(SnoozeCheck.NO_TIME)
     }
 
     @Test

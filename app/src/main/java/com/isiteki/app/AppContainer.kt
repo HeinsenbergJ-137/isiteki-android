@@ -178,7 +178,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     }
 
     val reminderActions: ReminderActions by lazy {
-        ReminderActions(journalRepository, dayPlanRepository, habitLogRepository, rescheduleReminders) { TimeZone.currentSystemDefault() }
+        ReminderActions(dayPlanRepository, habitLogRepository, rescheduleReminders) { TimeZone.currentSystemDefault() }
     }
 
     /**

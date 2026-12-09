@@ -6,10 +6,11 @@ import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
-import com.isiteki.app.domain.repository.PlanResult
+import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.repository.SetupResult
 import com.isiteki.app.domain.rules.EVERY_DAY
 import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.SnoozeCheck
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeReminderScheduler
@@ -38,7 +39,7 @@ class RescheduleRemindersTest {
     private val scheduler = FakeReminderScheduler()
     private var offset = 0
     private val reschedule = RescheduleReminders(repos.journal, repos.plan, settings, dates, scheduler, { zone }, { offset })
-    private val actions = ReminderActions(repos.journal, repos.plan, repos.log, reschedule) { zone }
+    private val actions = ReminderActions(repos.plan, repos.log, reschedule) { zone }
 
     private fun at(date: LocalDate, hour: Int, minute: Int = 0): Instant = LocalDateTime(date, LocalTime(hour, minute)).toInstant(zone)
 
@@ -157,7 +158,7 @@ class RescheduleRemindersTest {
     fun `MAS 10 MIN mueve la hora en el plan de hoy y reprograma`() = runTest {
         val leer = setUp()
         setNow(at(dec(9), 7, 1))
-        assertThat(actions.snooze(leer, dec(9))).isEqualTo(PlanResult.Ok)
+        assertThat(actions.snooze(leer, dec(9))).isEqualTo(SnoozeResult.Ok(LocalTime(7, 10)))
         assertThat(repos.plan.observePlans().first()).containsExactly(DayPlan(leer, dec(9), startTime = LocalTime(7, 10)))
         assertThat(scheduler.alarms["habit|$leer|2026-12-09"]).isEqualTo(at(dec(9), 7, 10))
     }
@@ -166,9 +167,34 @@ class RescheduleRemindersTest {
     fun `MAS 10 MIN no hace nada si el habito no tiene hora o no existe`() = runTest {
         setUp()
         val train = repos.habit.observeHabits().first().first { it.habit.title == "Entrenar" }.habit.id
-        assertThat(actions.snooze(train, dec(9))).isNull()
-        assertThat(actions.snooze("nope", dec(9))).isNull()
+        assertThat(actions.snooze(train, dec(9))).isEqualTo(SnoozeResult.Refused(SnoozeCheck.NO_TIME))
+        assertThat(actions.snooze("nope", dec(9))).isEqualTo(SnoozeResult.UnknownHabit)
         assertThat(repos.plan.observePlans().first()).isEmpty()
+    }
+
+    @Test
+    fun `MAS 10 MIN a las 23_55 no adelanta la hora y conserva el aviso`() = runTest {
+        // Codex F6: aviso de las 23:55 tocado a las 23:55.
+        val leer = setUp()
+        repos.plan.save(DayPlan(leer, dec(9), startTime = LocalTime(23, 55)))
+        setNow(at(dec(9), 23, 55))
+        assertThat(actions.snooze(leer, dec(9))).isEqualTo(SnoozeResult.Refused(SnoozeCheck.TOO_LATE))
+        assertThat(repos.plan.observePlans().first()).containsExactly(DayPlan(leer, dec(9), startTime = LocalTime(23, 55)))
+        assertThat(reschedule.find("habit|$leer|2026-12-09", dec(9))).isNotNull()
+    }
+
+    @Test
+    fun `MAS 10 MIN solo cambia la hora y conserva los minutos guardados despues del aviso`() = runTest {
+        // Codex F7: el aviso llegó con 30 min; el usuario guarda 45 y después toca +10 MIN.
+        val leer = setUp()
+        repos.plan.save(DayPlan(leer, dec(9), minutes = 30))
+        repos.plan.save(DayPlan(leer, dec(9), minutes = 45))
+        setNow(at(dec(9), 7, 1))
+        assertThat(actions.snooze(leer, dec(9))).isEqualTo(SnoozeResult.Ok(LocalTime(7, 10)))
+        assertThat(repos.plan.observePlans().first()).containsExactly(DayPlan(leer, dec(9), startTime = LocalTime(7, 10), minutes = 45))
+        // Ya registrado, no se mueve nada.
+        repos.log.setDone(leer, dec(9), done = true)
+        assertThat(actions.snooze(leer, dec(9))).isEqualTo(SnoozeResult.Refused(SnoozeCheck.NOT_PENDING))
     }
 
     @Test

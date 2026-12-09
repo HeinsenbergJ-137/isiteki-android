@@ -18,6 +18,8 @@ import com.isiteki.app.R
 import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.ReminderKind
 import com.isiteki.app.domain.rules.ReminderTarget
+import com.isiteki.app.domain.rules.SNOOZE_TOO_LATE_TEXT
+import com.isiteki.app.domain.rules.canSnooze
 import com.isiteki.app.domain.rules.habitDoneText
 import kotlinx.datetime.LocalDate
 
@@ -52,21 +54,28 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
         manager.createNotificationChannels(listOf(habits, routine))
     }
 
-    /** Muestra [reminder]: título y texto de `ReminderRules`; los de hábito, con `HECHO` y `+10 MIN`. */
-    fun show(reminder: Reminder) {
+    /**
+     * Muestra [reminder]: título y texto de `ReminderRules`; los de hábito, con `HECHO` y `+10 MIN`
+     * (este, solo si aún cabe otra hora hoy: `canSnooze`). Con [snoozeRefused], la misma notificación
+     * dice `Ya no se puede aplazar hoy.`, sin sonido y solo con `HECHO`.
+     */
+    fun show(reminder: Reminder, snoozeRefused: Boolean = false) {
         ensureChannels()
         val habit = reminder.kind == ReminderKind.HABIT
         val builder = NotificationCompat.Builder(appContext, if (habit) CHANNEL_HABITS else CHANNEL_ROUTINE)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(reminder.title)
-            .setContentText(reminder.text)
+            .setContentText(if (snoozeRefused) SNOOZE_TOO_LATE_TEXT else reminder.text)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(if (habit) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .setSilent(snoozeRefused)
             .setAutoCancel(true)
             .setContentIntent(openApp(reminder.id, reminder.target, reminder.date))
         if (habit) {
             builder.addAction(0, appContext.getString(R.string.reminder_action_done), action(ReminderIntents.ACTION_DONE, reminder))
-            builder.addAction(0, appContext.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, reminder))
+            if (!snoozeRefused && canSnooze(reminder.time)) {
+                builder.addAction(0, appContext.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, reminder))
+            }
         }
         post(reminder.id, builder.build())
     }

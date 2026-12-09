@@ -8,6 +8,8 @@ import com.isiteki.app.AppContainer
 import com.isiteki.app.IsitekiApp
 import com.isiteki.app.data.reminders.ReminderIntents
 import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.SnoozeResult
+import com.isiteki.app.domain.rules.SnoozeCheck
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -55,8 +57,10 @@ class ReminderReceiver : BroadcastReceiver() {
                 }
             }
             ReminderIntents.ACTION_SNOOZE -> {
-                if (habitId != null) c.reminderActions.snooze(habitId, date)
-                c.reminderNotifier.cancel(id)
+                val result = habitId?.let { c.reminderActions.snooze(it, date) }
+                val current = if (result == SnoozeResult.Refused(SnoozeCheck.TOO_LATE)) c.rescheduleReminders.find(id, date) else null
+                // Ya no cabe otra hora hoy: se conserva la hora y queda `HECHO`.
+                if (current != null) c.reminderNotifier.show(current, snoozeRefused = true) else c.reminderNotifier.cancel(id)
             }
         }
     }
