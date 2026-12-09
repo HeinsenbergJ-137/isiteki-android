@@ -138,7 +138,7 @@ Cómo aplicarlo:
   - **Fase 4**: onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA y Room v5 con `future_self` (D-025 a D-027; revisión de Codex en `docs/audit/codex-fase4-review-2026-12-09.md`).
   - **Fase 5**: hora por hábito y plan del día con Room v6, «Solo hoy», avisos con AlarmManager, Hoy limpio y celebraciones con sonido (D-028 a D-030; revisión de Codex en `docs/audit/codex-fase5-review-2026-12-09.md`).
   - **Fase 6**: Mes al estilo del método con Room v7: hábitos del mes, cuadrícula días × hábitos, sueño en vertical, lo mejor del día, mantra y tres objetivos, «Prepara el mes», VIDA; Ajustes y Hoy enlazan a Mes; escenario de DEPURACIÓN «Mes lleno»; D-031, revisión de Codex en `docs/audit/codex-fase6-review-2026-12-09.md`.
-- **En la rama `feat/fase7-enfoque`, en curso: Fase 7** (Enfoque). Etapa 1 hecha: `FocusRules.kt`, sesión en DataStore, pantalla de enfoque, `EMPEZAR ENFOQUE` en «Solo hoy», franja en Hoy y `Enfoque de 1 minuto` en DEPURACIÓN (D-032). Falta la etapa 2: notificación fijada (`FocusNotifier`) y el botón `EMPEZAR` del aviso de hábito.
+- **En la rama `feat/fase7-enfoque`, en curso: Fase 7** (Enfoque). Etapa 1 hecha: `FocusRules.kt`, sesión en DataStore, pantalla de enfoque, `EMPEZAR ENFOQUE` en «Solo hoy», franja en Hoy y `Enfoque de 1 minuto` en DEPURACIÓN (D-032). Etapa 2 hecha: notificación fijada sin servicio (`FocusSync`, canal `enfoque`, actualización en vivo en Android 16+), alarma de fin con `HECHO` y `+5 MIN` (canal `enfoque_fin`) y `EMPEZAR` en el aviso de hábito. Pendiente: revisión de Codex y la «Prueba en el móvil».
 - **Pendiente**: animación del personaje, aviso de subida de nivel, logros y el tono por ánimo (llegan en la **Fase 8**, Personaje y celebración grande).
 
 ### Ramas y fusión
