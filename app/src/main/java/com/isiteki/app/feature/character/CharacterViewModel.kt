@@ -4,56 +4,41 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.repository.JournalRepository
-import com.isiteki.app.domain.rules.areaProgressText
-import com.isiteki.app.domain.rules.computeProgress
-import com.isiteki.app.domain.rules.formatHours
-import com.isiteki.app.domain.rules.globalProgressText
-import com.isiteki.app.ui.label
+import com.isiteki.app.domain.repository.MilestoneRepository
+import com.isiteki.app.domain.repository.ProfileRepository
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 
-data class AttributeUi(
-    val area: Area,
-    val label: String,
-    val level: Int,
-    /** `Cuerpo 42 h · nivel 4 · te faltan 8 h para el 5`. */
-    val progressText: String,
-    val progress: Float,
-    val isMastery: Boolean = false,
-)
+/**
+ * Personaje (D-033): tú hoy frente a tu yo futuro, tus horas por área y tus récords e hitos, solo a
+ * partir de registros reales.
+ */
+class CharacterViewModel(
+    journal: JournalRepository,
+    profiles: ProfileRepository,
+    milestones: MilestoneRepository,
+) : ViewModel() {
 
-data class CharacterUiState(
-    val loading: Boolean = true,
-    val name: String = "",
-    val level: Int = 1,
-    /** Horas totales: `186 h`. */
-    val totalHours: String = "0 h",
-    /** `Nivel 7 · te faltan 6 h para el 8`. */
-    val levelText: String = "",
-    val progress: Float = 0f,
-    val streak: Int = 0,
-    val attributes: List<AttributeUi> = emptyList(),
-)
+    private val transient = MutableStateFlow(CharacterTransient())
 
-/** Personaje: nivel global y los 4 atributos, solo a partir de registros reales. */
-class CharacterViewModel(journal: JournalRepository) : ViewModel() {
-
-    val state: StateFlow<CharacterUiState> = journal.observe().map { j ->
-        val progress = computeProgress(j.habits, j.logs, j.reviews, j.today)
-        CharacterUiState(
-            loading = false,
-            name = j.profile?.name.orEmpty(),
-            level = progress.global.level,
-            totalHours = formatHours(progress.totalMinutes),
-            levelText = globalProgressText(progress.global),
-            progress = progress.global.progress,
-            streak = progress.streak.current,
-            attributes = Area.entries.map { area ->
-                val info = progress.areas.getValue(area)
-                AttributeUi(area, area.label(), info.level, areaProgressText(area, info), info.progress, info.isMastery)
-            },
-        )
+    val state: StateFlow<CharacterUiState> = combine(
+        journal.observe(),
+        profiles.observeFutureSelf(),
+        milestones.observeMilestones(),
+        transient,
+    ) { j, future, stored, t ->
+        characterUiState(CharacterSources(j, future, stored), t)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CharacterUiState())
+
+    /** Toque en una fila de área: la despliega o la pliega. */
+    fun toggleArea(area: Area) = transient.update {
+        it.copy(expanded = if (area in it.expanded) it.expanded - area else it.expanded + area)
+    }
+
+    /** `HITOS (5) ›`: despliega o pliega la lista de hitos. */
+    fun toggleMilestones() = transient.update { it.copy(milestonesOpen = !it.milestonesOpen) }
 }

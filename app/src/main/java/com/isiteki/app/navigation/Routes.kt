@@ -1,5 +1,6 @@
 package com.isiteki.app.navigation
 
+import com.isiteki.app.domain.model.Area
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 
@@ -27,7 +28,17 @@ object Routes {
     /** Abre la fila «Fecha de nacimiento». */
     const val SETTINGS_FOCUS_BIRTH = "birth"
 
+    /** Baja hasta la sección «Yo futuro» (desde Personaje: `EMPEZAR`). */
+    const val SETTINGS_FOCUS_FUTURE = "future"
+
     fun settings(focus: String) = "settings?$SETTINGS_FOCUS_ARG=$focus"
+
+    /** Baja hasta «Yo futuro» y abre la frase de [area] (desde Personaje: `Sin frase · añadir ›`). */
+    fun settingsFuture(area: Area) = settings("$SETTINGS_FOCUS_FUTURE:${area.name}")
+
+    /** Área de un foco de [settingsFuture], o `null` si el foco no es de un área. */
+    fun futureAreaOf(focus: String?): Area? =
+        focus?.substringAfter("$SETTINGS_FOCUS_FUTURE:", "")?.let { name -> Area.entries.firstOrNull { it.name == name } }
 
     /** Argumento de la revisión con el día revisado, en ISO `YYYY-MM-DD`. */
     const val REVIEW_DATE_ARG = "date"

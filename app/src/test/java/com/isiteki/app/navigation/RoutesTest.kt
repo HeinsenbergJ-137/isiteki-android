@@ -28,4 +28,13 @@ class RoutesTest {
         assertThat(Routes.parseFocusDone("sin-dia")).isNull()
         assertThat(Routes.parseFocusDone("|2026-12-09")).isNull()
     }
+
+    @Test
+    fun `Personaje abre la frase de un area en Ajustes y se lee igual`() {
+        val route = Routes.settingsFuture(com.isiteki.app.domain.model.Area.BODY)
+        assertThat(route).isEqualTo("settings?focus=future:BODY")
+        assertThat(Routes.futureAreaOf(route.substringAfter("focus="))).isEqualTo(com.isiteki.app.domain.model.Area.BODY)
+        assertThat(Routes.futureAreaOf(Routes.SETTINGS_FOCUS_FUTURE)).isNull()
+        assertThat(Routes.futureAreaOf(null)).isNull()
+    }
 }
