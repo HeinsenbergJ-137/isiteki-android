@@ -56,7 +56,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
   6. **Modo prueba** (D-019): los avisos usan los datos y la fecha simulada del modo activo, y la alarma se programa en el reloj real a la misma hora local. Las alarmas son comunes a los dos modos: al cambiar de modo se deja de vigilar el otro contenedor y la reprogramación cancela lo que ya no toca. DEPURACIÓN tiene `Disparar el siguiente aviso ahora` y `Ver avisos programados`.
 - **Alternativas descartadas**: WorkManager (no garantiza la hora); `USE_EXACT_ALARM` (Google Play lo reserva a relojes y calendarios); alarma a pantalla completa (demasiado agresiva para 5 hábitos al día: queda en el buzón).
 - **Consecuencias**: sin «Avisos puntuales» un aviso puede llegar hasta 10 min tarde. Algunos fabricantes (HONOR, Huawei) pueden retrasar alarmas con el ahorro de batería: el onboarding ya avisa.
-- **Revisado por**: equipo humano (especificación de la Fase 5) + Claude (Opus 5.5). Codex (nivel más capaz): pendiente, sobre `ReminderRules`.
+- **Revisado por**: equipo humano (especificación de la Fase 5; punto 3, aviso de la noche, Jesús) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto, 2026-12-09, `docs/audit/codex-fase5-review-2026-12-09.md`). Corregido tras la revisión: alarmas antiguas o de otro modo descartadas al sonar (instante y modo en la alarma, 15 min de tolerancia), instante real de la alarma con fecha simulada y hora repetida (`realAlarmInstant`), `+10 MIN` transaccional y nunca hacia atrás (`Ya no se puede aplazar hoy.`), noche solo con un compromiso pendiente, `HECHO` con los minutos congelados (`Hecho. +45 min` / `Ya registrado.`), ningún aviso para un día cerrado por una revisión y el contador de `LISTO` con el criterio del programador. Las reglas de tiempo pasan a `ReminderTimingRules.kt`.
 
 ### D-028 · Hora por hábito y plan de un día
 
@@ -75,7 +75,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
   8. **Plan del día** (`feature/plan/`): `PLANIFICA HOY · 30 s ›` en Hoy, `Planifica mañana ›` desde la hora de la noche y paso directo desde la revisión de la mañana. `LISTO` guarda todo en una transacción y marca el día como planificado (`planned_dates` en DataStore, como mucho 2 fechas); atrás sin `LISTO` no guarda nada. «Solo hoy» en Hoy guarda cada cambio al momento.
 - **Alternativas descartadas**: que quitar de hoy librara el hábito (abriría una puerta fácil a no cumplir); versionar la hora (no es historia); mover hábitos a otro día (complica la semana sin aportar mucho).
 - **Consecuencias**: cambia `domain/rules` (minutos congelados al registrar): va a la revisión de Codex (nivel más capaz) junto con `PlanRules` y `ReminderRules`.
-- **Revisado por**: equipo humano (especificación de la Fase 5; punto 6, Jesús) + Claude (Opus 5.5). Codex (nivel más capaz): pendiente.
+- **Revisado por**: equipo humano (especificación de la Fase 5; punto 6, Jesús) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto, 2026-12-09, `docs/audit/codex-fase5-review-2026-12-09.md`). Corregido tras la revisión: los minutos del plan se ajustan al máximo vigente del hábito al resolverse (`effectiveMinutes`, `clampDayMinutes`; lo ya registrado no cambia), no se puede quitar un hábito ya registrado (`PlanCheck.LOGGED`), el plan respeta el cierre de una revisión confirmada (`PlanCheck.CLOSED`) y se revalida con el reloj antes de confirmar el lote, y `planned_dates` solo guarda hoy y mañana.
 
 ### D-027 · Cierre de la Fase 4 tras la revisión de Codex
 

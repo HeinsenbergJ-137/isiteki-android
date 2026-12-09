@@ -33,3 +33,24 @@ Modelo `gpt-6.2-astra`, esfuerzo alto, solo lectura, sobre `git diff main..797be
 **Lo que está bien.** El UUIDv5 del plan distingue hábito, fecha y tipo de fila. Al actualizar se conserva la revisión de servidor y la escritura queda `PENDING` conforme a D-001. La primera marca congela minutos y área y devuelve el hábito quitado en la misma transacción, también desde la revisión. `HECHO` pasa por `checkLog`, por lo que respeta ayer abierto y su cierre posterior. Quitar un hábito conserva el denominador semanal y la racha. La agenda utiliza la hora efectiva de la fecha, mantiene el orden del usuario en los empates y conserva el plan de mañana cuando pasa a ser hoy, incluso al cambiar de mes.
 
 Ejecuté **73 pruebas unitarias** de las cinco suites de plan, registro y avisos sobre las clases debug ya compiladas. Pasaron las 73. La verificación fue de JVM, sin prueba en móvil ni cambios de archivos.
+---
+
+## Correcciones
+
+Hechas por Claude (Opus 5.5) el 2026-12-09 en `feat/fase5-programar-dia`. Cada hallazgo tiene un test que reproduce el caso descrito. Tests unitarios: 382 → 406.
+
+| # | Hallazgo | Corrección | Commit |
+| --- | --- | --- | --- |
+| 1 | Minutos del plan por encima del máximo vigente | `effectiveMinutes` ajusta los del plan a `dayMinutesRange` del hábito vigente (`clampDayMinutes`) para agenda, aviso y registro; lo ya registrado conserva su valor | `ad2dc9b` |
+| 2 | Un borrador quita un hábito ya registrado | `saveAll` mira el registro activo dentro de la transacción y rechaza `skipped = true` con `PlanCheck.LOGGED`; el plan del día devuelve la fila a la lista y pide tocar `LISTO` otra vez | `83fab9a` |
+| 3 | Plan y avisos en un día ya revisado | `checkPlan` recibe los días cerrados (`PlanCheck.CLOSED`); el lote se revalida con el reloj al terminar y se deshace entero si la ventana expiró; `remindersOn` y `habitRemindersOn` no avisan de un día cerrado (`isClosedByReview`) | `83fab9a` |
+| 4 | Una alarma antigua muestra el aviso nuevo | La alarma lleva su instante y el modo de datos; al sonar, `findDelivery` exige el mismo modo, el mismo instante y la hora dentro de −1/+15 min (`isCurrentDelivery`) | `662185b` |
+| 5 | Hora repetida en modo prueba | `realAlarmInstant` resuelve la hora en el día real con sus desplazamientos UTC válidos, elige la ocurrencia futura y no programa si ninguna lo es; el refresco usa el reloj real | `662185b` |
+| 6 | `+10 MIN` adelanta la hora cerca de las 23:50 | `snoozedTime` devuelve `null` si no cabe una hora posterior a la actual y a ahora; la notificación pasa a `Ya no se puede aplazar hoy.` con `HECHO`, y desde las 23:50 no ofrece `+10 MIN` (`canSnooze`) | `b3ed697` |
+| 7 | `+10 MIN` deshace una edición de minutos | `DayPlanRepository.snooze`: transacción que relee el plan, comprueba que sigue pendiente (`snoozeCheck`) y la ventana, y cambia solo la hora | `b3ed697` |
+| 8 | `plannedDatesAfter` pierde el día confirmado | Solo conserva hoy y mañana (`isPlannableDate`) | `ad2dc9b` |
+| 9 | Noche por un objetivo semanal ya cumplido | Decisión de Jesús: suena solo con un compromiso pendiente (`hasPendingCommitment`: fijo de hoy sin marcar u objetivo semanal exigible sin cumplir). D-029 y `AGENTS.md` actualizados | `3f6fd31` |
+| 10 | `HECHO` anuncia minutos distintos | `writeLog` devuelve los minutos congelados si creó el registro; `markDone` da `Created(min)` o `AlreadyDone` y la notificación dice `Hecho. +45 min` o `Ya registrado.` (`habitDoneConfirmation`) | `1d4d2a8` |
+| 11 | El contador promete avisos pasados | `habitAlarmCount` pasa a `ReminderRules` y cuenta los avisos de `habitRemindersOn` con instante posterior a ahora en la zona vigente | `46b7761` |
+
+Además: `fe7a8b4` ordena imports (ktlint). Las reglas de tiempo de los avisos (`+10 MIN`, instante real, entrega) viven ahora en `ReminderTimingRules.kt`. Pendiente: `connectedDebugAndroidTest` y la «Prueba en el móvil».
