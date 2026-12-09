@@ -81,3 +81,63 @@ Propuestas apuntadas con la especificación de la Fase 4. Ninguna se implementa 
 - **Por qué encaja**: novedad sin premios al azar: siempre se ganan con algo real (D-024, punto 3, «logros ocultos»).
 - **Fase**: después de la 7.
 - **Preguntas abiertas**: ¿cuántas? ¿Se ve que existen aunque no se sepa cuáles son?
+
+## Ideas de la priorización del pulido (Fase 5, 2026-12-09)
+
+Anotaciones del equipo que no entran ahora. Ninguna se implementa sin aprobación explícita.
+
+### 11. Hábitos con número
+
+- **Estado**: PROPUESTA
+- **Idea**: hábitos que se registran con una cantidad, como «Redes (minutos)» de la plantilla en papel.
+- **Por qué esperar**: cambia el modelo de datos y el cálculo de la semana (D-015, D-020); mejor cuando el resto esté estable.
+- **Fase**: después de la 10.
+
+### 12. Reflexión del mes
+
+- **Estado**: PROPUESTA
+- **Idea**: al cerrar el mes, puntuar Foco, Energía y Avance de 1 a 10.
+- **Por qué esperar**: haría «Prepara el mes» más largo de 1 minuto.
+- **Fase**: 6 (Mes) o después, si «Prepara el mes» lo admite.
+
+### 13. Hábito protagonista del mes
+
+- **Estado**: PROPUESTA
+- **Idea**: elegir un hábito que manda ese mes y se destaca en Mes y en Hoy.
+- **Por qué esperar**: el mismo motivo que la 12: alarga «Prepara el mes».
+- **Fase**: 6 (Mes) o después.
+
+### 14. Fondo de pantalla con la vida en semanas
+
+- **Estado**: PROPUESTA
+- **Idea**: un fondo de pantalla del móvil con la vida en semanas y la actual brillando.
+- **Por qué esperar**: un fondo animado es un trabajo aparte; la vista VIDA de Mes va antes.
+- **Fase**: después de la 6.
+
+### 15. Calendarios de objetivos e hitos
+
+- **Estado**: PROPUESTA
+- **Idea**: marcar en el calendario de vida objetivos y fechas (cumpleaños, aniversarios).
+- **Por qué esperar**: encaja en Mes > VIDA, que aún no existe.
+- **Fase**: después de la 6.
+
+### 16. Minutos reales del temporizador
+
+- **Estado**: PROPUESTA
+- **Idea**: que el temporizador de enfoque sume los minutos que duró de verdad, no los del hábito.
+- **Por qué esperar**: cambiaría D-015 (las horas son los minutos del hábito) y abre la puerta a inflar el tiempo.
+- **Fase**: 7 (Enfoque) como muy pronto, con revisión de Codex.
+
+### 17. Bloquear apps durante el enfoque
+
+- **Estado**: PROPUESTA
+- **Idea**: bloquear apps elegidas mientras corre el temporizador, como en el cuaderno del método.
+- **Por qué esperar**: es complejo en Android y pide permisos delicados (accesibilidad o uso de apps).
+- **Fase**: después de la 7.
+
+### 18. Alarma a pantalla completa por hábito
+
+- **Estado**: PROPUESTA
+- **Idea**: opción por hábito para que su aviso sea una alarma a pantalla completa, como un despertador.
+- **Por qué esperar**: demasiado agresiva para 5 hábitos al día (D-029); se añade si se echa de menos.
+- **Fase**: después de la 5, si el equipo la pide tras usar los avisos.
