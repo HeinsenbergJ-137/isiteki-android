@@ -71,6 +71,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
                         onHabitAlarms = viewModel::setHabitAlarms,
                         onExactAlarms = { openExactAlarmSettings(context) },
                         onHardMode = viewModel::setHardMode,
+                        onSounds = viewModel::setSounds,
                     )
                 }
 
@@ -195,6 +196,7 @@ private fun LazyListScope.remindersSections(
     onHabitAlarms: (Boolean) -> Unit,
     onExactAlarms: () -> Unit,
     onHardMode: (Boolean) -> Unit,
+    onSounds: (Boolean) -> Unit,
 ) {
     item { Label("AVISOS") }
     item {
@@ -213,6 +215,7 @@ private fun LazyListScope.remindersSections(
 
     item { Label("MODO") }
     item { SwitchRow("Modo duro", state.hardMode) { onHardMode(!state.hardMode) } }
+    item { SwitchRow("Sonidos", state.sounds) { onSounds(!state.sounds) } }
 
     item { Label("COMPAÑERO") }
     item { ValueRow("Vincular", "Disponible pronto", enabled = false) {} }

@@ -63,6 +63,20 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun `Sonidos sale activado y se apaga`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        advanceUntilIdle()
+        assertThat(vm.state.value.sounds).isTrue()
+
+        vm.setSounds(false)
+        advanceUntilIdle()
+        assertThat(settings.value.value.soundsEnabled).isFalse()
+        assertThat(vm.state.value.sounds).isFalse()
+    }
+
+    @Test
     fun `guardar un ajuste baja el aviso del sistema y se va al mostrarse`() = runTest(dispatcher) {
         repos.profile.completeOnboarding(onboardingInput())
         val vm = newViewModel()

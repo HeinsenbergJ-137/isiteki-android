@@ -59,6 +59,8 @@ data class SettingsUiState(
     /** «Avisos puntuales» concedido; si no, la fila `Avisos puntuales · NO ›`. */
     val exactAlarms: Boolean = true,
     val hardMode: Boolean = true,
+    /** `Sonidos` al marcar (D-030). */
+    val sounds: Boolean = true,
     val version: String = "",
     val editor: EditorUi? = null,
     /** `[ SISTEMA ] Ajuste guardado.` tras cada cambio guardado. */

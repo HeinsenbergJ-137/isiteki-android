@@ -103,6 +103,7 @@ class SettingsViewModel(
             eveningReminder = local.eveningReminder,
             habitAlarms = local.habitAlarmsEnabled,
             hardMode = local.hardMode,
+            sounds = local.soundsEnabled,
             version = version,
         )
     }
@@ -143,6 +144,8 @@ class SettingsViewModel(
     }
 
     fun setHardMode(enabled: Boolean) = saveLocal { settings.setHardMode(enabled) }
+
+    fun setSounds(enabled: Boolean) = saveLocal { settings.setSoundsEnabled(enabled) }
 
     // ---- Hábitos ----
 
