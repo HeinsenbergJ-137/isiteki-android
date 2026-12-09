@@ -4,6 +4,9 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
+import com.isiteki.app.data.focus.AlarmFocusEndAlarm
+import com.isiteki.app.data.focus.DataStoreFocusRepository
+import com.isiteki.app.data.focus.SystemFocusPoster
 import com.isiteki.app.data.local.IsitekiDatabase
 import com.isiteki.app.data.local.RoomTransactionRunner
 import com.isiteki.app.data.local.TransactionRunner
@@ -27,6 +30,7 @@ import com.isiteki.app.debugtools.createDebugTools
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.DebugTools
+import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
@@ -37,8 +41,11 @@ import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
+import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
+import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.reminders.FocusReceiver
 import com.isiteki.app.reminders.ReminderReceiver
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
@@ -64,8 +71,33 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     /** Base del modo activo: la real o la de prueba (D-019), nunca las dos. */
     val database: IsitekiDatabase by lazy { IsitekiDatabase.build(appContext, mode.databaseName) }
-    val preferences: PreferencesStore by lazy {
-        PreferencesStore(if (mode == DataMode.TEST) appContext.isitekiTestDataStore else appContext.isitekiDataStore)
+    private val settingsDataStore by lazy { if (mode == DataMode.TEST) appContext.isitekiTestDataStore else appContext.isitekiDataStore }
+    val preferences: PreferencesStore by lazy { PreferencesStore(settingsDataStore) }
+
+    /** Sesión de enfoque (D-032): en el mismo DataStore que los ajustes del modo activo. */
+    val focusStore: DataStoreFocusRepository by lazy { DataStoreFocusRepository(settingsDataStore) }
+    val focusRepository: FocusRepository get() = focusStore
+
+    /**
+     * Notificación fijada y alarma de fin del enfoque (D-032), con los datos de este modo (D-019): la
+     * sesión vive en el reloj real y la fecha simulada solo da el día del registro.
+     */
+    val focusSync: FocusSync by lazy {
+        FocusSync(
+            focusRepository,
+            journalRepository,
+            habitLogRepository,
+            SystemFocusPoster(appContext, FocusReceiver::class.java, mode.name),
+            AlarmFocusEndAlarm(appContext, FocusReceiver::class.java, mode.name),
+            dateProvider,
+            zone = { TimeZone.currentSystemDefault() },
+            mode = mode.name,
+        )
+    }
+
+    /** Empieza enfoques desde «Solo hoy» y desde `EMPEZAR` del aviso de un hábito. */
+    val startFocus: StartFocus by lazy {
+        StartFocus(journalRepository, dayPlanRepository, focusRepository, habitLogRepository, focusSync, dateProvider)
     }
 
     /** Ajustes locales (modo duro, pistas vistas): la misma instancia de DataStore que [preferences]. */

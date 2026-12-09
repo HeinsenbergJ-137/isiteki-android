@@ -24,6 +24,8 @@ data class DebugUi(
     val reminders: List<String>? = null,
     /** Resultado de `Disparar el siguiente aviso ahora`. */
     val firedReminder: String? = null,
+    /** `Enfoque de 1 minuto` (D-032): las sesiones nuevas duran 1 min. */
+    val oneMinuteFocus: Boolean = false,
 )
 
 data class SettingsUiState(

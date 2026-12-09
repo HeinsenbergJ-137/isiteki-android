@@ -80,6 +80,10 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
     /** Lo muestra sin tocar las alarmas: a su hora vuelve a sonar. */
     override suspend fun fireNextReminder(): Reminder? = upcomingReminders().firstOrNull()?.also { container.reminderNotifier.show(it) }
 
+    override fun observeOneMinuteFocus(): Flow<Boolean> = container.focusStore.observeOneMinute()
+
+    override suspend fun setOneMinuteFocus(enabled: Boolean) = container.focusStore.setOneMinute(enabled)
+
     private suspend fun setOffset(days: Int) {
         container.preferences.setSimulatedOffsetDays(days)
         container.dateProvider.setOffsetDays(days)

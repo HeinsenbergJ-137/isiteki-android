@@ -52,18 +52,16 @@ fun TodayScreen(
     onOpenReview: (LocalDate) -> Unit,
     onOpenPlan: (LocalDate) -> Unit,
     onOpenMonth: () -> Unit,
+    onOpenFocus: () -> Unit,
     resultNotice: String?,
     onResultNoticeShown: () -> Unit,
+    focusDone: Pair<String, LocalDate>?,
+    onFocusDoneHandled: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = viewModel(factory = TodayFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    LaunchedEffect(state.notice) {
-        if (state.notice != null) {
-            delay(3_000)
-            viewModel.onNoticeShown()
-        }
-    }
+    TodayEffects(state, viewModel, onOpenFocus, focusDone, onFocusDoneHandled)
     TodayContent(
         state = state,
         actions = TodayActions(
@@ -73,6 +71,7 @@ fun TodayScreen(
             openSettings = onOpenSettings,
             openFullReview = onOpenReview,
             openPlan = onOpenPlan,
+            openFocus = onOpenFocus,
             toggleSkipped = viewModel::toggleSkippedList,
             restore = viewModel::restore,
             openStreakHelp = viewModel::openStreakHelp,
@@ -86,6 +85,42 @@ fun TodayScreen(
     )
     SystemNotice(state.celebrationNotice, onShown = viewModel::onCelebrationNoticeShown)
     SystemNotice(resultNotice?.let { SystemNoticeUi(RESULT_NOTICE_ID, it) }, onShown = { onResultNoticeShown() })
+    TodaySheets(state, viewModel)
+}
+
+/** Efectos de un solo uso: aviso, abrir el enfoque y celebrar su `HECHO` (D-032). */
+@Composable
+private fun TodayEffects(
+    state: TodayUiState,
+    viewModel: TodayViewModel,
+    onOpenFocus: () -> Unit,
+    focusDone: Pair<String, LocalDate>?,
+    onFocusDoneHandled: () -> Unit,
+) {
+    LaunchedEffect(state.notice) {
+        if (state.notice != null) {
+            delay(3_000)
+            viewModel.onNoticeShown()
+        }
+    }
+    LaunchedEffect(state.openFocus) {
+        if (state.openFocus) {
+            viewModel.onFocusOpened()
+            onOpenFocus()
+        }
+    }
+    // `HECHO` en el enfoque ya registró: se celebra aquí, como un toque en la fila (D-032).
+    LaunchedEffect(focusDone) {
+        focusDone?.let { (habitId, date) ->
+            onFocusDoneHandled()
+            viewModel.onFocusLogged(habitId, date)
+        }
+    }
+}
+
+/** Hojas abiertas: «Solo hoy» y la edición del hábito. */
+@Composable
+private fun TodaySheets(state: TodayUiState, viewModel: TodayViewModel) {
     state.solo?.let { solo ->
         SoloTodaySheet(
             solo = solo,
@@ -95,6 +130,7 @@ fun TodayScreen(
                 toggleSkip = viewModel::toggleSoloSkip,
                 edit = viewModel::editFromSolo,
                 dismiss = viewModel::closeSolo,
+                focus = viewModel::startFocus,
             ),
         )
     }
@@ -124,6 +160,8 @@ internal class TodayActions(
     val openFullReview: (LocalDate) -> Unit,
     /** Abre el plan del día (hoy o mañana). */
     val openPlan: (LocalDate) -> Unit,
+    /** Franja del enfoque en curso: abre su pantalla (D-032). */
+    val openFocus: () -> Unit,
     val toggleSkipped: () -> Unit,
     val restore: (String) -> Unit,
     val openStreakHelp: () -> Unit,
@@ -141,6 +179,7 @@ private fun TodayContent(state: TodayUiState, actions: TodayActions, modifier: M
     val scope = rememberCoroutineScope()
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         Column(Modifier.fillMaxSize()) {
+            state.focusStrip?.let { FocusStrip(it, actions.openFocus) }
             Header(state, actions.openSettings)
             DayTabs(
                 selected = pager.currentPage,

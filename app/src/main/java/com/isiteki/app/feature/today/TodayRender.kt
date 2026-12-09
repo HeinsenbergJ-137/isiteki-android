@@ -36,7 +36,13 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
 /** Lo que Hoy lee: diario, ajustes locales, planes del día y hora local. */
-internal class TodaySources(val j: Journal, val prefs: LocalSettings, val plans: List<DayPlan>, val now: LocalTime)
+internal class TodaySources(
+    val j: Journal,
+    val prefs: LocalSettings,
+    val plans: List<DayPlan>,
+    val now: LocalTime,
+    val focus: FocusSnapshot = FocusSnapshot(),
+)
 
 /** Estado de la pantalla Hoy a partir de [src] y del estado efímero [t]. */
 internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
@@ -72,7 +78,7 @@ internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
         planTomorrow = profile != null &&
             offersPlanTomorrow(src.now, src.prefs.eveningTime, today.nextDay(), j.habits, src.prefs.plannedDates),
         tomorrowDate = today.nextDay(),
-        solo = t.soloHabitId?.let { soloUi(it, j, src.plans) },
+        solo = t.soloHabitId?.let { soloUi(it, j, src.plans, src.focus) },
         yesterdayDate = yesterday,
         yesterdayTitle = "AYER · ${formatShortDay(yesterday)}$yesterdayCount",
         yesterdayDot = yesterdayOpen && yesterdayCompletion.done < yesterdayCompletion.scheduled,
@@ -91,18 +97,22 @@ internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
         fullDay = t.fullDay,
         celebrationNotice = t.celebrationNotice,
         notice = t.notice,
+        focusStrip = focusStripUi(src.focus, j),
+        openFocus = t.openFocus,
     )
 }
 
 /** Hoja «Solo hoy» de [habitId], o `null` si hoy ya no toca (archivado, cambio de día). */
-private fun soloUi(habitId: String, j: Journal, plans: List<DayPlan>): SoloTodayUi? {
+private fun soloUi(habitId: String, j: Journal, plans: List<DayPlan>, focus: FocusSnapshot): SoloTodayUi? {
     val item = dueOn(j.habits, j.today).firstOrNull { it.habit.id == habitId } ?: return null
     val plan = plans.firstOrNull { it.habitId == habitId && it.localDate == j.today }
+    val done = j.logs.any { it.habitId == habitId && it.localDate == j.today }
     return SoloTodayUi(
         habitId = habitId,
         title = "Solo hoy · ${item.habit.title}",
-        done = j.logs.any { it.habitId == habitId && it.localDate == j.today },
+        done = done,
         setting = daySetting(item.habit, plan),
+        focus = soloFocusUi(item, plan, done, focus, j),
     )
 }
 

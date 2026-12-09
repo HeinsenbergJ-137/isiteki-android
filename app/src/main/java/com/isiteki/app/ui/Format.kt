@@ -2,10 +2,13 @@ package com.isiteki.app.ui
 
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
+import kotlin.time.Instant
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 
 // Formato de presentación (mayúsculas, mono). Solo texto: sin reglas de negocio.
 
@@ -61,6 +64,22 @@ fun formatPendingFrom(date: LocalDate): String = "desde el ${date.day} ${MonthSh
 fun formatTenths(tenths: Int): String = "${tenths / 10},${tenths % 10}"
 
 fun formatTime(time: LocalTime): String = "${twoDigits(time.hour)}:${twoDigits(time.minute)}"
+
+/**
+ * Cuenta atrás del enfoque (D-032): `24:13`, o `1:05:00` desde una hora. Los segundos se redondean
+ * hacia arriba: al empezar se ve `45:00` y `00:00` solo cuando el tiempo se cumplió.
+ */
+fun formatCountdown(millis: Long): String {
+    val total = (millis.coerceAtLeast(0) + 999) / 1_000
+    val hours = (total / 3_600).toInt()
+    val minutes = (total / 60 % 60).toInt()
+    val seconds = (total % 60).toInt()
+    return if (hours > 0) "$hours:${twoDigits(minutes)}:${twoDigits(seconds)}" else "${twoDigits(minutes)}:${twoDigits(seconds)}"
+}
+
+/** Hora local `07:45` de un instante en epoch ms (el final de un enfoque, D-032). */
+fun formatClock(epochMillis: Long, zone: TimeZone): String =
+    formatTime(Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone).time)
 
 /** `7.5 H`, `8 H`, `-- H`. */
 fun formatSleep(hours: Float?): String = when {

@@ -16,6 +16,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.net.toUri
 import com.isiteki.app.R
+import com.isiteki.app.data.focus.FocusIntents
 import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.ReminderKind
 import com.isiteki.app.domain.rules.ReminderTarget
@@ -55,7 +56,8 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
     }
 
     /**
-     * Muestra [reminder]: título y texto de `ReminderRules`; los de hábito, con `HECHO` y `+10 MIN`
+     * Muestra [reminder]: título y texto de `ReminderRules`; los de hábito, con `EMPEZAR` (enfoque,
+     * D-032), `HECHO` y `+10 MIN`
      * (este, solo si aún cabe otra hora hoy: `canSnooze`). Con [snoozeRefused], la misma notificación
      * dice `Ya no se puede aplazar hoy.`, sin sonido y solo con `HECHO`.
      */
@@ -73,6 +75,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
             .setAutoCancel(true)
             .setContentIntent(openApp(reminder.id, reminder.target, reminder.date))
         if (habit) {
+            startFocus(reminder)?.let { builder.addAction(0, appContext.getString(R.string.reminder_action_start), it) }
             builder.addAction(0, appContext.getString(R.string.reminder_action_done), action(ReminderIntents.ACTION_DONE, reminder))
             if (!snoozeRefused && canSnooze(reminder.time)) {
                 builder.addAction(0, appContext.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, reminder))
@@ -117,6 +120,20 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
             .putExtra(ReminderIntents.EXTRA_OPEN_DATE, date.toString())
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getActivity(appContext, ReminderIntents.requestCode(id), launch, flags)
+    }
+
+    /**
+     * `EMPEZAR`: abre la app, que empieza un enfoque del hábito (las mismas comprobaciones que «Solo
+     * hoy») y muestra la pantalla de enfoque; si ya hay otra sesión, abre esa. Es una actividad y no
+     * un receptor: Android no deja abrir pantallas desde el receptor de un botón.
+     */
+    private fun startFocus(reminder: Reminder): PendingIntent? {
+        val habitId = reminder.habitId ?: return null
+        return FocusIntents.openApp(appContext, FocusIntents.START, reminder.id) {
+            putExtra(FocusIntents.EXTRA_HABIT, habitId)
+            putExtra(FocusIntents.EXTRA_DATE, reminder.date.toString())
+            putExtra(FocusIntents.EXTRA_REMINDER, reminder.id)
+        }
     }
 
     private fun action(action: String, reminder: Reminder): PendingIntent {

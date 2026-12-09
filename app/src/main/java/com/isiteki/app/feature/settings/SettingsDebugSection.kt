@@ -40,6 +40,7 @@ internal fun LazyListScope.debugSection(
     onAskReset: () -> Unit,
     onFireReminder: () -> Unit,
     onToggleReminders: () -> Unit,
+    onOneMinuteFocus: (Boolean) -> Unit,
 ) {
     item { Label("DEPURACIÓN") }
     item { TestModeRow(debug.testMode, enabled = !debug.busy, onToggle = { onTestMode(!debug.testMode) }) }
@@ -91,6 +92,16 @@ internal fun LazyListScope.debugSection(
         }
     }
     reminderTools(debug, onFireReminder, onToggleReminders)
+    item { Label("ENFOQUE") }
+    item {
+        DebugSwitchRow(
+            title = "Enfoque de 1 minuto",
+            hint = "Las sesiones nuevas duran 1 min.",
+            checked = debug.oneMinuteFocus,
+            enabled = !debug.busy,
+            onToggle = { onOneMinuteFocus(!debug.oneMinuteFocus) },
+        )
+    }
     debug.error?.let { error ->
         item { Text(error, style = monoStyle(12), color = IsitekiColors.White, modifier = Modifier.padding(SideMargin)) }
     }
@@ -132,22 +143,26 @@ private fun DebugLine(text: String) {
 }
 
 @Composable
-private fun TestModeRow(active: Boolean, enabled: Boolean, onToggle: () -> Unit) {
+private fun TestModeRow(active: Boolean, enabled: Boolean, onToggle: () -> Unit) =
+    DebugSwitchRow("Modo prueba", "Otra base de datos. Tus datos reales no se tocan.", active, enabled, onToggle)
+
+@Composable
+private fun DebugSwitchRow(title: String, hint: String, checked: Boolean, enabled: Boolean, onToggle: () -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
             .height(64.dp)
             .clickable(enabled = enabled, role = Role.Switch, onClick = onToggle)
-            .semantics { contentDescription = "Modo prueba, ${if (active) "activo" else "apagado"}" }
+            .semantics { contentDescription = "$title, ${if (checked) "activo" else "apagado"}" }
             .padding(horizontal = SideMargin),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
-            Text("Modo prueba", style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
-            Text("Otra base de datos. Tus datos reales no se tocan.", style = monoStyle(11), color = IsitekiColors.Muted)
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.White)
+            Text(hint, style = monoStyle(11), color = IsitekiColors.Muted)
         }
         Spacer(Modifier.width(Spacing.m))
-        SquareSwitch(checked = active, onToggle = onToggle, enabled = enabled)
+        SquareSwitch(checked = checked, onToggle = onToggle, enabled = enabled)
     }
     Divider()
 }

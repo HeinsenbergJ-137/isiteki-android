@@ -1,6 +1,7 @@
 package com.isiteki.app
 
 import com.isiteki.app.feature.character.CharacterFeature
+import com.isiteki.app.feature.focus.FocusFeature
 import com.isiteki.app.feature.month.MonthFeature
 import com.isiteki.app.feature.onboarding.OnboardingFeature
 import com.isiteki.app.feature.plan.PlanFeature
@@ -16,6 +17,7 @@ val Features: List<Feature> = listOf(
     TodayFeature,
     ReviewFeature,
     PlanFeature,
+    FocusFeature,
     MonthFeature,
     PrepareFeature,
     CharacterFeature,

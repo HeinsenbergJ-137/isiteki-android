@@ -15,7 +15,7 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-031). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-032). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
 
 - Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`, `startTime` opcional y un cambio pendiente opcional, `PendingHabitChange`: solo los campos preparados en «Prepara el mes» y desde qué día valen, en columnas `pending_*` de `habits`; D-031), `DayPlan` (cambios de un hábito solo para un día: hora, sin hora, minutos y quitado de hoy; D-028), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Mes > VIDA pide la fecha), `FutureSelf` (frase y meta en horas por área, en la tabla local `future_self`, sin sync: nunca se sube), `MonthPlan` (mantra ≤ 40, hasta 3 objetivos ≤ 60 que no dan horas ni tocan racha ni semana, y `preparedAt`; tabla local `month_plans`, sin sync) y `DayNote` («Lo mejor del día» ≤ 80; tabla local `day_notes`, sin sync; D-031).
 - **Tiempo invertido, no XP** (D-015, `TimeRules.kt`): cada hábito vale sus minutos (5 a 240, en pasos de 5). Los minutos y el área se congelan en cada registro: cambiar el valor de un hábito no toca el pasado. Los registros con fecha futura no suman hasta su día (D-011). **La revisión matutina no da horas.**
@@ -130,16 +130,16 @@ Cómo aplicarlo:
 
 ## Estado
 
-- **En `main`: Fases 1, 2, 3, 3.1, 4 y 5.**
+- **En `main`: Fases 1, 2, 3, 3.1, 4, 5 y 6.**
   - **Fase 1**: proyecto base, tema, dominio con tests.
   - **Fase 2**: Room preparado para sync, onboarding de 1 pantalla, Hoy, revisión matutina atómica, Mes (cuadrícula, sueño, momento memorable) y Personaje con datos reales; refactor de arquitectura completo (`docs/ARCHITECTURE.md` §9, D-012 a D-014) y revisión de Codex de `domain/rules` (`docs/audit/`).
   - **Fase 3**: tiempo invertido en vez de XP, 4 áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy (D-015 a D-018, `docs/audit/codex-fase3-review-2026-12-08.md`).
   - **Fase 3.1**: fuera el perfil de prueba, modo prueba y escenarios en debug (D-019), semana parcial (D-020), migración 2 → 3 explícita (D-021), pestaña AYER (D-022) y decisiones confirmadas (D-023); revisión de Codex en `docs/audit/codex-fase3b-review-2026-12-08.md`.
   - **Fase 4**: onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA y Room v5 con `future_self` (D-025 a D-027; revisión de Codex en `docs/audit/codex-fase4-review-2026-12-09.md`).
   - **Fase 5**: hora por hábito y plan del día con Room v6, «Solo hoy», avisos con AlarmManager, Hoy limpio y celebraciones con sonido (D-028 a D-030; revisión de Codex en `docs/audit/codex-fase5-review-2026-12-09.md`).
-- **En la rama `feat/fase6-mes`, pendiente de la «Prueba en el móvil»: Fase 6** (Mes al estilo del método con Room v7: hábitos del mes, cuadrícula días × hábitos, sueño en vertical, lo mejor del día, mantra y tres objetivos, «Prepara el mes», VIDA; Ajustes y Hoy enlazan a Mes; escenario de DEPURACIÓN «Mes lleno»; D-031, revisión de Codex en `docs/audit/codex-fase6-review-2026-12-09.md`). Falta ejecutar `connectedDebugAndroidTest` en el móvil (toca `data/local`).
+  - **Fase 6**: Mes al estilo del método con Room v7: hábitos del mes, cuadrícula días × hábitos, sueño en vertical, lo mejor del día, mantra y tres objetivos, «Prepara el mes», VIDA; Ajustes y Hoy enlazan a Mes; escenario de DEPURACIÓN «Mes lleno»; D-031, revisión de Codex en `docs/audit/codex-fase6-review-2026-12-09.md`.
+- **En la rama `feat/fase7-enfoque`, en curso: Fase 7** (Enfoque). Etapa 1 hecha: `FocusRules.kt`, sesión en DataStore, pantalla de enfoque, `EMPEZAR ENFOQUE` en «Solo hoy», franja en Hoy y `Enfoque de 1 minuto` en DEPURACIÓN (D-032). Etapa 2 hecha: notificación fijada sin servicio (`FocusSync`, canal `enfoque`, actualización en vivo en Android 16+), alarma de fin con `HECHO` y `+5 MIN` (canal `enfoque_fin`) y `EMPEZAR` en el aviso de hábito. Pendiente: revisión de Codex y la «Prueba en el móvil».
 - **Pendiente**: animación del personaje, aviso de subida de nivel, logros y el tono por ánimo (llegan en la **Fase 8**, Personaje y celebración grande).
-- **Siguiente: Fase 7** (Enfoque), cuando el equipo pegue su especificación.
 
 ### Ramas y fusión
 

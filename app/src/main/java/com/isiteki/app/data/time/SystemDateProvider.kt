@@ -77,7 +77,7 @@ class SystemDateProvider(
     val simulatedOffsetDays: Int get() = offsetDays
 
     /** Ahora en el reloj real, sin fecha simulada: para programar las alarmas (D-029). */
-    fun realNowMillis(): Long = System.currentTimeMillis()
+    override fun realNowMillis(): Long = System.currentTimeMillis()
 
     /** Día real del dispositivo, sin desplazamiento: para calcular la fecha simulada. */
     fun realDate(): LocalDate = java.time.LocalDate.now().toKotlinLocalDate()

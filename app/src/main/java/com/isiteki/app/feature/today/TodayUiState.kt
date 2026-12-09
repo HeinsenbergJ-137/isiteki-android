@@ -39,6 +39,8 @@ data class SoloTodayUi(
     /** Ya registrado hoy: solo `Ya está hecho.` y `Editar hábito ›`. */
     val done: Boolean,
     val setting: DaySetting,
+    /** Botón de enfoque (D-032); `null` si ya está hecho. */
+    val focus: SoloFocusUi? = null,
 )
 
 /** Celebración micro al marcar (Fase 3, §3.5). [id] distingue dos celebraciones seguidas de la misma fila. */
@@ -110,6 +112,10 @@ data class TodayUiState(
     val celebrationNotice: SystemNoticeUi? = null,
     /** Aviso puntual (toque rechazado). */
     val notice: String? = null,
+    /** Franja `▶ ENTRENAR   24:13` mientras hay una sesión de enfoque (D-032). */
+    val focusStrip: FocusStripUi? = null,
+    /** Abrir la pantalla de enfoque (efecto de un solo uso, [TodayViewModel.onFocusOpened]). */
+    val openFocus: Boolean = false,
 ) {
     /** Hoy no hay nada que hacer ni quitado: `Hoy no tienes hábitos.` con `IR A MES` (D-031). */
     val noHabitsToday: Boolean get() = !loading && habits.isEmpty() && weekly.isEmpty() && skipped.isEmpty()
@@ -127,6 +133,7 @@ internal data class Transient(
     val fullDay: Boolean = false,
     val celebrationNotice: SystemNoticeUi? = null,
     val notice: String? = null,
+    val openFocus: Boolean = false,
 )
 
 /**

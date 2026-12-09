@@ -24,6 +24,8 @@ class SystemEventsReceiver : BroadcastReceiver() {
         container.appScope.launch {
             try {
                 container.rescheduleReminders()
+                // Tras reiniciar o cambiar la hora: la notificación y la alarma del enfoque (D-032).
+                container.focusSync.republish()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -9,8 +9,10 @@ import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.testing.EVERY_DAY
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.FakeFocusRepository
 import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.FakeSoundPlayer
+import com.isiteki.app.testing.FocusKit
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -53,7 +55,9 @@ class TodayPlanViewModelTest {
         return all.first { it.title == "Entrenar" }.id to all.first { it.title == "Leer" }.id
     }
 
-    private fun today() = TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, settings, sounds, dates)
+    private fun today() = FocusKit(FakeFocusRepository(), repos, dates).run {
+        TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, settings, sounds, dates, focus, start)
+    }
 
     private fun TestScope.collect(flow: Flow<*>) {
         backgroundScope.launch(dispatcher) { flow.collect {} }

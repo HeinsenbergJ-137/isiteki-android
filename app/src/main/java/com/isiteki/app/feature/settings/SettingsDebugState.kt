@@ -46,7 +46,7 @@ internal fun reminderLine(reminder: Reminder): String {
 /** Estado de DEPURACIÓN, o `null` en release (sin herramientas). */
 internal fun debugUiFlow(debug: DebugTools?, journal: JournalRepository, transient: Flow<DebugTransient>): Flow<DebugUi?> {
     if (debug == null) return flowOf(null)
-    return combine(journal.observe(), debug.observeOffsetDays(), transient) { j, offset, t ->
+    return combine(journal.observe(), debug.observeOffsetDays(), debug.observeOneMinuteFocus(), transient) { j, offset, oneMinute, t ->
         val progress = computeProgress(j.habits, j.logs, j.reviews, j.today)
         // Solo registros ya llegados (D-011): retroceder la fecha simulada no adelanta la semana.
         val week = weekCompletion(j.habits, earnedLogs(j.logs, j.today), weekStart(j.today))
@@ -67,6 +67,7 @@ internal fun debugUiFlow(debug: DebugTools?, journal: JournalRepository, transie
             error = t.error,
             reminders = t.reminders,
             firedReminder = t.fired,
+            oneMinuteFocus = oneMinute,
         )
     }
 }

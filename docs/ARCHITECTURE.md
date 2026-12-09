@@ -41,12 +41,12 @@ com.isiteki.app/
 ├── domain/                  NÚCLEO. Kotlin puro
 │   ├── model/               Models.kt
 │   ├── rules/               TimeRules, WeekRules, StreakRules, ScheduleRules, ReviewRules, MonthRules,
-│   │                        PlanRules, ReminderRules, CelebrationRules, ToneRules, HabitRules,
+│   │                        PlanRules, ReminderRules, CelebrationRules, FocusRules, ToneRules, HabitRules,
 │   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids
 │   ├── repository/          contratos y resultados tipados (un archivo por repositorio o sistema
-│   │                        externo: ReminderScheduler, SoundPlayer, DebugTools)
+│   │                        externo: ReminderScheduler, SoundPlayer, FocusNotificationPoster, DebugTools)
 │   ├── usecase/             las excepciones de §3.3 (RescheduleReminders, ReminderActions)
-│   └── time/                DateProvider.kt
+│   └── time/                DateProvider.kt, Ticker.kt (cuenta atrás del enfoque)
 │
 ├── data/                    NÚCLEO. Implementaciones
 │   ├── local/               IsitekiDatabase, Entities, Daos, Converters, Migrations, TransactionRunner
@@ -54,6 +54,7 @@ com.isiteki.app/
 │   ├── preferences/         PreferencesStore (ajustes locales, no se sincronizan)
 │   ├── reminders/           AlarmReminderScheduler, ReminderNotifier (AlarmManager y notificaciones)
 │   ├── sound/               SoundPoolPlayer (sonidos de las celebraciones)
+│   ├── focus/               DataStoreFocusRepository (sesión de enfoque, D-032)
 │   ├── mode/                DataMode (base real o de prueba)
 │   └── time/                SystemDateProvider
 │
@@ -66,7 +67,8 @@ com.isiteki.app/
 │
 └── feature/                 una carpeta por feature (ver la tabla de abajo)
     ├── onboarding/          ├── today/      ├── plan/       ├── review/
-    ├── month/               ├── prepare/    ├── character/  └── settings/
+    ├── month/               ├── prepare/    ├── character/  ├── settings/
+    └── focus/
 ```
 
 Una feature empieza con tres archivos y **se parte por responsabilidad** cuando pasa del límite de §6.3 (300 líneas por archivo). Los nombres siempre empiezan por el de la feature:

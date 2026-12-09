@@ -163,6 +163,9 @@ class SettingsViewModel(
         debugTransient.update { it.copy(fired = fired?.let { r -> "Disparado: ${reminderLine(r)}" } ?: NO_REMINDERS) }
     }
 
+    /** `Enfoque de 1 minuto` (D-032). */
+    fun setOneMinuteFocus(enabled: Boolean) = runDebug { it.setOneMinuteFocus(enabled) }
+
     fun onEffectHandled() {
         _effect.value = null
     }
