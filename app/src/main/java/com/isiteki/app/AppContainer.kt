@@ -96,7 +96,9 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     }
 
     /** Empieza enfoques desde «Solo hoy» y desde `EMPEZAR` del aviso de un hábito. */
-    val startFocus: StartFocus by lazy { StartFocus(journalRepository, dayPlanRepository, focusRepository, focusSync, dateProvider) }
+    val startFocus: StartFocus by lazy {
+        StartFocus(journalRepository, dayPlanRepository, focusRepository, habitLogRepository, focusSync, dateProvider)
+    }
 
     /** Ajustes locales (modo duro, pistas vistas): la misma instancia de DataStore que [preferences]. */
     val settingsRepository: SettingsRepository get() = preferences

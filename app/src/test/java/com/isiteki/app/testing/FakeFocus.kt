@@ -107,7 +107,7 @@ class FocusKit(val focus: FakeFocusRepository, repos: FakeDatabase.Repos, dates:
     val poster = FakeFocusPoster()
     val alarm = FakeFocusEndAlarm()
     val sync = FocusSync(focus, repos.journal, repos.log, poster, alarm, dates, { TimeZone.UTC }, mode = MODE)
-    val start = StartFocus(repos.journal, repos.plan, focus, sync, dates)
+    val start = StartFocus(repos.journal, repos.plan, focus, repos.log, sync, dates)
 
     companion object {
         const val MODE = "REAL"

@@ -86,6 +86,25 @@ class StartFocusTest {
     }
 
     @Test
+    fun `si el dia cambia mientras empieza, no guarda una sesion de ayer`() = runTest {
+        val id = seed()
+        // La medianoche cae justo después de leer «hoy» para la comprobación inicial.
+        dates.advanceAfterReads(1, dec(10))
+        assertThat(start.start(id, dec(9))).isEqualTo(FocusCheck.NOT_TODAY)
+        assertThat(focus.session.value).isNull()
+        assertThat(kit.poster.calls).isEmpty()
+    }
+
+    @Test
+    fun `si el habito se registra mientras empieza, no empieza`() = runTest {
+        val id = seed()
+        focus.beforeStartCommit = { repos.log.markDone(id, dec(9)) }
+        assertThat(start.start(id)).isEqualTo(FocusCheck.LOGGED)
+        assertThat(focus.session.value).isNull()
+        assertThat(kit.alarm.scheduled).isNull()
+    }
+
+    @Test
     fun `abrir la app mientras empieza una sesion no la limpia`() = runTest {
         val id = seed()
         val gate = CompletableDeferred<Unit>()
