@@ -18,7 +18,6 @@ object ReminderIntents {
     const val EXTRA_ID = "reminder_id"
     const val EXTRA_DATE = "reminder_date"
     const val EXTRA_HABIT = "reminder_habit"
-    const val EXTRA_MINUTES = "reminder_minutes"
     const val EXTRA_TITLE = "reminder_title"
 
     /** Pantalla que abre la notificación (`ReminderTarget`) y su día, para `MainActivity`. */

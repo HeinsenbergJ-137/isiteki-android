@@ -65,6 +65,9 @@ internal suspend fun lastReviewedDate(profileDao: ProfileDao, reviewDao: Morning
  * área se congelan al marcar: los minutos son los efectivos de ese día, los del plan si tiene
  * (`effectiveMinutes`, D-028). Si el hábito estaba quitado de ese día, su plan vuelve en la misma
  * transacción (`planAfterLog`). Debe llamarse dentro de una transacción.
+ *
+ * @return los minutos congelados si esta llamada creó el registro; `null` si no lo creó (ya estaba
+ * registrado, o se desmarcaba).
  */
 internal suspend fun writeLog(
     logDao: HabitLogDao,
@@ -74,28 +77,31 @@ internal suspend fun writeLog(
     done: Boolean,
     fromReview: Boolean,
     now: Long,
-) {
+): Int? {
     val existing = logDao.find(item.habit.id, date)
     when {
         done && (existing == null || existing.sync.isDeleted) -> {
             val plan = planDao.find(item.habit.id, date)?.takeIf { !it.sync.isDeleted }?.toDomain()
+            val minutes = effectiveMinutes(item.habit, plan)
             logDao.upsert(
                 HabitLogEntity(
                     id = logId(item.habit.id, date),
                     habitId = item.habit.id,
                     localDate = date,
-                    minutes = effectiveMinutes(item.habit, plan),
+                    minutes = minutes,
                     areaAtLog = item.habit.area,
                     loggedFromReview = fromReview,
                     sync = existing?.sync?.touched(now, deleted = false) ?: SyncColumns.new(now),
                 ),
             )
             planAfterLog(plan)?.let { writePlan(planDao, it, now) }
+            return minutes
         }
         !done && existing != null && !existing.sync.isDeleted ->
             logDao.upsert(existing.copy(sync = existing.sync.touched(now, deleted = true)))
         else -> Unit // Ya estaba así: no se toca la fila.
     }
+    return null
 }
 
 /** Escribe el plan de (hábito, día) reutilizando siempre la misma fila (id determinista, D-028). */

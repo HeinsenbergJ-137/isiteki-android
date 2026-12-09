@@ -2,7 +2,7 @@ package com.isiteki.app.domain.usecase
 
 import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
-import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.SnoozeResult
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -20,9 +20,10 @@ class ReminderActions(
 ) {
     /**
      * `HECHO`: registra [habitId] en [date] como al marcarlo en Hoy (`checkLog` y minutos efectivos
-     * del día, que congela el repositorio).
+     * del día, que congela el repositorio). El resultado dice si lo creó y con cuántos minutos: la
+     * confirmación usa esos, no los del aviso, que pueden haber cambiado (`habitDoneConfirmation`).
      */
-    suspend fun done(habitId: String, date: LocalDate): LogResult = logs.setDone(habitId, date, done = true).also { reminders() }
+    suspend fun done(habitId: String, date: LocalDate): DoneResult = logs.markDone(habitId, date).also { reminders() }
 
     /**
      * `+10 MIN`: mueve solo la hora de [habitId] en el plan de [date], en una transacción del

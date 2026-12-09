@@ -7,9 +7,10 @@ import android.util.Log
 import com.isiteki.app.AppContainer
 import com.isiteki.app.IsitekiApp
 import com.isiteki.app.data.reminders.ReminderIntents
-import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.rules.SnoozeCheck
+import com.isiteki.app.domain.rules.habitDoneConfirmation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -49,12 +50,14 @@ class ReminderReceiver : BroadcastReceiver() {
             ReminderIntents.ACTION_FIRE -> c.rescheduleReminders.find(id, date)?.let(c.reminderNotifier::show)
             ReminderIntents.ACTION_DONE -> {
                 if (habitId == null) return
-                if (c.reminderActions.done(habitId, date) == LogResult.Ok) {
-                    val title = intent.getStringExtra(ReminderIntents.EXTRA_TITLE).orEmpty()
-                    c.reminderNotifier.showDone(id, title, intent.getIntExtra(ReminderIntents.EXTRA_MINUTES, 0), date)
-                } else {
-                    c.reminderNotifier.cancel(id)
+                // Los minutos son los que congeló el registro, no los del aviso (pueden haber cambiado).
+                val text = when (val result = c.reminderActions.done(habitId, date)) {
+                    is DoneResult.Created -> habitDoneConfirmation(result.minutes)
+                    DoneResult.AlreadyDone -> habitDoneConfirmation(null)
+                    else -> null
                 }
+                val title = intent.getStringExtra(ReminderIntents.EXTRA_TITLE).orEmpty()
+                if (text != null) c.reminderNotifier.showDone(id, title, text, date) else c.reminderNotifier.cancel(id)
             }
             ReminderIntents.ACTION_SNOOZE -> {
                 val result = habitId?.let { c.reminderActions.snooze(it, date) }

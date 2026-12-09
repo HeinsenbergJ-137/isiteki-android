@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.SnoozeResult
@@ -11,6 +12,7 @@ import com.isiteki.app.domain.repository.SetupResult
 import com.isiteki.app.domain.rules.EVERY_DAY
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.SnoozeCheck
+import com.isiteki.app.domain.rules.habitDoneConfirmation
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeReminderScheduler
@@ -149,9 +151,26 @@ class RescheduleRemindersTest {
         val leer = setUp()
         repos.plan.save(DayPlan(leer, dec(9), minutes = 45))
         reschedule()
-        assertThat(actions.done(leer, dec(9))).isEqualTo(LogResult.Ok)
+        assertThat(actions.done(leer, dec(9))).isEqualTo(DoneResult.Created(45))
         assertThat(db.activeLogs().single().minutes).isEqualTo(45)
         assertThat(scheduler.cancelled).contains("habit|$leer|2026-12-09")
+    }
+
+    @Test
+    fun `HECHO confirma los minutos congelados y no repite la ganancia`() = runTest {
+        // Codex F10: el aviso llegó con 30 min, el plan pasa a 45 y después se toca HECHO.
+        val leer = setUp()
+        repos.plan.save(DayPlan(leer, dec(9), minutes = 30))
+        val shown = reschedule.find("habit|$leer|2026-12-09", dec(9))!!
+        assertThat(shown.minutes).isEqualTo(30)
+        repos.plan.save(DayPlan(leer, dec(9), minutes = 45))
+        val first = actions.done(leer, dec(9))
+        assertThat(first).isEqualTo(DoneResult.Created(45))
+        assertThat(habitDoneConfirmation((first as DoneResult.Created).minutes)).isEqualTo("Hecho. +45 min")
+        // Ya marcado desde Hoy u otro aviso: no anuncia otra ganancia.
+        assertThat(actions.done(leer, dec(9))).isEqualTo(DoneResult.AlreadyDone)
+        assertThat(habitDoneConfirmation(null)).isEqualTo("Ya registrado.")
+        assertThat(db.activeLogs()).hasSize(1)
     }
 
     @Test

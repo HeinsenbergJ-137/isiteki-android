@@ -217,6 +217,15 @@ fun habitReminderText(minutes: Int): String = "${formatDuration(minutes.toLong()
 /** Texto tras `HECHO` en la notificación: `Hecho. +45 min`. */
 fun habitDoneText(minutes: Int): String = "Hecho. +${formatDuration(minutes.toLong())}"
 
+/** Texto tras `HECHO` si el hábito ya estaba registrado: no se suma nada. */
+const val ALREADY_LOGGED_TEXT = "Ya registrado."
+
+/**
+ * Confirmación de `HECHO` (D-029) con lo que de verdad escribió el registro: los minutos congelados
+ * si lo creó ([createdMinutes]), o [ALREADY_LOGGED_TEXT] si ya existía.
+ */
+fun habitDoneConfirmation(createdMinutes: Int?): String = createdMinutes?.let(::habitDoneText) ?: ALREADY_LOGGED_TEXT
+
 /** Texto del aviso de la noche: el modo duro aprieta; el normal recuerda que basta uno. */
 fun eveningReminderText(hardMode: Boolean): String = if (hardMode) TODAY_NOT_COUNTING_YET else ONE_HABIT_IS_ENOUGH
 

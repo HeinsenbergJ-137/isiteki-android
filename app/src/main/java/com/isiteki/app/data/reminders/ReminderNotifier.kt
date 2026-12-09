@@ -20,7 +20,6 @@ import com.isiteki.app.domain.rules.ReminderKind
 import com.isiteki.app.domain.rules.ReminderTarget
 import com.isiteki.app.domain.rules.SNOOZE_TOO_LATE_TEXT
 import com.isiteki.app.domain.rules.canSnooze
-import com.isiteki.app.domain.rules.habitDoneText
 import kotlinx.datetime.LocalDate
 
 /**
@@ -80,12 +79,15 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
         post(reminder.id, builder.build())
     }
 
-    /** Tras `HECHO`: la misma notificación pasa a `Hecho. +45 min`, sin sonido, y se cierra a los 4 s. */
-    fun showDone(id: String, title: String, minutes: Int, date: LocalDate) {
+    /**
+     * Tras `HECHO`: la misma notificación pasa a [text] (`Hecho. +45 min` o `Ya registrado.`,
+     * `habitDoneConfirmation`), sin sonido, y se cierra a los 4 s.
+     */
+    fun showDone(id: String, title: String, text: String, date: LocalDate) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_HABITS)
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
-            .setContentText(habitDoneText(minutes))
+            .setContentText(text)
             .setSilent(true)
             .setAutoCancel(true)
             .setTimeoutAfter(DONE_TIMEOUT_MS)
@@ -119,7 +121,6 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
             .putExtra(ReminderIntents.EXTRA_ID, reminder.id)
             .putExtra(ReminderIntents.EXTRA_DATE, reminder.date.toString())
             .putExtra(ReminderIntents.EXTRA_HABIT, reminder.habitId)
-            .putExtra(ReminderIntents.EXTRA_MINUTES, reminder.minutes ?: 0)
             .putExtra(ReminderIntents.EXTRA_TITLE, reminder.title)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(appContext, ReminderIntents.requestCode(reminder.id), intent, flags)
