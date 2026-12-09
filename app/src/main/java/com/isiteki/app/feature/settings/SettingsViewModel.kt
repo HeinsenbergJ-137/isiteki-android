@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.model.FutureSelf
-import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.HabitRepository
@@ -13,7 +12,6 @@ import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ProfileWriteResult
-import com.isiteki.app.domain.repository.ScenarioInfo
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.SETTING_SAVED
@@ -46,60 +44,6 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.number
-
-/** Sección DEPURACIÓN (D-019). `null` en la compilación release: la sección no se muestra. */
-data class DebugUi(
-    val testMode: Boolean,
-    /** `MAR 08 DIC (+6 días)`. */
-    val simulatedDate: String = "",
-    /** `RACHA 6 · RÉCORD 6 · ESCUDO ◆ · SEMANA 69 %`. */
-    val status: String = "",
-    val scenarios: List<ScenarioInfo> = emptyList(),
-    val confirmReset: Boolean = false,
-    /** Escribiendo: los botones se apagan hasta que termine. */
-    val busy: Boolean = false,
-    val error: String? = null,
-)
-
-/** Hábito de la lista de Ajustes: `Mente · 10 min · todos los días`. */
-data class SettingsHabitUi(
-    val id: String,
-    val title: String,
-    val detail: String,
-    val type: HabitType,
-)
-
-data class SettingsUiState(
-    val loaded: Boolean = false,
-    val today: LocalDate = LocalDate(2000, 1, 1),
-    val name: String = "",
-    val birthDate: LocalDate? = null,
-    /** `15/06/1995`, o `—` sin fecha (perfiles anteriores a la Fase 4). */
-    val birthLabel: String = "—",
-    val horizonYears: Int = DEFAULT_LIFE_HORIZON_YEARS,
-    /** Las 4 áreas, en su orden; frase vacía si aún no se definió. */
-    val futureSelf: List<FutureSelf> = emptyFutureSelf(),
-    val habits: List<SettingsHabitUi> = emptyList(),
-    val archived: List<SettingsHabitUi> = emptyList(),
-    /** Sube si no se pudo guardar un orden nuevo: la lista vuelve al último orden guardado. */
-    val reorderFailures: Int = 0,
-    val reviewTime: LocalTime = LocalTime(8, 0),
-    val morningReminder: Boolean = true,
-    val eveningTime: LocalTime = LocalTime(21, 0),
-    val eveningReminder: Boolean = true,
-    val hardMode: Boolean = true,
-    val version: String = "",
-    val editor: EditorUi? = null,
-    /** `[ SISTEMA ] Ajuste guardado.` tras cada cambio guardado. */
-    val notice: SystemNoticeUi? = null,
-    val debug: DebugUi? = null,
-)
-
-/** Efectos de un solo uso que solo la app puede hacer (cambiar de base y volver a abrir la interfaz). */
-sealed interface SettingsEffect {
-    data class SwitchTestMode(val enabled: Boolean) : SettingsEffect
-    data object RestartUi : SettingsEffect
-}
 
 private data class DebugTransient(val confirmReset: Boolean = false, val busy: Boolean = false, val error: String? = null)
 
