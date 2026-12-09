@@ -105,6 +105,26 @@ class MonthPlanRepositoryTest {
     }
 
     @Test
+    fun `segunda pasada 2 - la foto de Prepara el mes se lee en una transaccion con habitos, revision y plan`() = runTest {
+        val train = setUp()
+        repos.monthPlan.setMantra(YearMonth(2026, 12), "Calma")
+        val prep = MonthPrep(jan2027, "Enero", emptyList(), listOf(choice(train)), added = listOf(reading))
+        assertThat(repos.monthPlan.prepare(prep)).isEqualTo(MonthPlanResult.Ok)
+        val before = db.transactions
+
+        val snap = repos.monthPlan.loadPrepSnapshot(jan2027)
+
+        assertThat(db.transactions).isEqualTo(before + 1)
+        assertThat(snap.today).isEqualTo(dec(26))
+        assertThat(snap.lastReviewed).isNull()
+        // El plan y el alta que escribió el mismo LISTO salen juntos.
+        assertThat(snap.plan?.mantra).isEqualTo("Enero")
+        assertThat(snap.plan?.preparedAtMillis).isNotNull()
+        assertThat(snap.habits.map { it.habit.title }).containsExactly("Entrenar", "Leer")
+        assertThat(snap.currentPlan?.mantra).isEqualTo("Calma")
+    }
+
+    @Test
     fun `un LISTO no valido no escribe nada`() = runTest {
         val train = setUp()
         val before = db.habits.value

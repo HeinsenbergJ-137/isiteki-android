@@ -10,6 +10,7 @@ import com.isiteki.app.data.local.TransactionRunner
 import com.isiteki.app.domain.model.MonthPlan
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MonthPlanResult
+import com.isiteki.app.domain.repository.MonthPrepSnapshot
 import com.isiteki.app.domain.rules.MonthPlanChanges
 import com.isiteki.app.domain.rules.MonthPrep
 import com.isiteki.app.domain.rules.MonthPrepError
@@ -26,6 +27,7 @@ import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.YearMonth
+import kotlinx.datetime.yearMonth
 
 // Implementación Room del plan del mes (D-031). Qué cambia lo decide `domain` (MonthPlanRules); aquí
 // solo se aplica dentro de una transacción. `month_plans` es local: sin columnas de sync.
@@ -41,6 +43,17 @@ class RoomMonthPlanRepository(
 ) : MonthPlanRepository {
 
     override fun observePlans(): Flow<List<MonthPlan>> = monthPlanDao.observeAll().map { rows -> rows.map { it.toDomain() } }
+
+    override suspend fun loadPrepSnapshot(month: YearMonth): MonthPrepSnapshot = tx.inTransaction {
+        val today = dates.currentDate()
+        MonthPrepSnapshot(
+            today = today,
+            habits = combineHabits(habitDao.getAll(), scheduleDao.getAll()),
+            lastReviewed = lastReviewedDate(profileDao, reviewDao),
+            plan = monthPlanDao.get(month)?.toDomain(),
+            currentPlan = monthPlanDao.get(today.yearMonth)?.toDomain(),
+        )
+    }
 
     override suspend fun setMantra(month: YearMonth, mantra: String?): MonthPlanResult = tx.inTransaction {
         if (!isMonthPlanEditable(month, dates.currentDate())) return@inTransaction MonthPlanResult.NotEditable

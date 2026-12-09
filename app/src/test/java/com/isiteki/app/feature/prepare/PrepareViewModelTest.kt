@@ -51,7 +51,7 @@ class PrepareViewModelTest {
 
     private fun TestScope.prepare(month: YearMonth = jan): PrepareViewModel {
         val handle = SavedStateHandle(mapOf(Routes.PREPARE_MONTH_ARG to month.toString()))
-        val vm = PrepareViewModel(handle, repos.journal, repos.monthPlan)
+        val vm = PrepareViewModel(handle, repos.monthPlan)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
         return vm

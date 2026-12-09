@@ -3,7 +3,6 @@ package com.isiteki.app.feature.prepare
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MonthPlanResult
 import com.isiteki.app.domain.rules.HabitDraft
@@ -23,7 +22,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
@@ -38,7 +36,6 @@ import kotlinx.datetime.YearMonth
  */
 class PrepareViewModel(
     savedState: SavedStateHandle,
-    private val journal: JournalRepository,
     private val monthPlans: MonthPlanRepository,
 ) : ViewModel() {
 
@@ -58,14 +55,14 @@ class PrepareViewModel(
         load()
     }
 
-    // Foto fija a propósito: el formulario no cambia mientras se rellena (ARCHITECTURE §6.6).
+    // Foto fija a propósito: el formulario no cambia mientras se rellena (ARCHITECTURE §6.6). Se lee
+    // en una transacción: hábitos, revisión y plan son de la misma versión.
     private fun load() {
         viewModelScope.launch {
-            val j = journal.observe().first()
-            val plans = monthPlans.observePlans().first()
-            val lastReviewed = j.reviews.maxOfOrNull { it.reviewedDate }
-            val prep = monthPrepDraft(month, j.habits, plans.firstOrNull { it.month == month }, j.today, lastReviewed)
-            val form = prep?.let { PrepareForm(it, j.habits, j.today, lastReviewed, mantraSuggestion(plans, j.today)) }
+            val snap = monthPlans.loadPrepSnapshot(month)
+            val prep = monthPrepDraft(month, snap.habits, snap.plan, snap.today, snap.lastReviewed)
+            val suggestion = mantraSuggestion(listOfNotNull(snap.currentPlan), snap.today)
+            val form = prep?.let { PrepareForm(it, snap.habits, snap.today, snap.lastReviewed, suggestion) }
             model.update { it.copy(loading = false, form = form) }
         }
     }

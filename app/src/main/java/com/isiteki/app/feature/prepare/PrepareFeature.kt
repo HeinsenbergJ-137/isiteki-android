@@ -16,7 +16,7 @@ object PrepareFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            PrepareViewModel(createSavedStateHandle(), c.journalRepository, c.monthPlanRepository)
+            PrepareViewModel(createSavedStateHandle(), c.monthPlanRepository)
         }
     }
 
