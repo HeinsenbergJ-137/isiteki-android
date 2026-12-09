@@ -38,7 +38,7 @@ data class PrepareUiState(
     val mantraHint: String = MANTRA_HINT,
     val goals: List<String> = List(MONTH_GOALS) { "" },
     val habits: List<PrepareHabitUi> = emptyList(),
-    /** `5 hábitos · 3 h 10 min al día`. */
+    /** `5 hábitos · 2 h 40 min de media al día`. */
     val counter: String = "",
     /** Más de 6: `Con más de 6, cuesta sostenerlos.` en gris, sin bloquear. */
     val crowded: Boolean = false,

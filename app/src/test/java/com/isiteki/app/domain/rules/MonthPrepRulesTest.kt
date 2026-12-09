@@ -248,10 +248,13 @@ class MonthPrepRulesTest {
         val five = List(5) { NEW_HABIT_DEFAULTS.copy(name = "H$it", minutes = 30) }
         val p = prep(keep(train), out, added = five)
         assertThat(preparedDrafts(p)).hasSize(6)
-        assertThat(prepCounterText(p)).isEqualTo("6 hábitos · 3 h al día")
+        assertThat(prepCounterText(p)).isEqualTo("6 hábitos · 3 h de media al día")
         assertThat(isPrepCrowded(p)).isFalse()
         assertThat(isPrepCrowded(p.copy(added = five + NEW_HABIT_DEFAULTS.copy(name = "H6")))).isTrue()
-        assertThat(prepCounterText(prep(out))).isEqualTo("0 hábitos · 0 min al día")
+        assertThat(prepCounterText(prep(out))).isEqualTo("0 hábitos · 0 min de media al día")
+        // Segunda pasada 3: un semanal pesa su carga semanal / 7. 30 × 7 + 30 × 2 = 270 → 39 min.
+        val call = NEW_HABIT_DEFAULTS.copy(name = "Llamar", minutes = 30, cadence = Cadence.TimesPerWeek(2))
+        assertThat(prepCounterText(prep(keep(train), added = listOf(call)))).isEqualTo("2 hábitos · 39 min de media al día")
     }
 
     @Test

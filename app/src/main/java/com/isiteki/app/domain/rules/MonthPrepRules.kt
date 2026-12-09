@@ -186,8 +186,8 @@ fun monthPrepDraft(
 /** Hábitos que quedan tras `LISTO`: los que siguen ([MonthHabitChoice.keep]) y los nuevos. */
 fun preparedDrafts(prep: MonthPrep): List<HabitDraft> = prep.habits.filter { it.keep }.map { it.draft } + prep.added
 
-/** Contador de «Tus hábitos»: `5 hábitos · 3 h 10 min al día`, la misma cuenta del onboarding. */
-fun prepCounterText(prep: MonthPrep): String = "${habitsAndMinutes(preparedDrafts(prep))} al día"
+/** Contador de «Tus hábitos»: `5 hábitos · 2 h 40 min de media al día`, la misma cuenta del onboarding ([habitLoadText]). */
+fun prepCounterText(prep: MonthPrep): String = habitLoadText(preparedDrafts(prep))
 
 /** Más de [ONBOARDING_SUGGESTED_MAX_HABITS] hábitos: se avisa en gris, sin bloquear `LISTO`. */
 fun isPrepCrowded(prep: MonthPrep): Boolean = preparedDrafts(prep).size > ONBOARDING_SUGGESTED_MAX_HABITS

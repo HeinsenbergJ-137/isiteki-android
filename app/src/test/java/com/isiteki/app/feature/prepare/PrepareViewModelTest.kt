@@ -75,7 +75,7 @@ class PrepareViewModelTest {
         assertThat(s.mantraHint).isEqualTo("Una cosa a la vez.")
         assertThat(s.goals).containsExactly("", "", "").inOrder()
         assertThat(s.habits.map { it.title to it.keep }).containsExactly("Entrenar" to true)
-        assertThat(s.counter).isEqualTo("1 hábito · 30 min al día")
+        assertThat(s.counter).isEqualTo("1 hábito · 30 min de media al día")
         assertThat(s.crowded).isFalse()
         assertThat(s.canFinish).isTrue()
     }
@@ -91,7 +91,7 @@ class PrepareViewModelTest {
         assertThat(s.mantra).isEqualTo("Enero")
         assertThat(s.goals).containsExactly("Uno", "", "").inOrder()
         assertThat(s.habits.single().detail).contains("45 min")
-        assertThat(s.counter).isEqualTo("1 hábito · 45 min al día")
+        assertThat(s.counter).isEqualTo("1 hábito · 45 min de media al día")
     }
 
     @Test
@@ -104,7 +104,7 @@ class PrepareViewModelTest {
         with(vm.state.value) {
             assertThat(habits).hasSize(7)
             assertThat(habits.last().isNew).isTrue()
-            assertThat(counter).isEqualTo("7 hábitos · 3 h 30 min al día")
+            assertThat(counter).isEqualTo("7 hábitos · 3 h 30 min de media al día")
             assertThat(crowded).isTrue()
             assertThat(canFinish).isTrue()
         }
@@ -114,7 +114,7 @@ class PrepareViewModelTest {
         vm.toggleKeep(id)
         with(vm.state.value) {
             assertThat(habits.map { it.keep }).containsExactly(false)
-            assertThat(counter).isEqualTo("0 hábitos · 0 min al día")
+            assertThat(counter).isEqualTo("0 hábitos · 0 min de media al día")
             assertThat(canFinish).isFalse()
             assertThat(error).isEqualTo("Deja al menos 1 hábito.")
         }
@@ -131,7 +131,7 @@ class PrepareViewModelTest {
         assertThat(vm.state.value.editor!!.canArchive).isFalse()
         vm.updateEditor(vm.state.value.editor!!.draft.copy(minutes = 60))
         vm.saveEditor()
-        assertThat(vm.state.value.counter).isEqualTo("1 hábito · 1 h al día")
+        assertThat(vm.state.value.counter).isEqualTo("1 hábito · 1 h de media al día")
         assertThat(repos.habit.observeHabits().first().single().habit.minutes).isEqualTo(30)
     }
 

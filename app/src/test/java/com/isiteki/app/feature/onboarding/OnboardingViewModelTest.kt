@@ -121,7 +121,7 @@ class OnboardingViewModelTest {
         val s = vm.state.value
         assertThat(s.step).isEqualTo(OnboardingStep.HABITS)
         assertThat(s.habits.count { it.selected }).isEqualTo(4)
-        assertThat(s.habitCounter).isEqualTo("4 hábitos · 2 h 25 min al día")
+        assertThat(s.habitCounter).isEqualTo("4 hábitos · 1 h 34 min de media al día")
 
         vm.toggleHabit("career_deep_work")
         vm.toggleHabit("family_call_mom")
@@ -204,7 +204,7 @@ class OnboardingViewModelTest {
         assertThat(vm.state.value.summary.map { it.text }).containsExactly(
             "Jesús · nacido el 01/01/2000 · semana 1.407 de 4.160",
             "Yo futuro: 0 de 4 áreas definidas",
-            "4 hábitos · 2 h 25 min al día",
+            "4 hábitos · 1 h 34 min de media al día",
             "Mañana 08:00 · Noche 21:00 · avisos desactivados",
             "Modo duro: activado",
             "Compañero: pendiente",
@@ -215,7 +215,7 @@ class OnboardingViewModelTest {
         vm.toggleHabit("mind_read")
         vm.next()
         assertThat(vm.state.value.step).isEqualTo(OnboardingStep.SUMMARY)
-        assertThat(vm.state.value.summary[2].text).isEqualTo("5 hábitos · 2 h 45 min al día")
+        assertThat(vm.state.value.summary[2].text).isEqualTo("5 hábitos · 1 h 54 min de media al día")
     }
 
     @Test
