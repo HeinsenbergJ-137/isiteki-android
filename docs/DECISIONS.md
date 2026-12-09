@@ -22,6 +22,29 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-031 · Mes al estilo del método, «Prepara el mes» y cambios preparados resueltos por fecha
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (especificación de la Fase 6; pendiente de la «Prueba en el móvil»). Sustituye a D-008.
+- **Contexto**: la especificación de la Fase 6 convierte Mes en el sitio donde se definen los hábitos mes a mes y se ve el mes como en el cuaderno del método. La revisión de Codex de la etapa 1 encontró que aplicar los cambios preparados reescribiendo la fila al arrancar daba minutos distintos según el orden de las escrituras y generaba una segunda edición lógica (D-001).
+- **Decisión**:
+  1. **Mes sustituye a D-008** (especificación §5): **filas = días** del 1 al 31 y **columnas = hábitos** con el nombre en vertical, **agrupadas por tipo** (`CUMPLIR SIEMPRE`, `ME GUSTARÍA`, `EVITAR`, `MonthGridRules.kt`); **celda fallada en blanco** (sin X: el hueco honesto del método); **sueño en vertical** a la derecha, alineado fila a fila (sigue valiendo que la noche de D a D+1 se dibuja en D+1). Pestañas **HOY · MES · PERSONAJE**: se descarta la pestaña Tiempo de la especificación antigua; la vida en semanas vive en Mes > VIDA. Mes es el **único sitio** para crear, editar, archivar y reordenar hábitos; Ajustes solo enlaza.
+  2. **Estados de celda** (`monthCell`): `DONE`, `NOT_DUE` (rayado), `SKIPPED` (`—`), `MISSED` (vacío), `PENDING`, `FUTURE` y **`AVAILABLE`**: un semanal en un día cerrado sin marca, vacío pero **nunca fallado** (vale cualquier día disponible de su semana). Un registro real manda sobre todo lo demás.
+  3. **Una columna sale en el mes** si el hábito estuvo activo algún día del mes **o** tiene un registro visible en él (Codex 3): crear, cumplir y archivar el mismo día no esconde el progreso real.
+  4. **«% de los días fijos»** (decisión del equipo, Jesús, 2026-12-09; Codex 8): `% este mes` cuenta solo los días en que el hábito tuvo una versión de días fijos: cumplidos / (cumplidos + días cerrados que tocaban), con los quitados cerrados en el denominador (D-028). Un hábito semanal todo el mes muestra las veces (`6 veces este mes`) en lugar del %; uno mixto, el % sobre sus días fijos.
+  5. **Tablas locales** `month_plans` (mantra ≤ 40 y hasta 3 objetivos ≤ 60, solo texto: no dan horas ni tocan racha ni semana) y `day_notes` («Lo mejor del día» ≤ 80), sin columnas de sync (privadas, D-023). La migración 6 → 7 copia cada momento memorable a `day_notes` normalizado como lo escribe la app (Codex 12).
+  6. **«Prepara el mes»** (`MonthPlanRules.kt`, `MonthPrepRules.kt`): se ofrece del día 25 al 7 si el mes objetivo no está preparado, nunca es obligatorio. Los cambios valen desde `from` (`monthPlanStart`: el día 1 del mes siguiente o el primer día editable del mes en curso). Si `from` es hoy, todo vale ya, como la hoja normal; si es posterior (también al preparar el mes en curso con hoy ya cerrado, Codex 10): altas con `createdOn = from`, `FUERA` = archivo en `from`, días = versión nueva desde `from` (D-002) y el resto como **cambio pendiente**.
+  7. **Cambios preparados resueltos por fecha** (decisión técnica, Codex 1, 2, 4 y 9): el pendiente vive en columnas `pending_*` de `habits` (viaja con el hábito) y **nunca se aplica reescribiendo la fila al arrancar**. `habitOn(habit, date)` (`PendingRules.kt`) devuelve nombre, área, tipo, minutos y hora vigentes en esa fecha, y se usa en todo lo que depende de un día: el registro (dentro de su transacción, con el plan del día encima), avisos, límites del plan, Hoy, revisión, Mes y la línea de evidencia. Así el resultado no depende del orden de las escrituras y la única edición lógica es la del usuario al preparar.
+  8. **«Solo cambia lo preparado»** (decisión del equipo, Codex 5): el pendiente guarda **solo los campos cambiados** (`null` = sin cambio) y un `pending_clear_time` explícito para «quitar la hora». Si después se edita el mismo campo con la hoja normal, gana la edición más reciente (ese campo sale del pendiente); los demás campos preparados siguen.
+  9. **El nombre también espera al día 1** (decisión del equipo, Codex 11): un renombrado preparado para el mes siguiente es un campo pendiente más.
+  10. **Hoja normal con fechas futuras** (Codex 6): un archivo futuro aún no vale (se puede editar y adelantar) y una cadencia nueva se guarda desde `maxOf(primer día editable, alta)`.
+  11. **`LISTO` robusto** (Codex 7): se revalida el mes con el hoy de ese momento (`MONTH_NOT_PREPARABLE`); un reintento del mismo formulario es idempotente (altas con id UUIDv5 del formulario, `prepHabitId`, que no choca consigo mismo); un formulario abierto antes de otra preparación se rechaza (`STALE`, comparando `prepared_at` al abrir); re-preparar abre el borrador con lo ya preparado para el mes (`monthPrepDraft`: altas, bajas, cadencias y pendientes).
+- **Alternativas descartadas**: aplicar el pendiente al arrancar y en cada cambio de día (orden de escrituras, avisos perdidos con la app cerrada y una segunda edición que ganaría en last-write-wins, Codex 1, 2, 4 y 9); guardar los valores completos en el pendiente (deshacía ediciones posteriores de otros campos, Codex 5); una tabla aparte de cambios programados (más complejo que unas columnas); renombrar al momento (la especificación dice que todo empieza el día 1).
+- **Consecuencias**: Room v7 (`MIGRATION_6_7` con `pending_title` y `pending_clear_time`, y caso en `MigrationTest`; la rama no estaba fusionada). Un pendiente ya vigente queda en la fila hasta la siguiente edición del usuario, que lo consolida; resolverlo cuesta un `copy` por hábito y fecha. Las altas de «Prepara el mes» usan UUIDv5 en lugar de v4. Caso límite aceptado: re-preparar el mismo día en que empieza un cambio anterior, con hoy ya cerrado, consolida ese cambio también para ayer.
+- **Revisado por**: equipo humano (especificación de la Fase 6; decisiones de los puntos 4, 8 y 9 y del diseño por fecha, Jesús, 2026-12-09) + Claude (Opus 5.5) + Codex (2026-12-09, docs/audit/codex-fase6-review-2026-12-09.md).
+- **Origen**: `IDEAS_INBOX.md`, ideas 1 («Mantra») y 3 («Tres objetivos del mes»).
+
 ### D-030 · Hoy limpio y tres tamaños de celebración con sonido
 
 - **Fecha**: 2026-12-09
@@ -327,7 +350,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-07
 - **Tipo**: Producto
-- **Estado**: Aceptada
+- **Estado**: Sustituida por D-031
 - **Contexto**: ideas 2 y 5 del buzón; el equipo pidió implementarlas en el Bloque 2.
 - **Decisión**: la pestaña MES muestra una cuadrícula hábitos × días (1..31) con estados dibujados solo con formas B/N (cumplido, fallado, pendiente/sin registro, no programado, futuro) y el % de cumplimiento por hábito = cumplidos / (cumplidos + fallados) del mes; debajo, la línea de horas de sueño en el **mismo eje de días**. Las horas de la revisión del día D (noche de D a D+1) se dibujan en D+1. Al tocar un día se muestra su momento memorable en un pie estilo HUD.
 - **Alternativas descartadas**: fotos en el momento memorable; compartirlo con el otro usuario (queda privado hasta que exista Supabase).

@@ -39,3 +39,24 @@ Revisé únicamente `fa3e6fe`, `cb81521` y `ca2b5f2` frente a `main`. Comprobé 
 - `monthCell` da precedencia a una marca real visible, respeta el cierre de ayer y distingue un fijo fallado de un semanal disponible. Un fijo quitado y cerrado sigue en el denominador. `checkDayNote` respeta la ventana de hoy y ayer abierto.
 - En SQLite confirmé la copia de una nota válida al día revisado, la exclusión de revisiones borradas y notas nulas o de espacios, y los pendientes inicialmente nulos. `month_plans` y `day_notes` son locales. Los `pending_*` viajan en la fila sincronizable del hábito. La fecha simulada y el observador de pendientes usan el contenedor del modo activo.
 
+
+---
+
+## Correcciones (Claude, 2026-12-09)
+
+Decisiones del equipo (Jesús) y diseño en [D-031](../DECISIONS.md). Cada hallazgo tiene un test de regresión con el escenario de Codex. Verificación: `ktlintCheck testDebugUnitTest assembleDebug lintDebug compileDebugAndroidTestKotlin` en verde (461 tests; antes 442). `MigrationTest` compila, pero queda pendiente ejecutarlo en el móvil.
+
+| # | Corrección | Commit | Test de regresión |
+| --- | --- | --- | --- |
+| 1 | El pendiente ya no se aplica reescribiendo la fila: `habitOn(habit, date)` (`PendingRules.kt`) resuelve los valores de cada fecha y `writeLog` congela los del día del registro (después, el plan de ese día). AYER y la revisión del 31 hechas el día 1 congelan 30 min en Cuerpo. | `be9c6e5` | `PendingChangesRepositoryTest`: `Codex 1 y 2 …`, `Codex 1 - la revision del 31 …` |
+| 2 | Los valores se resuelven dentro de la transacción del registro. No hay observador al arrancar (`startPendingChanges` y `applyDuePendingChanges` eliminados): la marca del día 1 vale 60 min en cualquier orden. | `be9c6e5` | `PendingChangesRepositoryTest`: `Codex 1 y 2 …` |
+| 3 | `isInMonth` incluye un hábito activo algún día del mes **o** con un registro visible en él. | `9a769da` | `MonthGridRulesTest`: `Codex 3 …` |
+| 4 | `dueOn`, `scheduledOn` y `weeklyOn` devuelven los hábitos con sus valores de esa fecha: el aviso del día 1 sale a la hora preparada, y `checkPlan`, el plan y `+10 MIN` usan los minutos y la hora del día planificado. | `be9c6e5` | `MonthPrepRulesTest`: `Codex 4 - el aviso del dia 1 …`, `Codex 4 - el limite de minutos …` |
+| 5 | **«Solo cambia lo preparado»**: el pendiente guarda solo los campos cambiados (`pending_title`, `pending_clear_time` nuevos en la migración 6 → 7) y una edición normal del mismo campo lo quita del pendiente (`habitAfterEdit`). | `be9c6e5` | `MonthPrepRulesTest`: los tres `Codex 5 …`; `PendingChangesRepositoryTest`: `Codex 5 …` |
+| 6 | La hoja normal comprueba si el archivo ya vale en el día de la edición (uno futuro se puede editar y adelantar) y guarda la cadencia desde `maxOf(primer día editable, alta)`. | `be9c6e5` | `PendingChangesRepositoryTest`: los dos `Codex 6 …` |
+| 7 | `LISTO` revalida el mes con el hoy de ese momento; las altas tienen un id UUIDv5 del formulario (`prepHabitId`), así que un reintento no da `DUPLICATE_NAME` ni crea dos veces y devuelve `Ok` sin escribir; un formulario abierto antes de otra preparación da `STALE` (`prepVersionCheck`, con `openedPreparedAt`); `monthPrepDraft` abre el borrador con lo ya preparado. | `be9c6e5` | `MonthPrepRulesTest`: los tres `Codex 7 …`; `PendingChangesRepositoryTest`: `Codex 7 …` |
+| 8 | **«% de los días fijos»**: `monthPercent` cuenta solo los días con versión de días fijos; un hábito semanal todo el mes muestra `6 veces este mes` (`isWeeklyAllMonth`, `timesThisMonth`). `AVAILABLE` se conserva. | `9a769da` | `MonthGridRulesTest`: `Codex 8 …` |
+| 9 | Ya no hay segunda edición lógica: llegar al día 1 no toca la fila ni su `updated_at`, y solo la edición del usuario al preparar se sincroniza. | `be9c6e5` | `MonthPlanRepositoryTest`: `los pendientes valen desde el dia 1 sin reescribir la fila …` |
+| 10 | La aplicación inmediata se decide comparando `from` con `today`: si `from` es posterior, el cambio queda pendiente aunque se prepare el mes en curso. | `be9c6e5` | `MonthPrepRulesTest`: `Codex 10 …` |
+| 11 | **El nombre también espera al día 1**: el título es un campo pendiente. Se cambió el test que exigía el renombrado inmediato. | `be9c6e5` | `MonthPrepRulesTest`: `Codex 11 …`; `MonthPlanRulesTest`: `nombre, minutos, hora y tipo …` |
+| 12 | La migración copia «Lo mejor del día» normalizado (espacios, tabuladores y saltos colapsados, sin bordes) y descarta lo que queda vacío. | `c697475` | `MigrationTest`: tabulador solo y texto con salto de línea y tabulador |
