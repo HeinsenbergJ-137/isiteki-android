@@ -138,7 +138,7 @@ private fun HudFooter(detail: DayDetail) {
         }
         Spacer(Modifier.height(Spacing.xs))
         Text(
-            detail.moment ?: "// SIN MOMENTO MEMORABLE",
+            detail.moment ?: "// SIN LO MEJOR DEL DÍA",
             style = if (detail.moment != null) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.labelMedium,
             color = if (detail.moment != null) IsitekiColors.White else IsitekiColors.Muted,
             maxLines = 2,

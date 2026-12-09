@@ -93,7 +93,7 @@ data class TodayUiState(
     val yesterdayEditable: Boolean = false,
     /** `Ayer ya está cerrado.` cuando su revisión ya se confirmó. */
     val yesterdayClosedLine: String? = null,
-    /** La revisión de la mañana (sueño y momento) de ayer se puede hacer. */
+    /** La revisión de la mañana (sueño y lo mejor del día) de ayer se puede hacer. */
     val reviewAvailable: Boolean = false,
     /** `HOY +1 h 25 min`. */
     val minutesToday: String = "HOY +0 min",

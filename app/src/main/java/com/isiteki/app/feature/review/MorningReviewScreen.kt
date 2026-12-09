@@ -43,7 +43,7 @@ import kotlinx.datetime.LocalDate
 
 private val QuickSleep = listOf(5f, 6f, 7f, 8f, 9f)
 
-/** Revisión matutina de ayer: corrección de registros + sueño + momento, y una sola confirmación. */
+/** Revisión matutina de ayer: corrección de registros + sueño + lo mejor del día, y una sola confirmación. */
 @Composable
 fun MorningReviewScreen(
     onClose: () -> Unit,
@@ -136,7 +136,7 @@ private fun MorningReviewContent(
     }
 }
 
-/** Confirmación fija abajo: a 1 toque aunque haya 5 misiones, sueño y momento (< 30 s). */
+/** Confirmación fija abajo: a 1 toque aunque haya 5 misiones, sueño y lo mejor del día (< 30 s). */
 @Composable
 private fun ConfirmBar(state: ReviewUiState, onConfirm: () -> Unit) {
     HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
@@ -208,7 +208,7 @@ private fun Editor(state: ReviewUiState, actions: EditorActions) {
     }
 
     Spacer(Modifier.height(Spacing.xl))
-    SectionLabel("// 03 MOMENTO MEMORABLE (1 LÍNEA, OPCIONAL)")
+    SectionLabel("// 03 LO MEJOR DEL DÍA (1 LÍNEA, OPCIONAL)")
     Spacer(Modifier.height(Spacing.s))
     IsitekiTextField(value = state.moment, onValueChange = actions.onMomentChange, placeholder = "Lo mejor de ayer")
 

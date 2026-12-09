@@ -12,7 +12,7 @@ import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.navigation.Tab
 
-/** Mes: cuadrícula hábitos × días con sueño y momento memorable (pestaña MES). */
+/** Mes: cuadrícula hábitos × días con sueño y lo mejor del día (pestaña MES). */
 object MonthFeature : Feature {
     override val tab = Tab(Routes.MONTH, "MES", R.drawable.ic_tab_month)
 

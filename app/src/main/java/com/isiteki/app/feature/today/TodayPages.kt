@@ -133,7 +133,7 @@ internal fun YesterdayPage(state: TodayUiState, actions: TodayActions) {
         if (state.reviewAvailable && date != null) {
             item {
                 Text(
-                    "Revisión de la mañana: sueño y momento ›",
+                    "Revisión de la mañana: sueño y lo mejor del día ›",
                     style = mono(12),
                     color = IsitekiColors.Secondary,
                     modifier = Modifier
