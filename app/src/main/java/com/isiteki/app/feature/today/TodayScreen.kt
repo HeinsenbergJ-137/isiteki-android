@@ -29,6 +29,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.domain.rules.STREAK_EXPLANATION
 import com.isiteki.app.ui.components.HabitEditorSheet
+import com.isiteki.app.ui.components.SystemNotice
+import com.isiteki.app.ui.components.SystemNoticeUi
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.JetBrainsMono
 import com.isiteki.app.ui.theme.Spacing
@@ -39,10 +41,16 @@ import kotlinx.datetime.LocalDate
 /** Margen lateral de la pantalla Hoy (Fase 3, §3). */
 internal val SideMargin = 20.dp
 
+/** Id del aviso que deja otra pantalla al volver: uno a la vez, se consume al mostrarse. */
+private const val RESULT_NOTICE_ID = 1L
+
 @Composable
 fun TodayScreen(
     onOpenSettings: () -> Unit,
     onOpenReview: (LocalDate) -> Unit,
+    onOpenPlan: (LocalDate) -> Unit,
+    resultNotice: String?,
+    onResultNoticeShown: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: TodayViewModel = viewModel(factory = TodayFeature.Factory),
 ) {
@@ -57,10 +65,13 @@ fun TodayScreen(
         state = state,
         actions = TodayActions(
             toggle = viewModel::toggle,
-            edit = viewModel::openEditHabit,
+            openSolo = viewModel::openSolo,
             add = viewModel::openNewHabit,
             openSettings = onOpenSettings,
             openFullReview = onOpenReview,
+            openPlan = onOpenPlan,
+            toggleSkipped = viewModel::toggleSkippedList,
+            restore = viewModel::restore,
             openStreakHelp = viewModel::openStreakHelp,
             closeStreakHelp = viewModel::closeStreakHelp,
             microShown = viewModel::onMicroShown,
@@ -69,6 +80,19 @@ fun TodayScreen(
         ),
         modifier = modifier,
     )
+    SystemNotice(resultNotice?.let { SystemNoticeUi(RESULT_NOTICE_ID, it) }, onShown = { onResultNoticeShown() })
+    state.solo?.let { solo ->
+        SoloTodaySheet(
+            solo = solo,
+            actions = SoloActions(
+                time = viewModel::setSoloTime,
+                minutes = viewModel::setSoloMinutes,
+                toggleSkip = viewModel::toggleSoloSkip,
+                edit = viewModel::editFromSolo,
+                dismiss = viewModel::closeSolo,
+            ),
+        )
+    }
     state.editor?.let { editor ->
         HabitEditorSheet(
             editor = editor,
@@ -86,11 +110,16 @@ fun TodayScreen(
 internal class TodayActions(
     /** Id, fecha de la lista que se ve, estado deseado y si viene de la pestaña AYER. */
     val toggle: (String, LocalDate, Boolean, Boolean) -> Unit,
-    val edit: (String) -> Unit,
+    /** Toque en el nombre de un hábito de HOY: hoja «Solo hoy». */
+    val openSolo: (String) -> Unit,
     val add: () -> Unit,
     val openSettings: () -> Unit,
     /** Abre la revisión del día que muestra la pestaña AYER (capturado al pintarla). */
     val openFullReview: (LocalDate) -> Unit,
+    /** Abre el plan del día (hoy o mañana). */
+    val openPlan: (LocalDate) -> Unit,
+    val toggleSkipped: () -> Unit,
+    val restore: (String) -> Unit,
     val openStreakHelp: () -> Unit,
     val closeStreakHelp: () -> Unit,
     val microShown: (Long) -> Unit,

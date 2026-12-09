@@ -1,36 +1,47 @@
 package com.isiteki.app.feature.today
 
+import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.LocalSettings
-import com.isiteki.app.domain.rules.HARD_MODE_HEADER
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.ONE_HABIT_IS_ENOUGH
 import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.rules.YESTERDAY_CLOSED
+import com.isiteki.app.domain.rules.agendaOrder
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.dayCompletion
+import com.isiteki.app.domain.rules.daySetting
+import com.isiteki.app.domain.rules.dueOn
 import com.isiteki.app.domain.rules.earnedLogs
+import com.isiteki.app.domain.rules.effectiveMinutes
+import com.isiteki.app.domain.rules.effectiveTime
 import com.isiteki.app.domain.rules.formatDuration
-import com.isiteki.app.domain.rules.globalProgressText
-import com.isiteki.app.domain.rules.habitMinutes
 import com.isiteki.app.domain.rules.isDayOpen
-import com.isiteki.app.domain.rules.lifeWeekText
+import com.isiteki.app.domain.rules.isMinutesChanged
+import com.isiteki.app.domain.rules.isSkipped
+import com.isiteki.app.domain.rules.isTimeChanged
 import com.isiteki.app.domain.rules.minutesOn
+import com.isiteki.app.domain.rules.needsPlan
+import com.isiteki.app.domain.rules.nextDay
+import com.isiteki.app.domain.rules.offersPlanTomorrow
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.scheduledOn
-import com.isiteki.app.domain.rules.totalLifeWeeks
-import com.isiteki.app.domain.rules.weekOfLife
 import com.isiteki.app.domain.rules.weeklyOn
 import com.isiteki.app.domain.rules.weeklyProgress
 import com.isiteki.app.ui.formatShortDay
-import kotlinx.coroutines.flow.first
+import com.isiteki.app.ui.formatTime
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
-/** Estado de la pantalla Hoy a partir del diario [j], los ajustes locales [prefs] y el estado efímero [t]. */
-internal fun todayUiState(j: Journal, prefs: LocalSettings, t: Transient): TodayUiState {
+/** Lo que Hoy lee: diario, ajustes locales, planes del día y hora local. */
+internal class TodaySources(val j: Journal, val prefs: LocalSettings, val plans: List<DayPlan>, val now: LocalTime)
+
+/** Estado de la pantalla Hoy a partir de [src] y del estado efímero [t]. */
+internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
+    val j = src.j
     val today = j.today
     val profile = j.profile
     val progress = computeProgress(j.habits, j.logs, j.reviews, today)
@@ -39,46 +50,42 @@ internal fun todayUiState(j: Journal, prefs: LocalSettings, t: Transient): Today
     val yesterday = today.previousDay()
     val yesterdayCompletion = dayCompletion(j.habits, j.logs, yesterday)
     val yesterdayOpen = profile != null && yesterday >= profile.startDate && isDayOpen(yesterday, today, reviewed)
-    val lifeWeek = profile?.birthDate?.takeIf { it <= today }?.let {
-        lifeWeekText(weekOfLife(it, today), totalLifeWeeks(profile.lifeHorizonYears)).uppercase()
-    }
     // Solo registros ya llegados (D-011): con la fecha simulada hacia atrás, las marcas
     // posteriores no adelantan el progreso semanal.
     val earned = earnedLogs(j.logs, today)
-    val todayHabits = rowsFor(j.habits, earned, today)
-    val yesterdayHabits = rowsFor(j.habits, earned, yesterday)
-    val yesterdayCount = if (yesterdayCompletion.scheduled ==
-        0
-    ) {
-        ""
-    } else {
-        "  ${yesterdayCompletion.done}/${yesterdayCompletion.scheduled}"
-    }
+    val todayRows = dayRows(j.habits, earned, today, src.plans, isToday = true)
+    val yesterdayRows = dayRows(j.habits, earned, yesterday, emptyList(), isToday = false)
+    val yesterdayCount = if (yesterdayCompletion.scheduled == 0) "" else "  ${yesterdayCompletion.done}/${yesterdayCompletion.scheduled}"
     return TodayUiState(
         loading = false,
         date = today,
-        header = listOfNotNull(formatShortDay(today), lifeWeek).joinToString(" · "),
-        hardModeLine = HARD_MODE_HEADER.takeIf { prefs.hardMode },
+        header = formatShortDay(today),
         streak = progress.streak.current,
         bestStreak = progress.streak.best,
         shieldAvailable = progress.streak.shieldAvailable,
         nudge = ONE_HABIT_IS_ENOUGH.takeIf { j.logs.none { it.localDate == today } },
         todayCount = "${completion.done}/${completion.scheduled}",
-        habits = todayHabits.first,
-        weekly = todayHabits.second,
+        habits = todayRows.fixed,
+        weekly = todayRows.weekly,
+        timeColumn = (todayRows.fixed + todayRows.weekly).any { it.time != null },
+        skipped = todayRows.skipped,
+        skippedOpen = t.skippedOpen && todayRows.skipped.isNotEmpty(),
+        planToday = profile != null && needsPlan(today, dueOn(j.habits, today), src.prefs.plannedDates),
+        planTomorrow = profile != null &&
+            offersPlanTomorrow(src.now, src.prefs.eveningTime, today.nextDay(), j.habits, src.prefs.plannedDates),
+        tomorrowDate = today.nextDay(),
+        solo = t.soloHabitId?.let { soloUi(it, j, src.plans) },
         yesterdayDate = yesterday,
         yesterdayTitle = "AYER · ${formatShortDay(yesterday)}$yesterdayCount",
         yesterdayDot = yesterdayOpen && yesterdayCompletion.done < yesterdayCompletion.scheduled,
-        yesterdayHabits = yesterdayHabits.first,
-        yesterdayWeekly = yesterdayHabits.second,
+        yesterdayHabits = yesterdayRows.fixed,
+        yesterdayWeekly = yesterdayRows.weekly,
         yesterdayEditable = yesterdayOpen,
         yesterdayClosedLine = YESTERDAY_CLOSED.takeIf { yesterday in reviewed },
         reviewAvailable = profile != null &&
             reviewAvailability(yesterday, today, profile.startDate, yesterday in reviewed) == ReviewAvailability.AVAILABLE,
         minutesToday = "HOY +${formatDuration(minutesOn(j.logs, today))}",
-        levelText = globalProgressText(progress.global),
         levelProgress = progress.global.progress,
-        showEditHint = !prefs.editHintSeen && (todayHabits.first.isNotEmpty() || todayHabits.second.isNotEmpty()),
         streakHelpOpen = t.streakHelpOpen,
         editor = t.editor,
         micro = t.micro,
@@ -87,35 +94,64 @@ internal fun todayUiState(j: Journal, prefs: LocalSettings, t: Transient): Today
     )
 }
 
-/** Filas de días fijos y de hábitos semanales de [date]. */
-private fun rowsFor(
+/** Hoja «Solo hoy» de [habitId], o `null` si hoy ya no toca (archivado, cambio de día). */
+private fun soloUi(habitId: String, j: Journal, plans: List<DayPlan>): SoloTodayUi? {
+    val item = dueOn(j.habits, j.today).firstOrNull { it.habit.id == habitId } ?: return null
+    val plan = plans.firstOrNull { it.habitId == habitId && it.localDate == j.today }
+    return SoloTodayUi(
+        habitId = habitId,
+        title = "Solo hoy · ${item.habit.title}",
+        done = j.logs.any { it.habitId == habitId && it.localDate == j.today },
+        setting = daySetting(item.habit, plan),
+    )
+}
+
+/** Filas de un día: días fijos, semanales y (solo hoy) quitados. */
+private class DayRows(val fixed: List<HabitRowUi>, val weekly: List<HabitRowUi>, val skipped: List<HabitRowUi>)
+
+/**
+ * Filas de [date]. Con [isToday] (pestaña HOY, D-028): orden de agenda, hora a la izquierda, minutos
+ * del día y quitados aparte. La pestaña AYER no cambia (D-022): orden del usuario y sin hora.
+ */
+private fun dayRows(
     all: List<HabitWithSchedules>,
     allLogs: List<HabitLog>,
     date: LocalDate,
-): Pair<List<HabitRowUi>, List<HabitRowUi>> {
+    plans: List<DayPlan>,
+    isToday: Boolean,
+): DayRows {
     val logsOfDay = allLogs.filter { it.localDate == date }.associateBy { it.habitId }
-    fun row(item: HabitWithSchedules, weekly: String? = null, met: Boolean = false, partial: Boolean = false): HabitRowUi {
+    val plansOfDay = plans.filter { it.localDate == date }.associateBy { it.habitId }
+    fun row(item: HabitWithSchedules): HabitRowUi {
         val log = logsOfDay[item.habit.id]
-        // Hecha: minutos y área congelados en el registro. Pendiente: los valores actuales.
+        val plan = plansOfDay[item.habit.id]
+        // Hecha: minutos y área congelados en el registro. Pendiente: los del día.
         val area = log?.areaAtLog ?: item.habit.area
-        val minutes = habitMinutes(item.habit.minutes, log).toLong()
+        val minutes = (log?.minutes ?: effectiveMinutes(item.habit, plan)).toLong()
+        val todayOnly = if (isToday && isMinutesChanged(item.habit, plan)) " hoy" else ""
+        val weekly = weeklyProgress(item, allLogs, date)
         return HabitRowUi(
             id = item.habit.id,
             title = item.habit.title,
             type = item.habit.type,
-            subtitle = "${area.displayName} · ${formatDuration(minutes)}",
+            subtitle = "${area.displayName} · ${formatDuration(minutes)}$todayOnly",
             done = log != null,
-            weekly = weekly,
-            weeklyMet = met,
-            partialWeek = partial,
+            weekly = weekly?.label,
+            weeklyMet = weekly?.isMet == true,
+            partialWeek = weekly?.isPartial == true,
+            time = effectiveTime(item.habit, plan)?.takeIf { isToday }?.let(::formatTime),
+            timeChanged = isToday && isTimeChanged(item.habit, plan),
         )
     }
-    val fixed = scheduledOn(all, date).map { row(it) }
-    val weekly = weeklyOn(all, date).map { item ->
-        val p = weeklyProgress(item, allLogs, date)!!
-        row(item, weekly = p.label, met = p.isMet, partial = p.isPartial)
-    }
-    return fixed to weekly
+    val order = { items: List<HabitWithSchedules> -> if (isToday) agendaOrder(items, plans, date) else items }
+    val fixed = order(scheduledOn(all, date))
+    val weekly = order(weeklyOn(all, date))
+    val shown = { item: HabitWithSchedules -> !isSkipped(plansOfDay[item.habit.id]) }
+    return DayRows(
+        fixed = fixed.filter(shown).map(::row),
+        weekly = weekly.filter(shown).map(::row),
+        skipped = (fixed + weekly).filterNot(shown).map(::row),
+    )
 }
 
 internal fun noticeFor(reason: LogCheck): String = when (reason) {

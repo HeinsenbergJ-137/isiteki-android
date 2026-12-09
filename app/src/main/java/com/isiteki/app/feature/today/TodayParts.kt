@@ -27,7 +27,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.isiteki.app.R
@@ -46,13 +45,7 @@ internal fun Header(state: TodayUiState, onOpenSettings: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = SideMargin, end = Spacing.xs, top = Spacing.s),
         verticalAlignment = Alignment.Top,
     ) {
-        Column(Modifier.weight(1f).padding(top = Spacing.m)) {
-            Text(state.header, style = mono(12), color = IsitekiColors.Muted)
-            state.hardModeLine?.let {
-                Spacer(Modifier.height(Spacing.xs))
-                Text(it, style = mono(12), color = IsitekiColors.Secondary)
-            }
-        }
+        Text(state.header, style = mono(12), color = IsitekiColors.Muted, modifier = Modifier.weight(1f).padding(top = Spacing.m))
         IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_settings), contentDescription = "Ajustes", tint = IsitekiColors.Secondary)
         }
@@ -145,16 +138,6 @@ internal fun HoursBar(state: TodayUiState) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(state.minutesToday, style = mono(12), color = IsitekiColors.White)
-            Spacer(Modifier.width(Spacing.m))
-            Text(
-                state.levelText,
-                style = mono(12),
-                color = IsitekiColors.Muted,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
         }
         ProgressBar(progress, height = 2.dp)
     }

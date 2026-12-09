@@ -81,7 +81,7 @@ class TodayViewModelTest {
         journal: JournalRepository = repos.journal,
         logs: HabitLogRepository = repos.log,
         habits: HabitRepository = repos.habit,
-    ) = TodayViewModel(journal, logs, habits, settings)
+    ) = TodayViewModel(journal, logs, habits, repos.plan, settings, dates)
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
     private fun TestScope.collect(flow: Flow<*>) {
@@ -119,7 +119,7 @@ class TodayViewModelTest {
             assertThat(todayCount).isEqualTo("1/1")
             assertThat(nudge).isNull()
             assertThat(minutesToday).isEqualTo("HOY +30 min")
-            assertThat(levelText).isEqualTo("Nivel 1 · te faltan 20 h para el 2")
+            assertThat(levelProgress).isGreaterThan(0f) // la barra del pie; el texto del nivel está en Personaje
             assertThat(streak).isEqualTo(1)
             assertThat(bestStreak).isEqualTo(1)
         }
@@ -138,16 +138,13 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun `cabecera con la semana de vida y la linea del modo duro`() = runTest(dispatcher) {
+    fun `la cabecera es solo la fecha aunque haya nacimiento y modo duro`() = runTest(dispatcher) {
+        // Hoy limpio (D-030): la semana de vida va a Personaje y el modo duro habla en los avisos.
         onboard(birthDate = LocalDate(2000, 1, 1))
         val vm = today()
         collect(vm.state)
-        // Nacimiento 2000-01-01 (sábado): la semana 1 es la del lunes 1999-12-27.
-        assertThat(vm.state.value.header).isEqualTo("DOM 06 DIC · SEMANA 1.406 DE 4.160")
-        assertThat(vm.state.value.hardModeLine).isEqualTo("Esta semana no vuelve.")
-
-        settings.setHardMode(false)
-        assertThat(vm.state.value.hardModeLine).isNull()
+        assertThat(LocalSettings().hardMode).isTrue()
+        assertThat(vm.state.value.header).isEqualTo("DOM 06 DIC")
     }
 
     @Test
@@ -455,8 +452,6 @@ class TodayViewModelTest {
         val id = onboard()
         val vm = today()
         collect(vm.state)
-        assertThat(vm.state.value.showEditHint).isTrue()
-
         vm.openEditHabit(id)
         val editor = vm.state.value.editor!!
         assertThat(editor.isNew).isFalse()
@@ -467,7 +462,6 @@ class TodayViewModelTest {
         with(vm.state.value) {
             assertThat(habits.single().title).isEqualTo("Correr")
             assertThat(habits.single().subtitle).isEqualTo("Cuerpo · 45 min")
-            assertThat(showEditHint).isFalse() // ya sabe editar
         }
     }
 
@@ -503,7 +497,7 @@ class TodayViewModelTest {
             assertThat(habits).isEmpty()
             assertThat(weekly).isEmpty()
             assertThat(streak).isEqualTo(0)
-            assertThat(showEditHint).isFalse()
+            assertThat(planToday).isFalse()
         }
         vm.toggle("nada", dec(6), true)
         assertThat(db.logs.value).isEmpty()

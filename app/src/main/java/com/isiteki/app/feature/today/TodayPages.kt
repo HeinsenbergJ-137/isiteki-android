@@ -70,27 +70,36 @@ internal fun DayTabs(selected: Int, yesterdayDot: Boolean, onSelect: (Int) -> Un
 
 @Composable
 internal fun TodayPage(state: TodayUiState, actions: TodayActions, streakScale: Float) {
+    val date = state.date
+    val row: @Composable (HabitRowUi) -> Unit = { row ->
+        HabitRow(
+            row,
+            date,
+            state.micro,
+            actions,
+            onCheck = { date?.let { actions.toggle(row.id, it, !row.done, false) } },
+            onOpen = { actions.openSolo(row.id) },
+            timeColumn = state.timeColumn,
+        )
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl)) {
         item { StreakBlock(state, streakScale, actions.openStreakHelp) }
+        if (state.planToday && date != null) {
+            item { PlanLine("PLANIFICA HOY · 30 s ›", IsitekiColors.White) { actions.openPlan(date) } }
+        }
         item { SectionTitle("HOY  ${state.todayCount}", action = "+ AÑADIR", onAction = actions.add) }
-        if (!state.loading && state.habits.isEmpty() && state.weekly.isEmpty()) {
+        if (!state.loading && state.habits.isEmpty() && state.weekly.isEmpty() && state.skipped.isEmpty()) {
             item { EmptyToday(actions.add) }
         }
-        items(state.habits, key = { "d-${it.id}" }) { row ->
-            HabitRow(row, state.date, state.micro, actions, onClick = {
-                state.date?.let { actions.toggle(row.id, it, !row.done, false) }
-            }, onLongClick = { actions.edit(row.id) })
-        }
+        items(state.habits, key = { "d-${it.id}" }) { row(it) }
         if (state.weekly.isNotEmpty()) {
             item { SectionTitle("ESTA SEMANA") }
-            items(state.weekly, key = { "w-${it.id}" }) { row ->
-                HabitRow(row, state.date, state.micro, actions, onClick = {
-                    state.date?.let { actions.toggle(row.id, it, !row.done, false) }
-                }, onLongClick = { actions.edit(row.id) })
-            }
+            items(state.weekly, key = { "w-${it.id}" }) { row(it) }
         }
-        if (state.showEditHint) {
-            item { Hint("Mantén pulsado un hábito para editarlo.") }
+        skippedSection(state, actions)
+        val tomorrow = state.tomorrowDate
+        if (state.planTomorrow && tomorrow != null) {
+            item { PlanLine("Planifica mañana ›", IsitekiColors.Secondary) { actions.openPlan(tomorrow) } }
         }
         state.notice?.let { notice -> item { Hint(notice) } }
     }
@@ -113,12 +122,12 @@ internal fun YesterdayPage(state: TodayUiState, actions: TodayActions) {
             item { Hint("Ayer no tenías hábitos.") }
         }
         items(state.yesterdayHabits, key = { "yd-${it.id}" }) { row ->
-            HabitRow(row, date, state.micro, actions, onClick = onClick(row), onLongClick = null)
+            HabitRow(row, date, state.micro, actions, onCheck = onClick(row))
         }
         if (state.yesterdayWeekly.isNotEmpty()) {
             item { SectionTitle("ESTA SEMANA") }
             items(state.yesterdayWeekly, key = { "yw-${it.id}" }) { row ->
-                HabitRow(row, date, state.micro, actions, onClick = onClick(row), onLongClick = null)
+                HabitRow(row, date, state.micro, actions, onCheck = onClick(row))
             }
         }
         if (state.reviewAvailable && date != null) {

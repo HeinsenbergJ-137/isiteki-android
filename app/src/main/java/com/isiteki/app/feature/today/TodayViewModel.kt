@@ -2,13 +2,17 @@ package com.isiteki.app.feature.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.isiteki.app.domain.model.DayPlan
+import com.isiteki.app.domain.model.Habit
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.PlanResult
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.NEW_HABIT_DEFAULTS
@@ -18,7 +22,10 @@ import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.domain.rules.formatDuration
 import com.isiteki.app.domain.rules.habitNameInput
 import com.isiteki.app.domain.rules.lateCompletionMessage
+import com.isiteki.app.domain.rules.planWithMinutes
+import com.isiteki.app.domain.rules.planWithTime
 import com.isiteki.app.domain.rules.validateHabitDraft
+import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.ui.components.EditorUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,13 +36,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
-/** Pantalla Hoy: racha, hábitos del día y de la semana, horas y nivel en vivo. */
+/** Pantalla Hoy: racha, hábitos del día en orden de agenda, «Solo hoy» y horas en vivo. */
 class TodayViewModel(
     private val journal: JournalRepository,
     private val logs: HabitLogRepository,
     private val habits: HabitRepository,
+    private val plans: DayPlanRepository,
     private val settings: SettingsRepository,
+    dates: DateProvider,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(Transient())
@@ -45,13 +55,23 @@ class TodayViewModel(
     /** Hábitos vistos en el último estado (para abrir la hoja de edición). */
     private var latestHabits: List<HabitWithSchedules> = emptyList()
 
+    /** Planes vistos en el último estado (para cambiar «solo hoy» a partir del plan actual). */
+    private var latestPlans: List<DayPlan> = emptyList()
+
     /** Días ya celebrados en esta sesión: se reclaman antes de mostrar nada (dos toques seguidos, una celebración). */
     private val celebratedDays = mutableSetOf<LocalDate>()
 
-    val state: StateFlow<TodayUiState> = combine(journal.observe(), settings.observe(), transient) { j, prefs, t ->
+    val state: StateFlow<TodayUiState> = combine(
+        journal.observe(),
+        settings.observe(),
+        plans.observePlans(),
+        dates.timeOfDay,
+        transient,
+    ) { j, prefs, dayPlans, now, t ->
         latestSettings = prefs
         latestHabits = j.habits
-        todayUiState(j, prefs, t)
+        latestPlans = dayPlans
+        todayUiState(TodaySources(j, prefs, dayPlans, now), t)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
     // ---- Marcar y desmarcar ----
@@ -174,7 +194,6 @@ class TodayViewModel(
             }
             if (result == HabitWriteResult.Ok) {
                 transient.value = transient.value.copy(editor = null)
-                if (!editor.isNew) settings.markEditHintSeen()
             } else {
                 transient.value = transient.value.copy(editor = transient.value.editor?.copy(saving = false))
                 notice("No se pudo guardar el hábito.")
@@ -196,8 +215,61 @@ class TodayViewModel(
         val habitId = transient.value.editor?.habitId ?: return
         viewModelScope.launch {
             habits.archive(habitId)
-            settings.markEditHintSeen()
             transient.value = transient.value.copy(editor = null)
+        }
+    }
+
+    // ---- «Solo hoy» y quitados de hoy (D-028) ----
+
+    /** Toque en el nombre de un hábito de HOY: abre su hoja «Solo hoy». */
+    fun openSolo(habitId: String) {
+        transient.value = transient.value.copy(soloHabitId = habitId)
+    }
+
+    fun closeSolo() {
+        transient.value = transient.value.copy(soloHabitId = null)
+    }
+
+    /** `Editar hábito ›`: cierra «Solo hoy» y abre la hoja de siempre (cambia todos los días). */
+    fun editFromSolo() {
+        val habitId = transient.value.soloHabitId ?: return
+        closeSolo()
+        openEditHabit(habitId)
+    }
+
+    fun setSoloTime(time: LocalTime?) = changeSolo { plan, habit -> planWithTime(plan, habit, time) }
+
+    fun setSoloMinutes(minutes: Int) = changeSolo { plan, habit -> planWithMinutes(plan, habit, minutes) }
+
+    fun toggleSoloSkip() = changeSolo { plan, _ -> plan.copy(skipped = !plan.skipped) }
+
+    fun toggleSkippedList() {
+        transient.value = transient.value.copy(skippedOpen = !transient.value.skippedOpen)
+    }
+
+    /** `Volver a hoy` en la lista de quitados. */
+    fun restore(habitId: String) = changePlan(habitId) { plan, _ -> plan.copy(skipped = false) }
+
+    private fun changeSolo(change: (DayPlan, Habit) -> DayPlan) {
+        transient.value.soloHabitId?.let { changePlan(it, change) }
+    }
+
+    /**
+     * Guarda al momento el plan de hoy de [habitId] (sin botón GUARDAR). El repositorio lo revalida
+     * con el hoy vigente (`checkPlan`). Los avisos se reprogramarán a partir de los planes guardados.
+     */
+    private fun changePlan(habitId: String, change: (DayPlan, Habit) -> DayPlan) {
+        val today = state.value.date ?: return
+        val habit = latestHabits.firstOrNull { it.habit.id == habitId }?.habit ?: return
+        val current = latestPlans.firstOrNull { it.habitId == habitId && it.localDate == today } ?: DayPlan(habitId, today)
+        viewModelScope.launch {
+            try {
+                if (plans.save(change(current, habit)) != PlanResult.Ok) notice("No se pudo cambiar hoy.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice("No se pudo guardar. Vuelve a tocar.")
+            }
         }
     }
 

@@ -1,6 +1,8 @@
 package com.isiteki.app.feature.today
 
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
@@ -19,15 +21,28 @@ object TodayFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            TodayViewModel(c.journalRepository, c.habitLogRepository, c.habitRepository, c.settingsRepository)
+            TodayViewModel(
+                c.journalRepository,
+                c.habitLogRepository,
+                c.habitRepository,
+                c.dayPlanRepository,
+                c.settingsRepository,
+                c.dateProvider,
+            )
         }
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
-        graph.composable(Routes.TODAY) {
+        graph.composable(Routes.TODAY) { entry ->
+            // Aviso que deja otra pantalla al volver (p. ej. `Día planificado.` del plan del día).
+            val handle = entry.savedStateHandle
+            val resultNotice by handle.getStateFlow<String?>(Routes.NOTICE_RESULT, null).collectAsStateWithLifecycle()
             TodayScreen(
                 onOpenSettings = { nav.open(Routes.SETTINGS) },
                 onOpenReview = { target -> nav.open(Routes.review(target)) },
+                onOpenPlan = { date -> nav.open(Routes.plan(date)) },
+                resultNotice = resultNotice,
+                onResultNoticeShown = { handle[Routes.NOTICE_RESULT] = null },
             )
         }
     }

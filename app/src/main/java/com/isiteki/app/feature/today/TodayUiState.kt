@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.today
 
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.rules.DaySetting
 import com.isiteki.app.ui.components.EditorUi
 import kotlinx.datetime.LocalDate
 
@@ -9,7 +10,7 @@ data class HabitRowUi(
     val id: String,
     val title: String,
     val type: HabitType,
-    /** `Cuerpo · 45 min`. */
+    /** `Cuerpo · 45 min`, o `Cuerpo · 30 min hoy` si hoy tiene otros minutos (D-028). */
     val subtitle: String,
     val done: Boolean,
     /** Progreso semanal `1/2` o `2/2 ✓`; `null` en hábitos de días fijos. */
@@ -18,6 +19,20 @@ data class HabitRowUi(
     val weeklyMet: Boolean = false,
     /** La semana exige menos que N (D-020): se añade `· semana parcial` en gris. */
     val partialWeek: Boolean = false,
+    /** Hora efectiva `07:00` (solo en HOY); `null` sin hora. */
+    val time: String? = null,
+    /** Hoy tiene otra hora que la del hábito: se pinta en blanco. */
+    val timeChanged: Boolean = false,
+)
+
+/** Hoja «Solo hoy» de un hábito de HOY (D-028): cada cambio se guarda al momento. */
+data class SoloTodayUi(
+    val habitId: String,
+    /** `Solo hoy · Entrenar`. */
+    val title: String,
+    /** Ya registrado hoy: solo `Ya está hecho.` y `Editar hábito ›`. */
+    val done: Boolean,
+    val setting: DaySetting,
 )
 
 /** Celebración micro al marcar (Fase 3, §3.5). [id] distingue dos celebraciones seguidas de la misma fila. */
@@ -39,10 +54,8 @@ data class MicroCelebration(
 data class TodayUiState(
     val loading: Boolean = true,
     val date: LocalDate? = null,
-    /** `MAR 08 DIC · SEMANA 1.534 DE 4.160`. */
+    /** `MAR 08 DIC`. */
     val header: String = "",
-    /** `Esta semana no vuelve.` en modo duro. */
-    val hardModeLine: String? = null,
     val streak: Int = 0,
     val bestStreak: Int = 0,
     val shieldAvailable: Boolean = true,
@@ -50,8 +63,20 @@ data class TodayUiState(
     val nudge: String? = null,
     /** `3/5`: programados de hoy cumplidos / programados. */
     val todayCount: String = "",
+    /** Hábitos de hoy en orden de agenda (D-028), sin los quitados. */
     val habits: List<HabitRowUi> = emptyList(),
     val weekly: List<HabitRowUi> = emptyList(),
+    /** Alguna fila de hoy tiene hora: se reserva la columna de la izquierda. */
+    val timeColumn: Boolean = false,
+    /** Quitados de hoy: fuera de la lista, en `Quitados de hoy (N) ›`. */
+    val skipped: List<HabitRowUi> = emptyList(),
+    val skippedOpen: Boolean = false,
+    /** `PLANIFICA HOY · 30 s ›`: hoy tiene hábitos y aún no está planificado. */
+    val planToday: Boolean = false,
+    /** `Planifica mañana ›`: desde la hora de la noche, si mañana tiene hábitos sin plan. */
+    val planTomorrow: Boolean = false,
+    val tomorrowDate: LocalDate? = null,
+    val solo: SoloTodayUi? = null,
     val yesterdayDate: LocalDate? = null,
     /** `AYER · LUN 07 DIC  2/4` (sin cuenta si ayer no había días fijos). */
     val yesterdayTitle: String = "",
@@ -68,10 +93,8 @@ data class TodayUiState(
     val reviewAvailable: Boolean = false,
     /** `HOY +1 h 25 min`. */
     val minutesToday: String = "HOY +0 min",
-    /** `Nivel 7 · te faltan 6 h para el 8`. */
-    val levelText: String = "",
+    /** Barra del pie: progreso del nivel global (el texto del nivel está en Personaje). */
     val levelProgress: Float = 0f,
-    val showEditHint: Boolean = false,
     val streakHelpOpen: Boolean = false,
     val editor: EditorUi? = null,
     val micro: MicroCelebration? = null,
@@ -84,6 +107,9 @@ data class TodayUiState(
 /** Estado efímero de la pantalla (hojas abiertas, celebraciones, avisos). */
 internal data class Transient(
     val streakHelpOpen: Boolean = false,
+    /** Hábito con la hoja «Solo hoy» abierta. */
+    val soloHabitId: String? = null,
+    val skippedOpen: Boolean = false,
     val editor: EditorUi? = null,
     val micro: MicroCelebration? = null,
     val fullDay: Boolean = false,
