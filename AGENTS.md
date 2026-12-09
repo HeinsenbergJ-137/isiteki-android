@@ -15,15 +15,18 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-027). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-030). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
 
-- Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Hoy no muestra la semana de vida), `FutureSelf` (frase y meta en horas por área, en la tabla local `future_self`, sin sync: nunca se sube).
+- Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes` y `startTime` opcional), `DayPlan` (cambios de un hábito solo para un día: hora, sin hora, minutos y quitado de hoy; D-028), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Personaje no muestra la semana de vida), `FutureSelf` (frase y meta en horas por área, en la tabla local `future_self`, sin sync: nunca se sube).
 - **Tiempo invertido, no XP** (D-015, `TimeRules.kt`): cada hábito vale sus minutos (5 a 240, en pasos de 5). Los minutos y el área se congelan en cada registro: cambiar el valor de un hábito no toca el pasado. Los registros con fecha futura no suman hasta su día (D-011). **La revisión matutina no da horas.**
 - **Niveles**: área `2,5 h · L · (L − 1)` (nivel 2 = 5 h, 3 = 15 h, 4 = 30 h…); global `10 h · L · (L − 1)`. Desde 1.000 h un área es **DOMINIO**. Las horas hechas se redondean hacia abajo y las que faltan hacia arriba (enteras desde 10 h, con un decimal por debajo).
 - **Semana** (`WeekRules.kt`): cuenta si llega al **70 %** (días fijos programados más objetivos semanales, cada semanal topado en su objetivo). Estados: contada, no contada, sin registro, antes de la app, actual y futura.
 - **Semana parcial** (D-020, `weeklyTarget`): un hábito «N veces por semana» exige `⌈N × d / 7⌉`, con `d` los días de la semana en que existía, sin archivar y con versión semanal (d = 0: no cuenta). Las marcas de más suman minutos, no %. Hoy muestra el objetivo exigible y `· semana parcial` si es menor que N.
-- **Reloj de vida** (`LifeClock.kt`): 52 semanas por año (80 años = 4.160); la semana 1 es la que contiene el nacimiento y sube cada lunes.
+- **Reloj de vida** (`LifeClock.kt`): 52 semanas por año (80 años = 4.160); la semana 1 es la que contiene el nacimiento y sube cada lunes. Se ve en Personaje, bajo el nombre (fuera de Hoy desde D-030); en la Fase 6 pasa a Mes > VIDA.
 - **Programación versionada** (`ScheduleRules.kt`): la cadencia vive en versiones con `effectiveFrom`; editar o archivar nunca reescribe el pasado.
+- **Plan del día** (`PlanRules.kt`, D-028): hora efectiva (la del día o la del hábito; «sin hora» manda), minutos del día de 5 a `min(240, minutos × 2)`, solo hoy y mañana y solo hábitos que tocan. **Quitar de hoy sigue exigido**: no cambia semana ni racha, y registrarlo lo devuelve. El registro congela los minutos del plan del día. Orden de agenda: primero con hora, por hora; después el orden del usuario.
+- **Avisos** (`ReminderRules.kt`, D-029): avisos de las próximas 36 h con id estable: a la hora de cada hábito que toca (no quitado ni registrado), la mañana solo si falta la revisión o el plan y la noche solo si hoy no hay nada cumplido. Se programan con AlarmManager (puntuales si hay permiso; si no, ventana de 10 min).
+- **Celebraciones** (`CelebrationRules.kt`, `ToneRules.kt`, D-030): pequeña (`marca`, vibración y `evidenceLine`: `Entrenar · 9 de 11 este mes.`), mediana (primer hábito del día: `dia_cuenta` y «DÍA QUE CUENTA»; todos los de días fijos, quitados incluidos: `dia_completo`, brillo en la racha y `Día completo. +3 h 45 min.`, una vez por día). Sin sonido en silencio, con `Sonidos` apagado o al marcar tarde; desmarcar nunca suena.
 - **Ventana de registro** (`ReviewRules.kt`, D-016, D-022): desde Hoy (pestañas **HOY · AYER**) y Mes se marca hoy y ayer mientras siga abierto, siempre que el hábito tocara ese día (días fijos o semanal activo); lo impone el dominio con `checkLog`. Confirmar la revisión matutina cierra ayer (la pestaña AYER queda en solo lectura), y ese cierre manda sobre el reloj local. Lo marcado tarde (en AYER) da una recompensa menor: sin vibración, `Tarde, pero cuenta.` y nunca «DÍA QUE CUENTA». `isLateLog` dice si un registro se creó un día local posterior al suyo.
 - **Onboarding** (`OnboardingRules.kt`, `OnboardingDraft.kt`, D-025): 7 pasos con valor por defecto; nombre y fecha obligatorios, mínimo 3 hábitos (más de 6 solo avisa), 4 plantillas ya marcadas. El borrador se guarda en DataStore a cada cambio. Todo se cambia después desde Ajustes.
 - **Racha** (`StreakRules.kt`): un día cuenta si tiene **al menos 1 registro** (también de un hábito semanal). Un día abierto y con compromisos sin registros es **pendiente**, no fallado. Hay **1 escudo por semana** (lunes a domingo) que salva un día fallado si hay racha activa, imputado a la **semana del día fallado**. Los días sin compromisos son neutros. El récord no se pierde nunca.
@@ -118,20 +121,21 @@ Cómo aplicarlo:
 
 ## Roadmap
 
-- **v0.1 (ahora)**: onboarding de 7 pasos (< 3 min) y Ajustes, pestañas **HOY · MES · PERSONAJE**, revisión matutina, personaje animado, horas y niveles (D-015), racha con escudo, notificaciones locales.
-- Después: cuentas con Supabase, duelo semanal entre los 2 usuarios y APK firmado.
+- **v0.1 (ahora)**: onboarding de 7 pasos (< 3 min) y Ajustes, pestañas **HOY · MES · PERSONAJE**, revisión matutina, horas y niveles (D-015), racha con escudo, avisos locales.
+- **Orden de las fases** (priorización del pulido, 2026-12-09): **5 Programar el día** (hora por hábito, plan del día, «Solo hoy», avisos, Hoy limpio y sonido) · **6 Mes al estilo del método** (hábitos definidos en Mes, «Prepara el mes» y VIDA) · **7 Enfoque** (temporizador fijado en las notificaciones) · **8 Personaje y celebración grande** (con el ánimo y el tono) · **9 Cuentas** (Supabase) · **10 Dúo** (duelo semanal, avatar o foto y meta conjunta) · después, **onboarding pulido**. APK firmado antes de que el segundo usuario instale la app.
 - **Backlog**: servidor MCP para que asistentes de IA (Claude, Codex) lean y gestionen misiones y progreso.
 
 ## Estado
 
-- **En `main`: Fases 1, 2, 3 y 3.1.**
+- **En `main`: Fases 1, 2, 3, 3.1 y 4.**
   - **Fase 1**: proyecto base, tema, dominio con tests.
   - **Fase 2**: Room preparado para sync, onboarding de 1 pantalla, Hoy, revisión matutina atómica, Mes (cuadrícula, sueño, momento memorable) y Personaje con datos reales; refactor de arquitectura completo (`docs/ARCHITECTURE.md` §9, D-012 a D-014) y revisión de Codex de `domain/rules` (`docs/audit/`).
   - **Fase 3**: tiempo invertido en vez de XP, 4 áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy (D-015 a D-018, `docs/audit/codex-fase3-review-2026-12-08.md`).
   - **Fase 3.1**: fuera el perfil de prueba, modo prueba y escenarios en debug (D-019), semana parcial (D-020), migración 2 → 3 explícita (D-021), pestaña AYER (D-022) y decisiones confirmadas (D-023); revisión de Codex en `docs/audit/codex-fase3b-review-2026-12-08.md`.
-- **Pendiente de la Fase 2**: notificación de la revisión matutina (llega en la **Fase 5**, revisión, tono y avisos); animación del personaje, aviso de subida de nivel y logros (llegan en la **Fase 7**, Yo y celebraciones). Tests instrumentados: ejecutar `connectedDebugAndroidTest` en el móvil al tocar `data/local`.
-- **En la rama `feat/fase4-onboarding`, pendiente de la «Prueba en el móvil»: Fase 4** (onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA, Room v5 con `future_self`; D-025 a D-027). Revisión de Codex hecha y corregida (`docs/audit/codex-fase4-review-2026-12-09.md`); falta ejecutar `connectedDebugAndroidTest` en el móvil.
-- **Siguiente: Fase 5** (revisión, tono y avisos), cuando el equipo pegue su especificación.
+  - **Fase 4**: onboarding de 7 pasos, Ajustes completos, lenguaje SISTEMA y Room v5 con `future_self` (D-025 a D-027; revisión de Codex en `docs/audit/codex-fase4-review-2026-12-09.md`).
+- **En la rama `feat/fase5-programar-dia`, pendiente de la «Prueba en el móvil»: Fase 5** (hora por hábito y plan del día con Room v6, «Solo hoy», avisos con AlarmManager, Hoy limpio y celebraciones con sonido; D-028 a D-030). Falta la revisión de Codex (nivel más capaz) de `PlanRules`, `ReminderRules` y los minutos congelados del plan, y ejecutar `connectedDebugAndroidTest` en el móvil (toca `data/local`).
+- **Pendiente**: animación del personaje, aviso de subida de nivel, logros y el tono por ánimo (llegan en la **Fase 8**, Personaje y celebración grande).
+- **Siguiente: Fase 6** (Mes al estilo del método, con VIDA), cuando el equipo pegue su especificación.
 
 ### Ramas y fusión
 

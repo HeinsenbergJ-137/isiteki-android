@@ -27,7 +27,7 @@ Estructura **mixta**: el núcleo se organiza **por capa** (todas las pantallas l
 
 ```
 com.isiteki.app/
-├── IsitekiApp.kt            Application
+├── IsitekiApp.kt            Application (elige el contenedor del modo de datos, D-019)
 ├── MainActivity.kt
 ├── AppContainer.kt          dependencias manuales
 ├── Features.kt              REGISTRO: la lista de features activas
@@ -40,31 +40,50 @@ com.isiteki.app/
 │
 ├── domain/                  NÚCLEO. Kotlin puro
 │   ├── model/               Models.kt
-│   ├── rules/               XpRules, ScheduleRules, ReviewRules, MonthRules, OnboardingRules, Progress, Ids
-│   ├── repository/          contratos y resultados tipados (un archivo por repositorio)
+│   ├── rules/               TimeRules, WeekRules, StreakRules, ScheduleRules, ReviewRules, MonthRules,
+│   │                        PlanRules, ReminderRules, CelebrationRules, ToneRules, HabitRules,
+│   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids
+│   ├── repository/          contratos y resultados tipados (un archivo por repositorio o sistema
+│   │                        externo: ReminderScheduler, SoundPlayer, DebugTools)
+│   ├── usecase/             las excepciones de §3.3 (RescheduleReminders, ReminderActions)
 │   └── time/                DateProvider.kt
 │
 ├── data/                    NÚCLEO. Implementaciones
 │   ├── local/               IsitekiDatabase, Entities, Daos, Converters, Migrations, TransactionRunner
 │   ├── repository/          Room<Nombre>Repository.kt (un archivo por repositorio)
 │   ├── preferences/         PreferencesStore (ajustes locales, no se sincronizan)
+│   ├── reminders/           AlarmReminderScheduler, ReminderNotifier (AlarmManager y notificaciones)
+│   ├── sound/               SoundPoolPlayer (sonidos de las celebraciones)
+│   ├── mode/                DataMode (base real o de prueba)
 │   └── time/                SystemDateProvider
+│
+├── reminders/               receptores del sistema (avisos, reinicio, hora y zona)
 │
 ├── ui/                      NÚCLEO. Kit visual compartido, sin lógica
 │   ├── theme/               Color, Type, Theme (Spacing, BorderWidth)
-│   ├── components/          Components.kt, ScreenHeader.kt
+│   ├── components/          Components, ScreenHeader, SystemWindow, Pickers, HabitEditorSheet…
 │   └── Format.kt            formato de fechas, horas y etiquetas
 │
-└── feature/
-    ├── onboarding/          OnboardingFeature · OnboardingScreen · OnboardingViewModel
-    ├── today/               TodayFeature · TodayScreen · TodayViewModel
-    ├── review/              ReviewFeature · MorningReviewScreen · MorningReviewViewModel
-    ├── month/               MonthFeature · MonthScreen · MonthViewModel
-    └── character/           CharacterFeature · CharacterScreen · CharacterViewModel
+└── feature/                 una carpeta por feature (ver la tabla de abajo)
+    ├── onboarding/          ├── today/      ├── plan/       ├── review/
+    ├── month/               ├── character/  └── settings/
 ```
 
+Una feature empieza con tres archivos y **se parte por responsabilidad** cuando pasa del límite de §6.3 (300 líneas por archivo). Los nombres siempre empiezan por el de la feature:
+
+| Archivo | Qué lleva | ¿Siempre? |
+| --- | --- | --- |
+| `XFeature.kt` | registro, rutas y `Factory` del ViewModel (el único que toca `AppContainer`) | sí |
+| `XScreen.kt` | punto de entrada de la pantalla: recoge el estado y reenvía eventos (`XActions`) | sí |
+| `XViewModel.kt` | estado y eventos; llama al dominio y a los repositorios | sí |
+| `XUiState.kt` | `XUiState`, filas `…Ui` y el estado efímero (`Transient`) | al crecer |
+| `XRender.kt` | función pura `xUiState(...)`: datos del dominio → estado de la pantalla | al crecer |
+| `XParts.kt`, `XPages.kt`, `X<Bloque>.kt` | trozos de la pantalla (cabecera, filas, pestañas, hojas, pasos, celebración) | al crecer |
+
+Ejemplos de hoy: `today/` (`TodayScreen`, `TodayPages`, `TodayParts`, `TodayHabitRow`, `TodayPlanParts`, `TodayCelebration`, `TodayRender`, `TodayUiState`), `onboarding/` (un archivo por grupo de pasos: `OnboardingStepsProfile`, `…Habits`, `…Schedule`, `…Final`) y `settings/` (`SettingsRows`, `SettingsDialogs`, `SettingsHabitList`, `SettingsDebugSection`). Las partes son `internal` o `private` y no se usan desde otra feature: si dos features necesitan lo mismo, va a `ui/components`.
+
 - No hay carpeta envolvente `core/`: el núcleo **son** `domain`, `data` y `ui`. Añadirla obligaría a cambiar todos los imports sin ganar nada.
-- Las features futuras siguen el mismo patrón, tengan pantalla o no: `feature/reminder/` (notificación de la revisión), `feature/habits/` (gestión de hábitos), `feature/duel/`. `notifications/.gitkeep` se elimina.
+- Las features futuras siguen el mismo patrón, tengan pantalla o no: `feature/duel/`, `feature/focus/`.
 - Los tests replican el árbol en `app/src/test/java/com/isiteki/app/`, más `testing/` para fakes y fixtures compartidos.
 
 ---
