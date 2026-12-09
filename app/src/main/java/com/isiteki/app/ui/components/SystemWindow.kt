@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
@@ -161,7 +162,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCornerBrackets(
 data class SystemNoticeUi(val id: Long, val text: String)
 
 /**
- * Aviso de sistema de una línea: baja desde arriba, se queda 2 s y se va solo. No bloquea (no
+ * Aviso de sistema de hasta 2 líneas (el texto entero cabe en un móvil estrecho): baja desde arriba, se queda 2 s y se va solo. No bloquea (no
  * captura toques) y no tiene botón de cerrar. Texto: `[ SISTEMA ] Ajuste guardado.`
  * Se coloca encima del contenido, en un `Box` a pantalla completa.
  */
@@ -198,12 +199,19 @@ fun SystemNotice(notice: SystemNoticeUi?, onShown: (Long) -> Unit, modifier: Mod
                 .semantics { liveRegion = LiveRegionMode.Polite }
                 .padding(horizontal = Spacing.l, vertical = Spacing.m),
         ) {
-            Text("$SYSTEM_BRACKET $text", style = monoStyle(13), color = IsitekiColors.White, maxLines = 1)
+            Text(
+                "$SYSTEM_BRACKET $text",
+                style = monoStyle(13),
+                color = IsitekiColors.White,
+                maxLines = NOTICE_MAX_LINES,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
 
 private const val NOTICE_VISIBLE_MS = 2_000L
+private const val NOTICE_MAX_LINES = 2
 private const val NOTICE_SLIDE_MS = 200
 
 /**
