@@ -1,6 +1,9 @@
 package com.isiteki.app.domain.rules
 
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.HabitLog
+import com.isiteki.app.domain.model.HabitWithSchedules
+import kotlinx.datetime.LocalDate
 
 // Textos de producto que dependen del momento (D-015). La Fase 5 añade el tono completo
 // (duro, normal y sereno); aquí solo los que ya usa la pantalla Hoy. Secos y en segunda persona.
@@ -51,3 +54,26 @@ fun hardModeExample(hardMode: Boolean, lifeWeek: Int?, totalWeeks: Int, habitsTo
 
 /** Mensaje de la ventana de sistema al guardar un ajuste. */
 const val SETTING_SAVED = "Ajuste guardado."
+
+/**
+ * Línea de evidencia de la celebración pequeña (D-030): un dato real, nunca una frase al azar.
+ * - Primer registro del hábito: `Entrenar · primera vez.`
+ * - Semanal ese día: `Llamar a mamá · 2 de 2 esta semana.` (objetivo exigible, semana parcial D-020;
+ *   lo visible no pasa del objetivo, como en Hoy).
+ * - Días fijos: `Entrenar · 9 de 11 este mes.` (registros / días programados del mes hasta [date],
+ *   con su alta, archivo y versiones de programación).
+ *
+ * @param logs registros ya escritos, incluido el de [date].
+ */
+fun evidenceLine(item: HabitWithSchedules, logs: Collection<HabitLog>, date: LocalDate): String {
+    val title = item.habit.title
+    val own = logs.filter { it.habitId == item.habit.id && it.localDate <= date }
+    if (own.size <= 1) return "$title · primera vez."
+    weeklyProgress(item, logs, date)?.let { return "$title · ${minOf(it.done, it.target)} de ${it.target} esta semana." }
+    val days = daysOfMonth(date.year, date.month).filter { it <= date && isScheduled(item, it) }
+    val doneDates = own.map { it.localDate }.toSet()
+    return "$title · ${days.count { it in doneDates }} de ${days.size} este mes."
+}
+
+/** Celebración mediana al completar el día (D-030): `Día completo. +3 h 45 min.` */
+fun fullDayMessage(minutes: Long): String = "Día completo. +${formatDuration(minutes)}."
