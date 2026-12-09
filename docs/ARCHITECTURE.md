@@ -66,7 +66,7 @@ com.isiteki.app/
 │
 └── feature/                 una carpeta por feature (ver la tabla de abajo)
     ├── onboarding/          ├── today/      ├── plan/       ├── review/
-    ├── month/               ├── character/  └── settings/
+    ├── month/               ├── prepare/    ├── character/  └── settings/
 ```
 
 Una feature empieza con tres archivos y **se parte por responsabilidad** cuando pasa del límite de §6.3 (300 líneas por archivo). Los nombres siempre empiezan por el de la feature:
@@ -80,7 +80,7 @@ Una feature empieza con tres archivos y **se parte por responsabilidad** cuando 
 | `XRender.kt` | función pura `xUiState(...)`: datos del dominio → estado de la pantalla | al crecer |
 | `XParts.kt`, `XPages.kt`, `X<Bloque>.kt` | trozos de la pantalla (cabecera, filas, pestañas, hojas, pasos, celebración) | al crecer |
 
-Ejemplos de hoy: `today/` (`TodayScreen`, `TodayPages`, `TodayParts`, `TodayHabitRow`, `TodayPlanParts`, `TodayCelebration`, `TodayRender`, `TodayUiState`), `onboarding/` (un archivo por grupo de pasos: `OnboardingStepsProfile`, `…Habits`, `…Schedule`, `…Final`) y `settings/` (`SettingsRows`, `SettingsDialogs`, `SettingsHabitList`, `SettingsDebugSection`). Las partes son `internal` o `private` y no se usan desde otra feature: si dos features necesitan lo mismo, va a `ui/components`.
+Ejemplos de hoy: `today/` (`TodayScreen`, `TodayPages`, `TodayParts`, `TodayHabitRow`, `TodayPlanParts`, `TodayCelebration`, `TodayRender`, `TodayUiState`), `onboarding/` (un archivo por grupo de pasos: `OnboardingStepsProfile`, `…Habits`, `…Schedule`, `…Final`) y `settings/` (`SettingsRows`, `SettingsDialogs`, `SettingsDebugSection`). Las partes son `internal` o `private` y no se usan desde otra feature: si dos features necesitan lo mismo, va a `ui/components`.
 
 - No hay carpeta envolvente `core/`: el núcleo **son** `domain`, `data` y `ui`. Añadirla obligaría a cambiar todos los imports sin ganar nada.
 - Las features futuras siguen el mismo patrón, tengan pantalla o no: `feature/duel/`, `feature/focus/`.
