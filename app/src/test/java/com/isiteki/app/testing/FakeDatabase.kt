@@ -3,6 +3,8 @@ package com.isiteki.app.testing
 import com.isiteki.app.data.local.FutureSelfDao
 import com.isiteki.app.data.local.FutureSelfEntity
 import com.isiteki.app.data.local.HabitDao
+import com.isiteki.app.data.local.HabitDayPlanDao
+import com.isiteki.app.data.local.HabitDayPlanEntity
 import com.isiteki.app.data.local.HabitEntity
 import com.isiteki.app.data.local.HabitLogDao
 import com.isiteki.app.data.local.HabitLogEntity
@@ -14,6 +16,7 @@ import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileDao
 import com.isiteki.app.data.local.ProfileEntity
 import com.isiteki.app.data.local.TransactionRunner
+import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
@@ -35,6 +38,7 @@ data class Tables(
     val logs: Map<String, HabitLogEntity> = emptyMap(),
     val reviews: Map<String, MorningReviewEntity> = emptyMap(),
     val futureSelf: Map<Area, FutureSelfEntity> = emptyMap(),
+    val plans: Map<String, HabitDayPlanEntity> = emptyMap(),
 )
 
 /**
@@ -69,6 +73,7 @@ class FakeDatabase {
     val schedules = Table({ it.schedules }, { t, r -> t.copy(schedules = r) })
     val logs = Table({ it.logs }, { t, r -> t.copy(logs = r) })
     val reviews = Table({ it.reviews }, { t, r -> t.copy(reviews = r) })
+    val plans = Table({ it.plans }, { t, r -> t.copy(plans = r) })
 
     /** Observa lo publicado (confirmado), como el InvalidationTracker de Room. */
     private fun <T> published(read: (Tables) -> T): Flow<T> = state.map(read).distinctUntilChanged()
@@ -160,6 +165,19 @@ class FakeDatabase {
         }
     }
 
+    val planDao = object : HabitDayPlanDao {
+        override fun observeActive(): Flow<List<HabitDayPlanEntity>> =
+            published { t -> t.plans.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
+        override suspend fun find(habitId: String, date: LocalDate) =
+            plans.value.values.firstOrNull { it.habitId == habitId && it.localDate == date }
+        override suspend fun upsert(plan: HabitDayPlanEntity) {
+            check(plan.habitId in habits.value) { "FOREIGN KEY(habit_id)" }
+            val clash = plans.value.values.any { it.id != plan.id && it.habitId == plan.habitId && it.localDate == plan.localDate }
+            check(!clash) { "UNIQUE(habit_id, local_date)" }
+            plans.value += plan.id to plan
+        }
+    }
+
     val reviewDao = object : MorningReviewDao {
         override fun observeAll(): Flow<List<MorningReviewEntity>> =
             published { t -> t.reviews.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
@@ -181,9 +199,10 @@ class FakeDatabase {
     fun repositories(dates: DateProvider) = Repos(
         profile = RoomProfileRepository(profileDao, habitDao, scheduleDao, futureSelfDao, tx, dates),
         habit = RoomHabitRepository(profileDao, habitDao, scheduleDao, reviewDao, tx, dates),
-        log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
-        review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
+        log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
+        review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
         journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao),
+        plan = RoomDayPlanRepository(habitDao, scheduleDao, planDao, tx, dates),
     )
 
     data class Repos(
@@ -192,5 +211,6 @@ class FakeDatabase {
         val log: RoomHabitLogRepository,
         val review: RoomMorningReviewRepository,
         val journal: RoomJournalRepository,
+        val plan: RoomDayPlanRepository,
     )
 }

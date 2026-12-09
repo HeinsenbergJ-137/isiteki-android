@@ -14,6 +14,9 @@ import kotlinx.datetime.LocalTime
  * @property morningReminder aviso de la revisión de la mañana (a la hora del perfil). Los avisos llegan en la Fase 5.
  * @property eveningReminder aviso de la noche, solo si aún no has cumplido nada.
  * @property eveningTime hora del aviso de la noche (21:00 por defecto).
+ * @property soundsEnabled sonidos al marcar (D-030). Activados por defecto.
+ * @property habitAlarmsEnabled avisos a la hora de cada hábito (D-029). Activados por defecto.
+ * @property plannedDates días con el plan confirmado (como mucho hoy y mañana, D-028).
  */
 data class LocalSettings(
     val hardMode: Boolean = true,
@@ -22,6 +25,9 @@ data class LocalSettings(
     val morningReminder: Boolean = true,
     val eveningReminder: Boolean = true,
     val eveningTime: LocalTime = DEFAULT_EVENING_TIME,
+    val soundsEnabled: Boolean = true,
+    val habitAlarmsEnabled: Boolean = true,
+    val plannedDates: Set<LocalDate> = emptySet(),
 )
 
 interface SettingsRepository {
@@ -38,6 +44,16 @@ interface SettingsRepository {
     suspend fun setEveningReminder(enabled: Boolean)
 
     suspend fun setEveningTime(time: LocalTime)
+
+    suspend fun setSoundsEnabled(enabled: Boolean)
+
+    suspend fun setHabitAlarmsEnabled(enabled: Boolean)
+
+    /**
+     * Marca [date] como planificado visto desde [today]: guarda `plannedDatesAfter` (olvida los días
+     * pasados y como mucho recuerda 2), en una sola escritura.
+     */
+    suspend fun markDayPlanned(date: LocalDate, today: LocalDate)
 }
 
 /**

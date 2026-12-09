@@ -3,6 +3,7 @@ package com.isiteki.app.testing
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.rules.plannedDatesAfter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.LocalDate
@@ -36,6 +37,18 @@ class FakeSettings(initial: LocalSettings = LocalSettings()) : SettingsRepositor
 
     override suspend fun setEveningTime(time: LocalTime) {
         value.value = value.value.copy(eveningTime = time)
+    }
+
+    override suspend fun setSoundsEnabled(enabled: Boolean) {
+        value.value = value.value.copy(soundsEnabled = enabled)
+    }
+
+    override suspend fun setHabitAlarmsEnabled(enabled: Boolean) {
+        value.value = value.value.copy(habitAlarmsEnabled = enabled)
+    }
+
+    override suspend fun markDayPlanned(date: LocalDate, today: LocalDate) {
+        value.value = value.value.copy(plannedDates = plannedDatesAfter(value.value.plannedDates, date, today))
     }
 }
 

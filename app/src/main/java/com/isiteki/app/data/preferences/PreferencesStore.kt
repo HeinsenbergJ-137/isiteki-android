@@ -7,11 +7,13 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.DEFAULT_EVENING_TIME
+import com.isiteki.app.domain.rules.plannedDatesAfter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -42,8 +44,15 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
             morningReminder = prefs[MORNING_REMINDER] ?: true,
             eveningReminder = prefs[EVENING_REMINDER] ?: true,
             eveningTime = prefs[EVENING_TIME]?.let { runCatching { LocalTime.parse(it) }.getOrNull() } ?: DEFAULT_EVENING_TIME,
+            soundsEnabled = prefs[SOUNDS_ENABLED] ?: true,
+            habitAlarmsEnabled = prefs[HABIT_ALARMS_ENABLED] ?: true,
+            plannedDates = plannedDates(prefs),
         )
     }
+
+    /** Días planificados guardados; uno ilegible se ignora. */
+    private fun plannedDates(prefs: Preferences): Set<LocalDate> =
+        prefs[PLANNED_DATES].orEmpty().mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
 
     override suspend fun setHardMode(enabled: Boolean) {
         dataStore.edit { it[HARD_MODE] = enabled }
@@ -67,6 +76,21 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
 
     override suspend fun setEveningTime(time: LocalTime) {
         dataStore.edit { it[EVENING_TIME] = time.toString() }
+    }
+
+    override suspend fun setSoundsEnabled(enabled: Boolean) {
+        dataStore.edit { it[SOUNDS_ENABLED] = enabled }
+    }
+
+    override suspend fun setHabitAlarmsEnabled(enabled: Boolean) {
+        dataStore.edit { it[HABIT_ALARMS_ENABLED] = enabled }
+    }
+
+    override suspend fun markDayPlanned(date: LocalDate, today: LocalDate) {
+        // Leer y escribir dentro del mismo `edit`: dos confirmaciones seguidas no se pisan.
+        dataStore.edit { prefs ->
+            prefs[PLANNED_DATES] = plannedDatesAfter(plannedDates(prefs), date, today).map { it.toString() }.toSet()
+        }
     }
 
     override suspend fun loadDraft(): String? = dataStore.data.first()[ONBOARDING_DRAFT]
@@ -109,5 +133,8 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
         val EVENING_REMINDER = booleanPreferencesKey("evening_reminder")
         val EVENING_TIME = stringPreferencesKey("evening_time")
         val ONBOARDING_DRAFT = stringPreferencesKey("onboarding_draft")
+        val SOUNDS_ENABLED = booleanPreferencesKey("sounds_enabled")
+        val HABIT_ALARMS_ENABLED = booleanPreferencesKey("habit_alarms_enabled")
+        val PLANNED_DATES = stringSetPreferencesKey("planned_dates")
     }
 }

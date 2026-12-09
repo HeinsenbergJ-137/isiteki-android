@@ -1,6 +1,7 @@
 package com.isiteki.app.data.repository
 
 import com.isiteki.app.data.local.HabitDao
+import com.isiteki.app.data.local.HabitDayPlanDao
 import com.isiteki.app.data.local.HabitLogDao
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.MorningReviewDao
@@ -33,6 +34,7 @@ class RoomMorningReviewRepository(
     private val scheduleDao: HabitScheduleDao,
     private val logDao: HabitLogDao,
     private val reviewDao: MorningReviewDao,
+    private val planDao: HabitDayPlanDao,
     private val tx: TransactionRunner,
     private val dates: DateProvider,
 ) : MorningReviewRepository {
@@ -64,8 +66,8 @@ class RoomMorningReviewRepository(
             today = today,
         )
         val now = dates.nowMillis()
-        writes.toAdd.forEach { writeLog(logDao, it, draft.target, done = true, fromReview = true, now = now) }
-        writes.toRemove.forEach { writeLog(logDao, it, draft.target, done = false, fromReview = true, now = now) }
+        writes.toAdd.forEach { writeLog(logDao, planDao, it, draft.target, done = true, fromReview = true, now = now) }
+        writes.toRemove.forEach { writeLog(logDao, planDao, it, draft.target, done = false, fromReview = true, now = now) }
 
         reviewDao.upsert(
             MorningReviewEntity(

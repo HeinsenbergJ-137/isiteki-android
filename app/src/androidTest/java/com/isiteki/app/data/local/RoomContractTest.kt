@@ -71,6 +71,7 @@ class RoomContractTest {
         db.habitScheduleDao(),
         db.habitLogDao(),
         reviewDao,
+        db.habitDayPlanDao(),
         tx,
         dates,
     )

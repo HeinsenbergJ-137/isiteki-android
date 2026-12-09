@@ -10,6 +10,7 @@ import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.preferences.PreferencesStore
 import com.isiteki.app.data.preferences.isitekiDataStore
 import com.isiteki.app.data.preferences.isitekiTestDataStore
+import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
@@ -17,6 +18,7 @@ import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
+import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
@@ -96,9 +98,14 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             database.habitScheduleDao(),
             database.habitLogDao(),
             database.morningReviewDao(),
+            database.habitDayPlanDao(),
             tx,
             dateProvider,
         )
+    }
+
+    val dayPlanRepository: DayPlanRepository by lazy {
+        RoomDayPlanRepository(database.habitDao(), database.habitScheduleDao(), database.habitDayPlanDao(), tx, dateProvider)
     }
 
     val journalRepository: JournalRepository by lazy {
@@ -118,6 +125,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             database.habitScheduleDao(),
             database.habitLogDao(),
             database.morningReviewDao(),
+            database.habitDayPlanDao(),
             tx,
             dateProvider,
         )

@@ -1,6 +1,7 @@
 package com.isiteki.app.data.repository
 
 import com.isiteki.app.data.local.HabitDao
+import com.isiteki.app.data.local.HabitDayPlanDao
 import com.isiteki.app.data.local.HabitLogDao
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.MorningReviewDao
@@ -26,6 +27,7 @@ class RoomHabitLogRepository(
     private val scheduleDao: HabitScheduleDao,
     private val logDao: HabitLogDao,
     private val reviewDao: MorningReviewDao,
+    private val planDao: HabitDayPlanDao,
     private val tx: TransactionRunner,
     private val dates: DateProvider,
 ) : HabitLogRepository {
@@ -40,7 +42,7 @@ class RoomHabitLogRepository(
             // Hoy o ayer abierto (D-016), comprobado con el reloj dentro de la transacción...
             val check = checkLog(item, date, dates.currentDate(), reviewed)
             if (check != LogCheck.OK) return@inTransaction LogResult.Rejected(check)
-            writeLog(logDao, item, date, done, fromReview = false, now = dates.nowMillis())
+            writeLog(logDao, planDao, item, date, done, fromReview = false, now = dates.nowMillis())
             // ...y otra vez al terminar: si la ventana de [date] se cerró a mitad de la escritura
             // (corrección de ayer empezada a las 23:59:59), se deshace todo.
             val after = checkLog(item, date, dates.currentDate(), reviewed)
