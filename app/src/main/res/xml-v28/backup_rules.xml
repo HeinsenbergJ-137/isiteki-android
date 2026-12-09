@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 9 a 11 (API 28-30). En Android 12+ manda data_extraction_rules.xml y esto se ignora.
+    D-013: con solo <include>, la copia contiene únicamente estos archivos, y requireFlags hace que
+    solo entren en un traspaso entre dispositivos; la copia en la nube queda vacía.
+-->
+<full-backup-content>
+    <include domain="database" path="isiteki.db" requireFlags="deviceToDeviceTransfer" />
+    <include domain="database" path="isiteki.db-wal" requireFlags="deviceToDeviceTransfer" />
+    <include domain="database" path="isiteki.db-shm" requireFlags="deviceToDeviceTransfer" />
+    <include domain="file" path="datastore" requireFlags="deviceToDeviceTransfer" />
+</full-backup-content>

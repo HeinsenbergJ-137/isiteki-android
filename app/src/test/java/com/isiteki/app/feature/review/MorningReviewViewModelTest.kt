@@ -1,0 +1,157 @@
+package com.isiteki.app.feature.review
+
+import androidx.lifecycle.SavedStateHandle
+import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.rules.CustomHabitInput
+import com.isiteki.app.domain.rules.OnboardingInput
+import com.isiteki.app.navigation.Routes
+import com.isiteki.app.testing.FakeDatabase
+import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.dec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalTime
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class MorningReviewViewModelTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val db = FakeDatabase()
+    private val dates = FakeDateProvider(dec(6)) // domingo
+    private val repos = db.repositories(dates)
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private suspend fun onboard(): String {
+        repos.profile.completeOnboarding(
+            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.HEALTH, HabitType.NON_NEGOTIABLE), emptySet()),
+        )
+        return repos.habit.observeHabits().first().single().habit.id
+    }
+
+    private fun review(handle: SavedStateHandle = SavedStateHandle()) =
+        MorningReviewViewModel(handle, dates, repos.profile, repos.habit, repos.log, repos.review)
+
+    /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
+    private fun TestScope.collect(flow: kotlinx.coroutines.flow.Flow<*>) {
+        backgroundScope.launch(dispatcher) { flow.collect {} }
+    }
+
+    @Test
+    fun `la revision muestra los registros de ayer y confirma todo junto`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.log.setDone(id, dec(6), done = true)
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+
+        assertThat(vm.target).isEqualTo(dec(6))
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EDITING)
+        assertThat(vm.state.value.items.single().done).isTrue() // registro existente de ayer
+
+        vm.toggle(id)
+        vm.setSleep(7f)
+        vm.adjustSleep(0.5f)
+        vm.setMoment("Cena\ncon amigos")
+        vm.confirm()
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
+        assertThat(db.activeLogs()).isEmpty()
+        val saved = repos.review.observeReviews().first().single()
+        assertThat(saved.sleepHours).isEqualTo(7.5f)
+        assertThat(saved.memorableMoment).isEqualTo("Cena con amigos")
+    }
+
+    @Test
+    fun `revision abierta el lunes pasa a expirada el martes sin guardar`() = runTest(dispatcher) {
+        val id = onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.toggle(id)
+
+        dates.set(dec(8)) // la pantalla sigue abierta
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EXPIRED)
+        assertThat(vm.state.value.canConfirm).isFalse()
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(db.logs.value).isEmpty()
+        assertThat(db.reviews.value).isEmpty()
+    }
+
+    @Test
+    fun `restaurar el martes una revision abierta para el domingo la marca expirada`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(8)) // martes: el proceso se recrea con la ruta guardada
+        val vm = review(SavedStateHandle(mapOf(Routes.REVIEW_DATE_ARG to dec(6).toString())))
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.target).isEqualTo(dec(6))
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EXPIRED)
+    }
+
+    @Test
+    fun `doble toque en confirmar guarda una sola vez y termina en guardada`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.confirm()
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
+        assertThat(db.reviews.value).hasSize(1)
+    }
+
+    @Test
+    fun `la revision muestra un registro de un habito archivado ese dia`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.log.setDone(id, dec(6), done = true)
+        repos.habit.archive(id)
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.state.value.items.single().done).isTrue()
+    }
+
+    @Test
+    fun `el momento no parte un emoji en el limite y se guarda sin espacio final`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+
+        val emoji = "😀" // 2 unidades UTF-16, 1 grafema
+        vm.setMoment("x".repeat(79) + emoji + "zzz")
+        assertThat(vm.state.value.moment).isEqualTo("x".repeat(79) + emoji)
+        vm.setMoment("Cena con ") // escribir un espacio al final sigue siendo posible
+        assertThat(vm.state.value.moment).isEqualTo("Cena con ")
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(repos.review.observeReviews().first().single().memorableMoment).isEqualTo("Cena con")
+    }
+}

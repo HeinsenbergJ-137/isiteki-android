@@ -21,3 +21,168 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 ---
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
+
+### D-014 · «En Hoy solo se edita hoy» lo impone el dominio
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (precisa D-003 y D-010)
+- **Contexto**: hallazgo H-3 de `docs/reports/analisis-estado-actual.md`. D-003 dice que en HOY solo se edita hoy y ayer solo desde la revisión, pero el dominio solo lo garantizaba a medias: `setDone` validaba con la ventana de 2 días (`checkLog`), así que cualquier pantalla futura podía escribir en ayer saltándose la revisión, y D-010 (1) aceptaba de forma explícita un toque de las 23:59:59 cuya escritura terminara pasada la medianoche. Decisión D-2 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: fuera de la revisión matutina **solo se escribe en el día local actual**. `HabitLogRepository.setDone` valida dentro de la transacción con `checkTodayLog` (`ReviewRules.kt`): cualquier fecha distinta de `currentDate()` (ayer, el futuro o un día ya cerrado) se rechaza con el motivo nuevo `LogCheck.NOT_TODAY`, y Hoy muestra «SOLO SE EDITA HOY. AYER SE CORRIGE EN LA REVISIÓN.» (resuelto con un `when` exhaustivo). Para hoy siguen valiendo la programación y el cierre por revisión de `checkLog`. **La revisión matutina es la única vía para escribir en ayer**: `confirm` aplica sus altas con `planReviewWrites`, que usa `checkLog` (ventana de 2 días) directamente y nunca pasa por `setDone`.
+- **Alternativas descartadas**: dejarlo como convención de la UI con un KDoc y un test que fijara el comportamiento (otra pantalla podría romperlo sin que nada avisara); aceptar ayer solo durante unos segundos tras la medianoche (otra regla con reloj, difícil de probar y sin necesidad real).
+- **Consecuencias**: un toque a las 23:59:59 cuya escritura acabe pasada la medianoche **se rechaza**, no escribe nada y se ve el aviso; esa marca se recupera en la revisión matutina del día siguiente, que existe para eso. Sustituye a la última frase de D-010 (1) y precisa la de D-003 («la fecha de un toque en HOY se fija al tocar y se revalida al escribir»: ahora se revalida contra hoy, no contra la ventana). Cubierto en `ReviewRulesTest`, `CodexEdgeCasesTest`, `RepositoryTest` y `TodayViewModelTest`.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5). Cambio en `domain/rules`: pendiente la revisión de Codex en el nivel más capaz (AGENTS.md).
+
+### D-013 · Copias de seguridad: traspaso entre dispositivos sí, nube no
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada
+- **Contexto**: hallazgo H-2 de `docs/reports/analisis-estado-actual.md`. Con `android:allowBackup="true"` y sin reglas, la copia automática de Google subía a la nube toda la base de datos (hábitos, sueño, momentos memorables). Pero hasta que exista la sincronización con Supabase, cambiar de móvil sin ninguna copia sería perder todo el progreso. Decisión D-1 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: **solo traspaso entre dispositivos, sin copia en la nube.** Se traspasan la base Room (`isiteki.db` con sus `-wal` y `-shm`) y los ajustes de DataStore (`files/datastore`); nada más.
+  - **Android 12+ (API 31+)**: `android:dataExtractionRules` → `res/xml/data_extraction_rules.xml`. `<cloud-backup>` excluye todos los dominios (si la sección faltara, la nube quedaría activada entera) y `<device-transfer>` incluye solo esos archivos. En estas versiones `fullBackupContent` se ignora.
+  - **Android 9 a 11 (API 28-30)**: `android:fullBackupContent` → `res/xml-v28/backup_rules.xml`, con esos mismos archivos en `<include ... requireFlags="deviceToDeviceTransfer"/>`. Al haber solo `<include>`, la copia en la nube no contiene nada.
+  - **Android 8.x (API 26-27)**: `requireFlags` no existe antes de API 28, y la documentación avisa de que añadirlo «prevents backups from working on previous Android versions» y pide recursos alternativos. Sin ese atributo no se puede distinguir la nube del traspaso, así que `res/xml/backup_rules.xml` lo excluye todo: **en Android 8 no hay ni nube ni traspaso**. Se prioriza la privacidad. Los móviles del equipo tienen versiones más recientes.
+- **Alternativas descartadas**: `allowBackup="false"` (cambiar de móvil perdería todo hasta que haya sync; además, según la documentación, en algunos fabricantes no desactiva el traspaso en Android 12+); dejar la copia en la nube (datos personales en la cuenta de Google sin que el usuario lo decida).
+- **Consecuencias**: al cambiar de móvil con el asistente de Android (cable o transferencia directa) el progreso viaja; una restauración desde la nube instala la app vacía. Cuando exista Supabase, la sync será la vía de recuperación y esto se revisa. No se ha probado un traspaso real en un dispositivo; las reglas pasan `lintDebug` sin avisos.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5).
+- **Fuentes**: https://developer.android.com/identity/data/autobackup y https://developer.android.com/about/versions/12/behavior-changes-12 (consultadas el 2026-12-08).
+
+### D-012 · Migraciones reales de Room desde 2026-12-08
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica
+- **Estado**: Aceptada (precisa D-009)
+- **Contexto**: hallazgo H-1 de `docs/reports/analisis-estado-actual.md`. D-009 permitía `fallbackToDestructiveMigration` hasta el primer APK firmado, pero la app ya se usa con datos reales en un APK de depuración (base de datos en la versión 2) y la segunda persona la instalará antes de que exista un APK firmado. Con el fallback, cualquier subida de versión sin migración borraría todo el progreso sin avisar. Decisión D-3 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: **migraciones reales desde 2026-12-08; toda subida de versión exige migración + test.** Se quita `fallbackToDestructiveMigration` y la base se construye con `.addMigrations(*ALL_MIGRATIONS)` (`data/local/Migrations.kt`). Cada subida de `IsitekiDatabase.VERSION` añade en el mismo commit su JSON en `app/schemas/`, su migración (`AutoMigration` si es solo aditiva, `Migration` manual si transforma datos) y su caso en `MigrationTest` (androidTest), que parte de la versión 2. Una migración publicada no se edita: se corrige con otra. La congelación de D-009 se adelanta del primer APK firmado a hoy; el resto de D-009 sigue vigente.
+- **Alternativas descartadas**: esperar al APK firmado como decía D-009 (un APK de depuración con datos reales merece la misma protección); mantener el fallback solo en depuración (el móvil del usuario usa justo esa build).
+- **Consecuencias**: una versión nueva sin migración hace fallar la apertura de la base (error visible en desarrollo) en lugar de borrar los datos en silencio. Esta decisión no sube la versión: el esquema sigue en la 2 (`2.json` sin cambios desde que se creó), la misma que está instalada, así que la actualización abre la base existente sin migrar nada. Los tests instrumentados de migración se ejecutan con `connectedDebugAndroidTest` al tocar `data/local`.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5).
+
+### D-011 · Los registros con fecha futura no dan XP hasta su día
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (precisa D-005)
+- **Contexto**: hallazgo H-8 de `docs/reports/analisis-estado-actual.md`. Si el reloj retrocede (cambio manual de hora o de zona horaria) puede haber registros con fecha posterior a hoy. La racha, la cuadrícula del mes y `checkLog` ya los ignoraban o los bloqueaban, pero la XP total y los niveles por área sí los sumaban. Decisión D-5 de `docs/ARCHITECTURE.md` §10.
+- **Decisión**: un registro con `local_date` posterior al día local de hoy **no da XP** (ni global ni por área) **hasta que llega su día**; entonces cuenta con la XP y el área congeladas, sin cambios. No se borra ni se modifica: solo se excluye del cálculo (`earnedLogs`, usado por `computeProgress`).
+- **Alternativas descartadas**: sumarlos siempre (el personaje subiría con días que aún no han pasado, incoherente con la racha); borrarlos o reasignarlos a hoy (reescribe el pasado y rompe el contrato de sync de D-001).
+- **Consecuencias**: con el reloj atrasado, la XP y el nivel pueden bajar temporalmente y vuelven solos al llegar el día. `xpOn(logs, date)` no mira el reloj: quien la usa para la XP ganada pasa un día ya llegado (Hoy pasa `today`). Cubierto en `ProgressTest`.
+- **Revisado por**: equipo humano (aprobada el 2026-12-08) + Claude (Opus 5.5).
+
+### D-010 · Precisiones de fecha y revisión tras la auditoría de la implementación
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica
+- **Estado**: Aceptada (precisa D-003; el punto 1 lo precisa D-014)
+- **Contexto**: la auditoría de Codex sobre los Hitos 1-3 (`docs/audit/codex-audit-result.md`) encontró 2 bugs altos y 3 medios de fechas y revisión.
+- **Decisión**: (1) en HOY, el día se lee del reloj **al tocar**; si no coincide con el que se ve, el toque se descarta y la lista se refresca; (2) la revisión aplica solo las **correcciones explícitas** respecto a lo que el usuario vio al abrirla; (3) el **cierre persistido** de un día (revisión confirmada) manda sobre el reloj local, incluso si un cambio de zona lo devuelve a ese día; (4) la fecha objetivo de la revisión viaja en la ruta y sobrevive a la muerte del proceso; (5) la revisión muestra y permite retirar registros activos de hábitos archivados ese día; las altas siguen exigiendo programación.
+- **Consecuencias**: detalle y tests en `docs/audit/codex-audit-resolution.md`.
+- **Nota (2026-12-08)**: D-014 precisa el punto 1. Un toque fijado en un día cuya escritura termina en otro (p. ej., a las 23:59:59) ya no se acepta aunque siga en la ventana de 2 días: se rechaza con `LogCheck.NOT_TODAY` y se recupera en la revisión.
+- **Revisado por**: Codex (`gpt-6.2-astra`, esfuerzo alto) + Claude (Opus 5.5).
+
+### D-009 · Pestañas HOY / MES / PERSONAJE, perfil en Room y migración destructiva temporal
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada (precisada por D-012: migraciones reales desde 2026-12-08)
+- **Contexto**: el plan del Bloque 1 (§0) proponía reorganizar pestañas y almacenamiento.
+- **Decisión**: pestañas **HOY · MES · PERSONAJE** (desaparece PROGRESO). El perfil pasa de DataStore a la tabla Room `profiles` (sincronizable); DataStore queda solo para ajustes locales. La base de datos sube a la versión 2 con `fallbackToDestructiveMigration` **solo hasta el primer APK firmado**; desde ahí, migraciones reales obligatorias.
+- **Alternativas descartadas**: migración manual v1 → v2 (la app no se ha distribuido y v1 no tenía datos reales).
+- **Consecuencias**: quien tenga instalada la build de la Fase 1 pierde sus datos de prueba al actualizar.
+- **Revisado por**: equipo + Claude (Opus 5.5).
+
+### D-008 · Mes: cuadrícula hábitos × días con sueño y momento memorable
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada
+- **Contexto**: ideas 2 y 5 del buzón; el equipo pidió implementarlas en el Bloque 2.
+- **Decisión**: la pestaña MES muestra una cuadrícula hábitos × días (1..31) con estados dibujados solo con formas B/N (cumplido, fallado, pendiente/sin registro, no programado, futuro) y el % de cumplimiento por hábito = cumplidos / (cumplidos + fallados) del mes; debajo, la línea de horas de sueño en el **mismo eje de días**. Las horas de la revisión del día D (noche de D a D+1) se dibujan en D+1. Al tocar un día se muestra su momento memorable en un pie estilo HUD.
+- **Alternativas descartadas**: fotos en el momento memorable; compartirlo con el otro usuario (queda privado hasta que exista Supabase).
+- **Consecuencias**: el sueño y el momento se capturan en la revisión matutina (D-007).
+- **Confirmación (2026-12-08)**: el informe de sesión (`docs/reports/fase2-session-report.md` §4) las dio por aprobadas en ausencia del equipo; **el equipo humano confirmó de forma explícita las ideas 2 y 5 el 2026-12-08** (D-4 de `docs/ARCHITECTURE.md` §10).
+- **Confirmación (2026-12-08)**: que las horas de la revisión del día D (noche de D a D+1) se dibujen en **D+1**, el día en que uno se despierta (`sleepByWakeDate`), se tomó en autonomía y **el equipo humano lo confirmó de forma explícita el 2026-12-08**.
+- **Revisado por**: equipo + Claude (Opus 5.5).
+- **Origen**: `IDEAS_INBOX.md`, ideas 2 y 5.
+
+### D-007 · Revisión matutina en 1 pantalla: corrección + sueño + momento memorable
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 5 (sesiones < 30 s).
+- **Decisión**: la revisión de ayer es una sola pantalla con los registros existentes de ayer (corregibles en 1 toque), un selector rápido de horas de sueño (pasos de 0,5 h, 0-16 h, opcional) y un momento memorable opcional de 1 línea (máx. 80 caracteres). Un único botón confirma todo (D-003).
+- **Consecuencias**: la revisión también tiene sentido en días sin hábitos programados (registra sueño y momento), salvo antes del alta del perfil.
+- **Confirmación (2026-12-08)**: permitir la revisión en días sin hábitos programados se tomó en autonomía (`docs/reports/fase2-session-report.md` §4) y **el equipo humano lo confirmó de forma explícita el 2026-12-08**.
+- **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
+
+### D-006 · Onboarding de 1 pantalla (< 30 s)
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada (sustituye al onboarding de 5 pasos / 60 s del borrador)
+- **Contexto**: auditoría de Codex, Obs. 5.
+- **Decisión**: una pantalla con nombre (1-24 caracteres), hora de la revisión matutina (pasos de 30 min, 07:30 por defecto), **1 hábito propio obligatorio** (título + área + tipo, No negociable por defecto) y plantillas opcionales activables en 1 toque, sin preselección. Máximo 5 hábitos, sin títulos repetidos. El catálogo incluye hábitos accionables de Tiempo: «Definir las 3 prioridades del día» y «Sin redes sociales la 1.ª hora despierto». Todos los hábitos empiezan diarios.
+- **Alternativas descartadas**: preseleccionar plantillas (el usuario no elige de verdad; invita a aceptar sin pensar).
+- **Consecuencias**: elegir días concretos y editar hábitos queda para un bloque posterior (el dominio ya lo soporta, D-002).
+- **Confirmación (2026-12-08)**: el máximo de 5 hábitos (`ONBOARDING_MAX_HABITS`) se tomó en autonomía (`docs/reports/fase2-session-report.md` §4) y **el equipo humano lo confirmó de forma explícita el 2026-12-08**.
+- **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
+
+### D-005 · XP por tipo de hábito y cero XP vacía
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada (sustituye a la XP por dificultad de la Fase 1)
+- **Contexto**: auditoría de Codex, Obs. 5: los 10 XP por confirmar la revisión premiaban días con 0 hábitos cumplidos.
+- **Decisión**: No negociable **20 XP**, Aspiracional **15 XP**, Negativo evitado **15 XP**. **La revisión matutina no da XP.** Se elimina `Difficulty`; `Mission` pasa a `Habit` en código (en la UI puede seguir diciéndose "misión"). La XP y el área se congelan en cada registro. La fórmula de nivel (`100 * n`) no cambia.
+- **Consecuencias**: máximo diario con 5 hábitos entre 75 y 100 XP; el personaje solo sube con hábitos reales.
+- **Revisado por**: equipo + Codex (Obs. 5) + Claude (Opus 5.5).
+
+### D-004 · Racha: escudo imputado al día fallado y días pendientes
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Producto
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 4.
+- **Decisión**: (1) un día con ≥ 1 registro cuenta **en cuanto se registra**, aunque siga abierto, y se recalcula si se desmarca el último; (2) un día abierto (hoy, o ayer sin revisión confirmada) y programado sin registros es **pendiente**: ni suma, ni rompe, ni gasta escudo; (3) un día cerrado, programado y sin registros es un fallo: si hay racha activa gasta el escudo **de la semana del día fallado** (lunes a domingo), nunca el de la semana en la que se cierra; un domingo fallado cerrado el lunes consume el escudo de la semana anterior; (4) días sin nada programado son neutros.
+- **Consecuencias**: la UI distingue PENDIENTE de FALLADO. Cubierto en `CodexEdgeCasesTest`.
+- **Revisado por**: equipo + Codex (Obs. 4) + Claude (Opus 5.5).
+
+### D-003 · Ventana de 2 días calendario y cierre atómico de la revisión
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada (sustituye a la "ventana de 48 h" del borrador; precisada por D-010 y D-014)
+- **Contexto**: auditoría de Codex, Obs. 3: carreras con la medianoche y pantallas abiertas durante días.
+- **Decisión**: el día D se edita durante D y D+1 (hora local); a las 00:00 de D+2 queda cerrado. En HOY solo se edita hoy; ayer solo desde la revisión. La revisión **fija su fecha objetivo al abrirse**. Al confirmar, en **una transacción de Room** se revalidan ventana, alta del perfil y revisión ya hecha, y se aplican correcciones + sueño + momento + confirmación; si algo falla no se escribe nada. Si la ventana expiró (p. ej., abierta el lunes para el domingo y guardada el martes), la pantalla muestra **EXPIRADA**. Confirmar cierra ayer. La fecha de un toque en HOY se fija al tocar y se revalida al escribir.
+- **Consecuencias**: el día local del dispositivo manda; un cambio manual de hora o de zona se acepta (riesgo asumido con 2 usuarios de confianza).
+- **Nota (2026-12-08)**: D-014 hace que el dominio imponga «en HOY solo se edita hoy»: la fecha fijada al tocar se revalida al escribir contra el día actual (no contra la ventana de 2 días), y la revisión es la única vía para escribir en ayer.
+- **Revisado por**: equipo + Codex (Obs. 3) + Claude (Opus 5.5).
+
+### D-002 · Programación versionada por fecha efectiva
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 2: editar días o archivar reescribía la historia (rachas pasadas).
+- **Decisión**: tabla `habit_schedules` (`habit_id`, `effective_from`, `days_of_week`, única por hábito y fecha). Cambiar días crea (o sustituye, si es del mismo día) una versión desde hoy. Archivar fija `archived_on` = hoy: desde ese día deja de estar programado, los días anteriores conservan historia y XP. Se puede registrar ayer un hábito archivado hoy si estaba programado y la revisión sigue abierta.
+- **Consecuencias**: `isScheduled(habit, date)` usa la versión vigente en `date`.
+- **Revisado por**: equipo + Codex (Obs. 2) + Claude (Opus 5.5).
+
+### D-001 · Room preparado para sync offline-first (sin red hasta la Fase 3)
+
+- **Fecha**: 2026-12-07
+- **Tipo**: Técnica
+- **Estado**: Aceptada
+- **Contexto**: auditoría de Codex, Obs. 1: llegar a Supabase sin rehacer el esquema.
+- **Decisión**: todas las tablas sincronizables llevan `id` TEXT (UUID generado en cliente: v4 para perfiles y hábitos; v5 determinista para registros, revisiones y versiones de programación), fechas de día como `local_date` TEXT `YYYY-MM-DD`, `created_at` y `updated_at` (epoch ms UTC, **solo auditoría**, nunca para decidir el día), `server_revision` INTEGER nullable, `sync_status` (`PENDING`/`SYNCED`) e `is_deleted` (tombstone). **No** se implementa el cliente de red ni la sincronización.
+- **Contrato de sync para la Fase 3** (resumen):
+  1. **Offline-first**: Room es la fuente de verdad local; toda escritura local pone `sync_status = PENDING` y `updated_at = now`. Nunca se borra físicamente una fila sincronizable.
+  2. **Vinculación de perfil**: el perfil local nace sin cuenta (`remote_user_id = NULL`). Al iniciar sesión por primera vez, si la cuenta no tiene datos en el servidor, se sube el perfil local tal cual (mismos UUID) y se rellena `remote_user_id`. Si la cuenta ya tiene datos y el dispositivo también, se pide al usuario elegir cuál conservar (no se mezclan perfiles). Un perfil vinculado no se desvincula sin borrar los datos locales.
+  3. **Subida (push)**: se envían las filas `PENDING` en orden de dependencia (perfil → hábitos → programación → registros → revisiones) con su `server_revision` conocida. El servidor acepta si coincide con la suya (o es NULL en una fila nueva), asigna una revisión nueva y el cliente marca `SYNCED`.
+  4. **Bajada (pull)**: se piden filas con `server_revision` mayor que la última vista; se aplican si la fila local está `SYNCED`.
+  5. **Conflictos**: misma fila cambiada en ambos lados → para `habit_logs` gana el estado "cumplido" (un registro real no se pierde) salvo tombstone más reciente por `updated_at`; para `morning_reviews` gana la ya confirmada y se conservan sueño y momento no vacíos; para `habits` y `habit_schedules`, *last-write-wins* por `updated_at` con desempate por id. Los ids deterministas (v5) hacen que dos dispositivos que marcan lo mismo produzcan la misma fila.
+  6. Las reglas de dominio (ventana, escudo, XP) se recalculan siempre en el cliente a partir de los datos; el servidor no guarda nivel ni racha.
+- **Alternativas descartadas**: ids autoincrementales (chocan entre dispositivos); timestamps UTC para el día (rompen con zonas horarias).
+- **Revisado por**: equipo + Codex (Obs. 1) + Claude (Opus 5.5).

@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
+    alias(libs.plugins.ktlint)
 }
 
 android {
@@ -21,6 +22,9 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "0.1.0"
+
+        // Tests instrumentados (ARCHITECTURE.md §7.3): `connectedDebugAndroidTest` con el móvil conectado.
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
@@ -43,6 +47,13 @@ android {
     }
 }
 
+// ktlint: `ktlintCheck` va dentro de `check`; `ktlintFormat` corrige. Reglas en .editorconfig.
+ktlint {
+    version.set(libs.versions.ktlint.get())
+    android.set(true)
+}
+
+// El plugin de Room también copia `schemas/` a los assets de androidTest (MigrationTest los lee).
 room {
     schemaDirectory("$projectDir/schemas")
 }
@@ -70,8 +81,17 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.datetime)
+    // Alinea kotlinx-serialization (llega por dependencias transitivas en 1.7.3) con la 1.8.1 que
+    // exige room-testing: los tests instrumentados heredan las versiones de la app y, con 1.7.3,
+    // MigrationTest falla al leer los esquemas con AbstractMethodError.
+    implementation(platform(libs.kotlinx.serialization.bom))
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.truth)
+
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.room.testing)
+    androidTestImplementation(libs.truth)
 }

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Android 12+ (API 31+). D-013: los datos personales (hábitos, sueño, momentos) no van a la copia
+    en la nube de Google; sí viajan al cambiar de móvil (traspaso entre dispositivos), para no
+    perder el progreso mientras no exista la sincronización con Supabase.
+    Si una sección falta, ese modo queda activado entero: por eso la nube excluye todos los dominios.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="root" path="." />
+        <exclude domain="file" path="." />
+        <exclude domain="database" path="." />
+        <exclude domain="sharedpref" path="." />
+        <exclude domain="external" path="." />
+        <exclude domain="device_root" path="." />
+        <exclude domain="device_file" path="." />
+        <exclude domain="device_database" path="." />
+        <exclude domain="device_sharedpref" path="." />
+    </cloud-backup>
+    <!-- Con solo <include> se traspasa únicamente esto: la base Room y los ajustes de DataStore. -->
+    <device-transfer>
+        <include domain="database" path="isiteki.db" />
+        <include domain="database" path="isiteki.db-wal" />
+        <include domain="database" path="isiteki.db-shm" />
+        <include domain="file" path="datastore" />
+    </device-transfer>
+</data-extraction-rules>

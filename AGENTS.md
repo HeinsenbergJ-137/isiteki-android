@@ -12,25 +12,37 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 - **Formas rectas** (radio 0 a 2 dp), bordes de 1 dp en `Line`, espaciado en múltiplos de 4 dp (`Spacing`).
 - Las pantallas llevan título en Space Grotesk, la etiqueta `// SISTEMA ISITEKI v0.1` en mono gris y una línea fina (`ui/components/ScreenHeader.kt`).
 
-## Reglas de dominio (`domain/rules/XpRules.kt`)
+## Reglas de dominio (`domain/rules/`)
 
-- Modelos (`domain/model/Models.kt`): `Area` (`TIME` "Tiempo", `HEALTH` "Salud", `STUDY_WORK` "Estudio y trabajo", `HOBBIES` "Hobbies"), `Difficulty` (`EASY`, `MEDIUM`, `HARD`), `Mission`, `Completion`, `Profile`.
-- **XP por misión**: fácil 10, media 20, difícil 30.
-- **Niveles**: se empieza en el nivel 1; pasar del nivel n al n+1 cuesta `100 * n` XP. `levelFromXp(totalXp)` devuelve `LevelInfo(level, xpIntoLevel, xpForNext)`. Hay nivel global y nivel por área, con la misma fórmula.
-- **Racha**: un día cuenta si se completa **al menos 1 misión**. Hay **1 escudo por semana** (lunes a domingo) que salva automáticamente un día fallado si hay racha activa (el día salvado no suma, pero no rompe). Los días sin misiones programadas son neutros. El día de hoy, mientras no termine, no rompe la racha. `computeStreak(completionDates, today)` devuelve `StreakInfo(current, best, shieldUsedThisWeek)`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-014).
+
+- Modelos (`domain/model/Models.kt`): `Area` (`TIME` "Tiempo", `HEALTH` "Salud", `STUDY_WORK` "Estudio y trabajo", `HOBBIES` "Hobbies"), `HabitType` (`NON_NEGOTIABLE`, `ASPIRATIONAL`, `AVOID`), `Habit`, `HabitSchedule`, `HabitLog`, `MorningReview`, `Profile`.
+- **XP por hábito** (`XpRules.kt`): no negociable 20, aspiracional 15, negativo evitado 15. **La revisión matutina no da XP.** La XP y el área se congelan en cada registro. Los registros con fecha futura no dan XP hasta su día (D-011).
+- **Niveles**: se empieza en el nivel 1; pasar del nivel n al n+1 cuesta `100 * n` XP. `levelFromXp(totalXp)` devuelve `LevelInfo(level, xpIntoLevel, xpForNext)`. Hay nivel global y nivel por área (atributo), con la misma fórmula.
+- **Programación versionada** (`ScheduleRules.kt`): los días programados viven en versiones con `effectiveFrom`; editar o archivar nunca reescribe el pasado.
+- **Ventana de 2 días calendario** (`ReviewRules.kt`): el día D se edita durante D y D+1. En Hoy (y en cualquier escritura fuera de la revisión) solo se edita hoy, y lo impone el dominio (`checkTodayLog`, D-014): un toque que se escriba ya en otro día, como uno de las 23:59:59 guardado pasada la medianoche, se rechaza con `LogCheck.NOT_TODAY` y se recupera en la revisión. Ayer, solo desde la revisión matutina, que fija su fecha al abrirse y se confirma en una transacción atómica aplicando solo las correcciones explícitas. Confirmar la revisión cierra ayer, y ese cierre manda sobre el reloj local.
+- **Racha**: un día cuenta si tiene **al menos 1 registro** (aunque siga abierto). Un día abierto y programado sin registros es **pendiente**, no fallado. Hay **1 escudo por semana** (lunes a domingo) que salva un día fallado si hay racha activa, imputado a la **semana del día fallado**. Los días sin nada programado son neutros. `computeStreak(...)` devuelve `StreakInfo(current, best, shieldUsedThisWeek, statuses)`.
 
 ## Stack
 
 - Kotlin + Jetpack Compose (Material 3), un solo módulo `app`, Gradle Kotlin DSL y version catalog (`gradle/libs.versions.toml`).
 - AGP 9 con Kotlin integrado (no se aplica `org.jetbrains.kotlin.android`).
-- Room (con KSP) para misiones y registros; DataStore Preferences para perfil y ajustes; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
-- Sin framework de DI: `AppContainer` en `IsitekiApp`.
+- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001), con **migraciones reales desde 2026-12-08** (D-012): toda subida de versión exige migración en `data/local/Migrations.kt` + caso en `MigrationTest`; DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
+- Sin framework de DI: `AppContainer` (`AppContainer.kt`, creado en `IsitekiApp`); cada feature crea sus ViewModels con la `Factory` de su `feature/<x>/XFeature.kt`, registrado en `Features.kt` (navegación en `navigation/`, rutas en `navigation/Routes.kt`).
 - Más adelante: **Supabase** con `supabase-kt`.
-- Tests: JUnit 4, `kotlinx-coroutines-test`, Truth.
+- Tests: JUnit 4, `kotlinx-coroutines-test`, Truth. Instrumentados (Room real y migraciones) en `app/src/androidTest`, con `.\gradlew.bat connectedDebugAndroidTest` y el móvil conectado.
+
+## Arquitectura
+
+La estructura del código, las capas, las recetas para añadir o quitar una feature y los estándares de código, tests y Git están en **`docs/ARCHITECTURE.md`** (adoptado el 2026-12-08). Es de lectura obligatoria antes de tocar código. Si contradice a este archivo o a `docs/DECISIONS.md`, mandan estos y se corrige aquel.
 
 ## Comandos (Windows, PowerShell)
 
+Gradle necesita JDK 17+. Si `java -version` da 1.8, usa la JBR de Android Studio en la sesión:
+`$env:JAVA_HOME = "C:\Program Files\Android\Android Studio\jbr"`.
+
 ```powershell
+.\gradlew.bat testDebugUnitTest assembleDebug   # tests + APK (verificación de cada hito)
 .\gradlew.bat assembleDebug   # compilar APK debug
 .\gradlew.bat test            # tests unitarios
 .\gradlew.bat installDebug    # instalar en el móvil conectado por USB
@@ -64,7 +76,7 @@ Codex tiene varios modelos y hay que elegir el adecuado según la tarea. La regl
 | **Eficiente** | Tareas pequeñas y repetitivas: renombrados, cambios de texto, formato, dudas rápidas, generar datos de prueba | Bajo |
 | **Generación de imágenes** | Assets visuales (referencia del personaje, ilustraciones, iconos), siempre en blanco y negro y con formas rectas | — |
 
-Referencia a diciembre de 2026, **sin verificar en la documentación oficial**: según guías de terceros, el modelo más capaz es `gpt-6.2-astra`, el por defecto `gpt-6.2-sol` y el eficiente `gpt-6-luna`. Antes de usar un nombre, compruébalo en el selector de modelos de Codex (`/model` en la CLI) o en la documentación oficial de OpenAI, y actualiza esta línea si ha cambiado.
+Referencia **verificada el 2026-12-08** en el catálogo de Codex CLI 0.174.0 (`codex debug models`): el modelo más capaz es `gpt-6.2-astra`, el por defecto `gpt-6.2-sol` y el eficiente `gpt-6-luna`. Antes de usar un nombre, compruébalo otra vez con `codex debug models` o con `/model` en la CLI, y actualiza esta línea si ha cambiado.
 
 Criterios:
 
@@ -88,11 +100,14 @@ Cómo aplicarlo:
 
 ## Roadmap
 
-- **v0.1 (ahora)**: configuración en 60 s, pantalla Hoy, personaje animado, XP y niveles, racha con escudo, notificaciones locales.
+- **v0.1 (ahora)**: onboarding de 1 pantalla (< 30 s), pestañas **HOY · MES · PERSONAJE**, revisión matutina, personaje animado, XP y niveles, racha con escudo, notificaciones locales.
 - Después: cuentas con Supabase, duelo semanal entre los 2 usuarios y APK firmado.
 - **Backlog**: servidor MCP para que asistentes de IA (Claude, Codex) lean y gestionen misiones y progreso.
 
 ## Estado
 
 - **Fase 1 (hecha)**: proyecto base, tema, dominio con tests, pantallas placeholder.
+- **Fase 2 · Bloque 1 (hecho, rama `feat/fase2-v01`)**: Room v2 preparado para sync, onboarding de 1 pantalla, Hoy y revisión matutina atómica. Plan en `docs/plans/fase2-bloque1.md`; auditoría de Codex y su resolución en `docs/audit/`.
+- **Fase 2 · Bloque 2 (en curso)**: Mes (cuadrícula hábitos × días, sueño en el mismo eje, momento memorable) y Personaje con datos reales, hechos. Pendiente: animación del personaje y notificación de la revisión matutina.
+- **Refactor de arquitectura (rama `refactor/arquitectura`)**: plan en `docs/ARCHITECTURE.md` §9. **Plan completado (pasos 1 a 27; el 19 no se aplicó)**: estructura `feature/` con registro, `ArchitectureTest` (capas, reloj, formas y colores), reglas de negocio en `domain`, `JournalRepository`, tests instrumentados de Room, migraciones reales (D-012), copias de seguridad solo por traspaso entre dispositivos (D-013), pantallas con contenido sin estado y «en Hoy solo se edita hoy» impuesto en el dominio (D-014). Las decisiones tomadas en autonomía en D-006, D-007 y D-008 quedaron confirmadas por el equipo el 2026-12-08. Codex (nivel más capaz) revisó `domain/rules` el 2026-12-08: 6 hallazgos, todos corregidos con test (`docs/audit/codex-domain-review-2026-12-08.md`). Pendiente: ejecutar los tests instrumentados en el móvil.
 - `res/drawable/referencia_personaje.png` es una silueta provisional; se sustituye por la referencia real con el mismo nombre.

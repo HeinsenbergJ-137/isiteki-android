@@ -1,0 +1,181 @@
+package com.isiteki.app.testing
+
+import com.isiteki.app.data.local.HabitDao
+import com.isiteki.app.data.local.HabitEntity
+import com.isiteki.app.data.local.HabitLogDao
+import com.isiteki.app.data.local.HabitLogEntity
+import com.isiteki.app.data.local.HabitScheduleDao
+import com.isiteki.app.data.local.HabitScheduleEntity
+import com.isiteki.app.data.local.HabitWithScheduleRows
+import com.isiteki.app.data.local.MorningReviewDao
+import com.isiteki.app.data.local.MorningReviewEntity
+import com.isiteki.app.data.local.ProfileDao
+import com.isiteki.app.data.local.ProfileEntity
+import com.isiteki.app.data.local.TransactionRunner
+import com.isiteki.app.data.repository.RoomHabitLogRepository
+import com.isiteki.app.data.repository.RoomHabitRepository
+import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomMorningReviewRepository
+import com.isiteki.app.data.repository.RoomProfileRepository
+import com.isiteki.app.domain.time.DateProvider
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.datetime.LocalDate
+
+/** Las cinco tablas en un único valor: una transacción se publica entera o no se publica. */
+data class Tables(
+    val profiles: Map<String, ProfileEntity> = emptyMap(),
+    val habits: Map<String, HabitEntity> = emptyMap(),
+    val schedules: Map<String, HabitScheduleEntity> = emptyMap(),
+    val logs: Map<String, HabitLogEntity> = emptyMap(),
+    val reviews: Map<String, MorningReviewEntity> = emptyMap(),
+)
+
+/**
+ * Base de datos en memoria con las mismas restricciones que Room que importan aquí
+ * (clave primaria, filtros de tombstone) y transacciones como las de Room: las escrituras de
+ * una transacción se ven dentro de ella, se publican **juntas** al terminar (los observadores
+ * nunca ven un estado intermedio) y, si el bloque lanza, se descartan.
+ */
+class FakeDatabase {
+    private val state = MutableStateFlow(Tables())
+
+    /** Copia de trabajo de la transacción en curso; `null` fuera de una transacción. */
+    private var working: Tables? = null
+
+    private var current: Tables
+        get() = working ?: state.value
+        set(value) {
+            if (working != null) working = value else state.value = value
+        }
+
+    /** Vista mutable de una tabla (`db.logs.value += id to fila` sigue funcionando en los tests). */
+    inner class Table<E>(private val read: (Tables) -> Map<String, E>, private val write: (Tables, Map<String, E>) -> Tables) {
+        var value: Map<String, E>
+            get() = read(current)
+            set(rows) {
+                current = write(current, rows)
+            }
+    }
+
+    val profiles = Table({ it.profiles }, { t, r -> t.copy(profiles = r) })
+    val habits = Table({ it.habits }, { t, r -> t.copy(habits = r) })
+    val schedules = Table({ it.schedules }, { t, r -> t.copy(schedules = r) })
+    val logs = Table({ it.logs }, { t, r -> t.copy(logs = r) })
+    val reviews = Table({ it.reviews }, { t, r -> t.copy(reviews = r) })
+
+    /** Observa lo publicado (confirmado), como el InvalidationTracker de Room. */
+    private fun <T> published(read: (Tables) -> T): Flow<T> = state.map(read).distinctUntilChanged()
+
+    /** Si es `true`, la siguiente escritura de revisión lanza (simula un fallo a mitad de transacción). */
+    var failNextReviewWrite = false
+
+    var transactions = 0
+        private set
+
+    val tx = object : TransactionRunner {
+        override suspend fun <R> inTransaction(block: suspend () -> R): R {
+            // Transacción anidada: se une a la exterior, como withTransaction.
+            if (working != null) return block()
+            transactions++
+            working = state.value
+            return try {
+                val result = block()
+                state.value = working!!
+                result
+            } finally {
+                working = null
+            }
+        }
+    }
+
+    val profileDao = object : ProfileDao {
+        private fun first(t: Tables) = t.profiles.values.filter { !it.sync.isDeleted }.minByOrNull { it.sync.createdAt }
+        override fun observe(): Flow<ProfileEntity?> = published { first(it) }
+        override suspend fun get(): ProfileEntity? = first(current)
+        override suspend fun insert(profile: ProfileEntity) {
+            check(profile.id !in profiles.value) { "PK duplicada" }
+            profiles.value += profile.id to profile
+        }
+    }
+
+    val habitDao = object : HabitDao {
+        private fun active(t: Tables) = t.habits.values.filter { !it.sync.isDeleted }.sortedWith(compareBy({ it.sortOrder }, { it.title }))
+
+        // Un único estado: hábitos y programación salen del mismo valor, como la consulta @Transaction.
+        override fun observeWithSchedules(): Flow<List<HabitWithScheduleRows>> = published { t ->
+            val byHabit = t.schedules.values.groupBy { it.habitId }
+            active(t).map { HabitWithScheduleRows(it, byHabit[it.id].orEmpty()) }
+        }
+        override suspend fun getAll(): List<HabitEntity> = active(current)
+        override suspend fun get(id: String): HabitEntity? = habits.value[id]?.takeIf { !it.sync.isDeleted }
+        override suspend fun upsert(habit: HabitEntity) {
+            habits.value += habit.id to habit
+        }
+    }
+
+    val scheduleDao = object : HabitScheduleDao {
+        private fun active() = schedules.value.values.filter {
+            !it.sync.isDeleted
+        }.sortedWith(compareBy({ it.habitId }, { it.effectiveFrom }))
+        override suspend fun getAll(): List<HabitScheduleEntity> = active()
+        override suspend fun getForHabit(habitId: String) = active().filter { it.habitId == habitId }
+        override suspend fun upsert(schedule: HabitScheduleEntity) {
+            val clash = schedules.value.values.any {
+                it.id != schedule.id && it.habitId == schedule.habitId && it.effectiveFrom == schedule.effectiveFrom
+            }
+            check(!clash) { "UNIQUE(habit_id, effective_from)" }
+            schedules.value += schedule.id to schedule
+        }
+    }
+
+    val logDao = object : HabitLogDao {
+        override fun observeActive(): Flow<List<HabitLogEntity>> =
+            published { t -> t.logs.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
+        override suspend fun getActiveOn(date: LocalDate) =
+            logs.value.values.filter { it.localDate == date && !it.sync.isDeleted }
+        override suspend fun find(habitId: String, date: LocalDate) =
+            logs.value.values.firstOrNull { it.habitId == habitId && it.localDate == date }
+        override suspend fun upsert(log: HabitLogEntity) {
+            val clash = logs.value.values.any { it.id != log.id && it.habitId == log.habitId && it.localDate == log.localDate }
+            check(!clash) { "UNIQUE(habit_id, local_date)" }
+            logs.value += log.id to log
+        }
+    }
+
+    val reviewDao = object : MorningReviewDao {
+        override fun observeAll(): Flow<List<MorningReviewEntity>> =
+            published { t -> t.reviews.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
+        override suspend fun find(profileId: String, date: LocalDate) =
+            reviews.value.values.firstOrNull { it.profileId == profileId && it.localDate == date }
+        override suspend fun upsert(review: MorningReviewEntity) {
+            if (failNextReviewWrite) {
+                failNextReviewWrite = false
+                error("Fallo simulado de disco")
+            }
+            reviews.value += review.id to review
+        }
+        override suspend fun latestConfirmedDate(profileId: String) =
+            reviews.value.values.filter { it.profileId == profileId && !it.sync.isDeleted }.maxOfOrNull { it.localDate }
+    }
+
+    fun activeLogs() = logs.value.values.filter { !it.sync.isDeleted }
+
+    fun repositories(dates: DateProvider) = Repos(
+        profile = RoomProfileRepository(profileDao, habitDao, scheduleDao, tx, dates),
+        habit = RoomHabitRepository(profileDao, habitDao, scheduleDao, reviewDao, tx, dates),
+        log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
+        review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, tx, dates),
+        journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao),
+    )
+
+    data class Repos(
+        val profile: RoomProfileRepository,
+        val habit: RoomHabitRepository,
+        val log: RoomHabitLogRepository,
+        val review: RoomMorningReviewRepository,
+        val journal: RoomJournalRepository,
+    )
+}
