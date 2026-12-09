@@ -22,6 +22,84 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-037 · Modo sereno automático y ánimo bajo sostenido
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (especificación de la Fase 8; etapa 1 hecha: reglas y avisos; la etapa 2 pinta Hoy y Ajustes)
+- **Contexto**: con el ánimo de cada mañana (D-035), la app puede bajar la presión cuando llevas días mal, sin tocar ninguna regla.
+- **Decisión**:
+  1. **`sereneUntil(reviews, today)`** (`MoodRules.kt`): se activa con ánimo 1 o 2 en **dos revisiones seguidas** y dura **3 días naturales** desde el día de la segunda (ese día y los dos siguientes; el cuarto ya no). «Seguidas» se cuenta entre las revisiones **con ánimo**, ordenadas por día: un día sin revisión no corta la serie, una revisión sin ánimo (anteriores a la v8) se ignora y un ánimo de 3 o más corta. El día de un ánimo es la mañana de la revisión (`moodDay` = día revisado + 1). Cada revisión baja más dentro de la serie **renueva** los 3 días desde la suya; un ánimo mejor **no acorta** el periodo ya activo.
+  2. **No cambia ninguna regla**: racha, horas, semana y avisos programados siguen igual. Solo cambian los textos (columna «Sereno» de D-036) y, en la etapa 2, la etiqueta `MODO SERENO` junto a la fecha de Hoy, `▸ empieza aquí` en el pendiente más corto (`sereneStartHabit`: el que toca, no está quitado de hoy y sigue pendiente con menos minutos ese día, plan incluido; a igualdad, el primero en el orden del usuario) y `Modo sereno activo hasta el jueves` en Ajustes > Modo.
+  3. **Ánimo bajo sostenido** (`isLowMoodSustained`): 10 o más revisiones con ánimo 1 o 2 cuyo día cae en los últimos 14 (hoy incluido). Hoy muestra una tarjeta en línea (no un popup) **una vez por semana** (`showsLowMoodCard`): `ENTENDIDO` guarda el lunes de esa semana en los ajustes locales del modo activo (`lowMoodDismissedWeek`) y no vuelve hasta la semana siguiente.
+- **Alternativas descartadas**: cortar el modo sereno con el primer ánimo bueno (vaivenes de un día a otro); contar «seguidas» por días naturales (una mañana sin revisión borraría la señal); un popup para la tarjeta (las reglas de interfaz solo admiten popups en hitos grandes).
+- **Consecuencias**: el modo sereno se recalcula siempre con las revisiones; no se guarda. Ajustes y Hoy lo muestran en la etapa 2.
+- **Revisado por**: equipo humano (especificación de la Fase 8) + Claude (Opus 5.5). Pendiente: Codex nivel más capaz (`sereneUntil`, junto con `MilestoneRules`).
+
+### D-036 · Tono por momento: duro, normal y sereno
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto
+- **Estado**: Aceptada (especificación de la Fase 8; etapa 1: avisos y textos; la línea tras la revisión se pinta en la etapa 2)
+- **Contexto**: el modo duro solo cambiaba el aviso de la noche. La Fase 8 da a cada momento su texto según el modo y el ánimo, sin ensuciar Hoy (D-030).
+- **Decisión**:
+  1. **Tres tonos** (`ToneRules.kt`, `toneFor`): **DURO** (modo duro activado), **NORMAL** y **SERENO** (D-037), que manda sobre los otros dos. El tono solo se oye en los avisos y en una línea de 3 s (`SystemNotice`) tras confirmar la revisión; **nunca en la cabecera de Hoy**.
+  2. **Tabla** (especificación §5): aviso de la mañana (`morningReminderText`), aviso de la noche (`eveningReminderText`, D-029: solo si hoy no hay nada y queda un compromiso) y línea tras la revisión (`afterReviewLine` con los datos de `afterReview`). Sin fecha de nacimiento, el duro dice `Esta semana no vuelve.` y el lunes `Semana gris. Empieza otra.`
+  3. **Huecos de la especificación, decididos en la etapa 1**: con **racha 0**, `Un hábito y empiezas una racha nueva.` vale para duro y normal (el sereno sigue con su texto); el sereno sin ningún pendiente dice `Si te apetece, uno pequeño basta.`; el normal sin nacimiento el lunes dice `Semana nueva. Empieza otra.`; sin récord aún (0), `Ayer no contó. Hoy, uno.`; el **lunes tras una semana gris** manda sobre la línea de ayer; «la semana no contó» es `NOT_COUNTED` o `UNLOGGED` (no `BEFORE_APP`); «ayer contó» es tener minutos registrados en el día revisado.
+  4. La racha del aviso de la noche es la actual vista desde ese día (hoy sigue pendiente: la que llega hasta ayer); el número de semana es el de hoy (`lifeWeekOf`).
+  5. **Test de tono** (`ToneRulesTest`): recorre todas las plantillas con valores de ejemplo, los mensajes de siempre y los de la celebración grande, y falla si alguna contiene `eres`, `siempre fallas`, `nunca`, `vas a acabar` o compara con otra persona. `STREAK_EXPLANATION` («Tu récord no se pierde nunca.») queda fuera: explica una regla, no habla de ti.
+- **Alternativas descartadas**: tono en la cabecera de Hoy (rompe D-030); el sereno como un modo que el usuario elige (lo decide el ánimo, D-037).
+- **Consecuencias**: los avisos de la mañana terminan en punto (`… · 1 min.`). Desaparece `MORNING_REMINDER_TEXT`.
+- **Revisado por**: equipo humano (especificación de la Fase 8) + Claude (Opus 5.5).
+
+### D-035 · Ánimo obligatorio en la revisión de la mañana
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (especificación de la Fase 8; etapa 1 con una fila provisional en la revisión)
+- **Contexto**: el modo sereno (D-037) y el tono (D-036) necesitan saber cómo estás, con un solo toque y sin texto.
+- **Decisión**:
+  1. La revisión gana una primera pregunta, **`¿Cómo estás hoy?`**, de 1 a 5 (`fatal` / `genial`). Es **obligatoria**: sin ánimo no se confirma. Lo comprueba el dominio (`isValidMood`): `ReviewDraft.mood` se revalida en la transacción y sin ánimo válido el repositorio devuelve `ReviewResult.MissingMood` sin escribir nada; el ViewModel no activa el botón (`canConfirm`) hasta elegirlo (`setMood`).
+  2. Columna `morning_reviews.mood` (INTEGER 1 a 5, nula; Room v8, `MIGRATION_7_8`): las revisiones anteriores quedan en `null`. Es **privada como el sueño**: anotado en el modelo, la sincronización (Fase 9) no la subirá nunca. El ánimo es de la mañana de la revisión, el día siguiente al revisado.
+  3. El resto de la revisión no cambia y tras confirmar sigue abriendo el plan si falta (revisión → plan, D-028).
+  4. **Etapa 1**: para que la revisión siga siendo confirmable, una fila **provisional** `// 00 ¿CÓMO ESTÁS HOY?` con los chips de siempre. La etapa 2 la sustituye por los 5 cuadrados de 44 dp.
+- **Alternativas descartadas**: ánimo opcional (el modo sereno dejaría de ser fiable); una escala con emojis (estilo visual).
+- **Consecuencias**: todas las confirmaciones (pantalla, tests e instrumentados) llevan ánimo.
+- **Revisado por**: equipo humano (especificación de la Fase 8) + Claude (Opus 5.5).
+
+### D-034 · Celebración grande e hitos, una sola vez en la vida
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (especificación de la Fase 8; etapa 1 hecha: datos, reglas, comprobación, sonido y escenario; la pantalla llega en la etapa 2)
+- **Contexto**: subir de nivel no tenía ningún aviso. La Fase 8 añade la única celebración que bloquea la pantalla, solo para hitos reales.
+- **Decisión**:
+  1. **Hitos** (`MilestoneRules.kt`): subir de **nivel global**, subir de **nivel en un área**, **racha** de 7, 30, 66 y 100 días y después cada 100, y **DOMINIO** (1.000 h) en un área. `achievedMilestones` da todos los alcanzados con el **primer día** en que se alcanzó cada uno (horas acumuladas día a día con el área congelada; la racha recorriendo sus estados), solo con registros ya ganados (D-011). La racha cuenta la **mejor** alcanzada: romperla no borra el hito.
+  2. **Una sola vez en la vida**: tabla **local** `milestones` (id `tipo|valor|área`, sin `|área` si no tiene; `type`, `value`, `area`, `achieved_on`, `celebrated`), sin columnas de sync (se puede recalcular). Se inserta ignorando los que ya existen: desmarcar y volver a marcar nunca lo repite. Dos niveles de golpe celebran solo el mayor.
+  3. **Primera vez**: lo ya alcanzado se guarda `celebrated = true` sin mostrarse. No se hace en la migración SQL (hacen falta las reglas): `CheckMilestones` lo hace en la primera comprobación **para cada perfil**, y anota el perfil en los ajustes locales del modo activo (`milestonesSeededFor`). Así se siembran la migración a la v8, un perfil nuevo, «Reiniciar mis datos» y cada escenario de DEPURACIÓN (perfil nuevo; la carga vacía también `milestones`), y la base de prueba se siembra aparte (D-019). La escritura se descarta si el perfil activo ya no es el de los datos calculados.
+  4. **Cuándo se comprueba** (`domain/usecase/CheckMilestones.kt`): el contenedor del modo activo vigila el progreso (`JournalRepository`) y comprueba con **cada** emisión: al abrir la app y tras cada registro, venga de Hoy, Mes, la revisión, `HECHO` de un aviso o del enfoque, a tiempo o tarde (AYER: el hito es real). Ningún camino de escritura tiene que acordarse de llamarlo. Si un registro desde una notificación no llega a comprobarse antes de que muera el proceso, la comprobación al abrir la app lo encuentra con su día real; la celebración siempre espera a que abras la app.
+  5. **Cola** (`celebrationQueue`, `CheckMilestones.queue()`): los guardados sin celebrar que **siguen alcanzados**, del más grande al más pequeño (dominio, nivel global, racha, nivel de área; dentro de cada tipo, el mayor primero). Un hito deshecho al desmarcar antes de verlo no sale; si se vuelve a alcanzar, sale entonces. Al tocar, `markCelebrated(id)`.
+  6. **Textos** (`milestoneText`, especificación §3): `NIVEL 8` / `186 horas invertidas en tu vida.`, `CUERPO · NIVEL 5` / `50 h. Te faltan 25 h para el 6.`, `7 DÍAS` / `Una semana entera. Ya no es suerte.`, `30 DÍAS`, `66 DÍAS`, `100 DÍAS` / `Tres cifras.`, `200 DÍAS` / `Sigues.`, `DOMINIO · MENTE` / `1.000 horas. Esto ya es parte de ti.`
+  7. **Sonido `hito`** (1,5 s, `tools/sounds/generate_sounds.py`) con las reglas de silencio de D-030 (`milestoneSound`: ni con `Sonidos` apagado ni en silencio o vibración) y **vibración de 3 pulsos** `MILESTONE_VIBRATION_MS` (40, pausa 60, 40, pausa 60, 120 ms), que va siempre: el hito es real aunque lo cruzara un registro tardío.
+  8. **Pantalla** (etapa 2): pantalla completa sobre cualquier pantalla con glitch de 400 ms, `SystemWindow` `HITO`, la silueta con brillo y `Toca para continuar`; solo se cierra con un toque. Escenario de DEPURACIÓN **«A punto de subir»** (racha 6 y Cuerpo a 10 min del nivel 2) con su test.
+- **Alternativas descartadas**: comprobar solo desde Hoy y Mes (se perderían el aviso, el enfoque y la revisión); sembrar en la migración SQL (duplicaría las reglas en SQL); una marca de «sembrado» única por base (un escenario cargado después mostraría todo lo que trae).
+- **Consecuencias**: Room v8. La comprobación recalcula el progreso en cada cambio (aceptado para 2 usuarios, ARCHITECTURE.md §3.4).
+- **Revisado por**: equipo humano (especificación de la Fase 8) + Claude (Opus 5.5). Pendiente: Codex nivel más capaz (`MilestoneRules` toca racha y niveles).
+- **Origen**: `IDEAS_INBOX.md`, idea 9 («Aviso de subida de nivel como ventana de sistema»), aprobada por Jesús al pedir la especificación (2026-12-09).
+
+### D-033 · Personaje: tú hoy frente a tu yo futuro
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto
+- **Estado**: Aceptada (especificación de la Fase 8; etapa 1: la regla del camino; la pantalla llega en la etapa 2)
+- **Contexto**: Personaje mostraba horas y niveles sin rumbo. Las frases y metas del yo futuro (Fase 4, D-025) existían pero no se veían.
+- **Decisión**:
+  1. Personaje muestra dos siluetas: **TÚ HOY** (con partículas según el nivel global, nada aleatorio) y **TU YO FUTURO** en contorno, rellena de abajo arriba hasta el **% del camino**; después tus horas por área (desplegables con la frase, `Hacia tu yo futuro`, horas por hábito con el área congelada y `Últimos 30 días`) y récords e hitos.
+  2. **% del camino** (`futureSelfProgress`, `CharacterRules.kt`): suma por área de `min(horas del área, meta del área)` entre la suma de las metas **de las áreas con frase**. Las horas de más en un área no compensan las que faltan en otra; un área sin frase no cuenta. Sin ninguna frase: `null`, y Personaje muestra `Define tu yo futuro` con `EMPEZAR` (abre esa sección de Ajustes). El % se redondea hacia abajo.
+- **Alternativas descartadas**: contar todas las áreas aunque no tengan frase (el yo futuro es lo que escribiste); dejar que las horas de más compensen (premiaría un solo área).
+- **Consecuencias**: el yo futuro sigue siendo privado y local (D-023).
+- **Revisado por**: equipo humano (especificación de la Fase 8) + Claude (Opus 5.5).
+
 ### D-032 · Enfoque: temporizador de reloj de pared que no registra solo
 
 - **Fecha**: 2026-12-09
