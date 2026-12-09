@@ -23,8 +23,17 @@ fun effectiveTime(habit: Habit, plan: DayPlan?): LocalTime? = when {
 /**
  * Minutos efectivos de [habit] el día de [plan] (D-028): los del plan o, si no tiene, los del hábito.
  * Son los que congela el registro de ese día ([HabitLog.minutes][com.isiteki.app.domain.model.HabitLog]).
+ * Los del plan se ajustan a [dayMinutesRange] del hábito **vigente**: si después de planificar 240 se
+ * baja el hábito a 10, el día vale 20 (agenda, aviso y registro). Lo ya registrado no cambia.
  */
-fun effectiveMinutes(habit: Habit, plan: DayPlan?): Int = plan?.minutes ?: habit.minutes
+fun effectiveMinutes(habit: Habit, plan: DayPlan?): Int = plan?.minutes?.let { clampDayMinutes(habit, it) } ?: habit.minutes
+
+/** [minutes] dentro de [dayMinutesRange] de [habit], en el paso válido más cercano por debajo. */
+fun clampDayMinutes(habit: Habit, minutes: Int): Int {
+    val range = dayMinutesRange(habit)
+    val clamped = minutes.coerceIn(range.first, range.last)
+    return clamped - (clamped - range.first) % range.step
+}
 
 /**
  * Minutos que admite un día de [habit] (D-028): de 5 a `min(240, minutos del hábito × 2)`, en pasos
@@ -100,11 +109,12 @@ fun needsPlan(date: LocalDate, dueHabits: Collection<HabitWithSchedules>, planne
 const val PLANNED_DATES_MAX = 2
 
 /**
- * Días planificados tras confirmar el plan de [date] visto desde [today]: se añade [date], se olvidan
- * los anteriores a hoy y se guardan como mucho [PLANNED_DATES_MAX] (los más recientes).
+ * Días planificados tras confirmar el plan de [date] visto desde [today]: se añade [date] y solo se
+ * conservan los planificables, hoy y mañana ([isPlannableDate]): como mucho [PLANNED_DATES_MAX]. Si el
+ * reloj retrocede, los días que quedan más allá de mañana se olvidan y hoy no se pierde.
  */
 fun plannedDatesAfter(current: Set<LocalDate>, date: LocalDate, today: LocalDate): Set<LocalDate> =
-    (current + date).filter { it >= today }.sortedDescending().take(PLANNED_DATES_MAX).toSet()
+    (current + date).filter { isPlannableDate(it, today) }.toSet()
 
 /** Si [plan] quita el hábito de ese día («Quitados de hoy», D-028). */
 fun isSkipped(plan: DayPlan?): Boolean = plan?.skipped == true

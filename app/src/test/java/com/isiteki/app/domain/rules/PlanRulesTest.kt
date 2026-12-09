@@ -48,6 +48,18 @@ class PlanRulesTest {
         assertThat(effectiveMinutes(h, plan(minutes = 90))).isEqualTo(90)
     }
 
+    @Test
+    fun `los minutos del plan se ajustan al maximo vigente si el habito baja despues`() {
+        // Codex F1: plan de 240 con un hábito de 120; después el hábito baja a 10 (máximo 20).
+        val before = habit(minutes = 120).habit
+        assertThat(effectiveMinutes(before, plan(minutes = 240))).isEqualTo(240)
+        val after = before.copy(minutes = 10)
+        assertThat(effectiveMinutes(after, plan(minutes = 240))).isEqualTo(20)
+        assertThat(daySetting(after, plan(minutes = 240)).minutes).isEqualTo(20)
+        assertThat(clampDayMinutes(after, 3)).isEqualTo(5)
+        assertThat(clampDayMinutes(habit(minutes = 45).habit, 90)).isEqualTo(90)
+    }
+
     // ---- Límite de minutos de un día ----
 
     @Test
@@ -201,5 +213,13 @@ class PlanRulesTest {
         assertThat(plannedDatesAfter(setOf(dec(7), dec(8)), today, today)).containsExactly(today)
         // Al día siguiente, el plan de ayer se olvida.
         assertThat(plannedDatesAfter(setOf(today, dec(10)), dec(11), dec(10))).containsExactly(dec(10), dec(11))
+    }
+
+    @Test
+    fun `al retroceder el reloj el dia confirmado se conserva y se olvida lo de mas alla de manana`() {
+        // Codex F8: 10 y 11 planificados; el reloj vuelve al 9 y se confirma el 9.
+        val after = plannedDatesAfter(setOf(dec(10), dec(11)), today, today)
+        assertThat(after).containsExactly(today, dec(10))
+        assertThat(needsPlan(today, listOf(habit("a")), after)).isFalse()
     }
 }

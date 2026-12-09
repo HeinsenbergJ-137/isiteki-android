@@ -96,6 +96,20 @@ class DayPlanRepositoryTest {
     }
 
     @Test
+    fun `bajar los minutos del habito despues de planificar no deja registrar mas del maximo vigente`() = runTest {
+        // Codex F1: hábito de 30 min (máximo 60), plan de 60; el hábito baja a 10 (máximo 20).
+        val h = setUp()
+        assertThat(repos.plan.save(DayPlan(h, dec(9), minutes = 60))).isEqualTo(PlanResult.Ok)
+        val draft = draftOf(repos.habit.observeHabits().first().single(), dec(9))
+        assertThat(repos.habit.update(h, draft.copy(minutes = 10))).isEqualTo(HabitWriteResult.Ok)
+        assertThat(repos.log.setDone(h, dec(9), done = true)).isEqualTo(LogResult.Ok)
+        assertThat(db.logs.value.getValue(logId(h, dec(9))).minutes).isEqualTo(20)
+        // Lo ya registrado conserva su valor aunque el hábito vuelva a cambiar.
+        repos.habit.update(h, draft.copy(minutes = 5))
+        assertThat(db.logs.value.getValue(logId(h, dec(9))).minutes).isEqualTo(20)
+    }
+
+    @Test
     fun `registrar un quitado lo devuelve en la misma transaccion`() = runTest {
         val h = setUp()
         repos.plan.save(DayPlan(h, dec(9), minutes = 20, skipped = true))
