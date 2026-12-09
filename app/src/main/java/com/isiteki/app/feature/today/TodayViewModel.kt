@@ -18,18 +18,23 @@ import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.NEW_HABIT_DEFAULTS
 import com.isiteki.app.domain.rules.ONE_HABIT_IS_ENOUGH
+import com.isiteki.app.domain.rules.ReviewAvailability
+import com.isiteki.app.domain.rules.YESTERDAY_CLOSED
 import com.isiteki.app.domain.rules.completionMessage
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.dayCompletion
 import com.isiteki.app.domain.rules.draftOf
+import com.isiteki.app.domain.rules.earnedLogs
 import com.isiteki.app.domain.rules.formatDuration
 import com.isiteki.app.domain.rules.globalProgressText
 import com.isiteki.app.domain.rules.habitMinutes
 import com.isiteki.app.domain.rules.habitNameInput
 import com.isiteki.app.domain.rules.isDayOpen
+import com.isiteki.app.domain.rules.lateCompletionMessage
 import com.isiteki.app.domain.rules.lifeWeekText
 import com.isiteki.app.domain.rules.minutesOn
 import com.isiteki.app.domain.rules.previousDay
+import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.scheduledOn
 import com.isiteki.app.domain.rules.totalLifeWeeks
 import com.isiteki.app.domain.rules.validateHabitDraft
@@ -59,6 +64,8 @@ data class HabitRowUi(
     val weekly: String? = null,
     /** Objetivo semanal ya cumplido: la fila se pinta como hecha. */
     val weeklyMet: Boolean = false,
+    /** La semana exige menos que N (D-020): se añade `· semana parcial` en gris. */
+    val partialWeek: Boolean = false,
 )
 
 /** Celebración micro al marcar (Fase 3, §3.5). [id] distingue dos celebraciones seguidas de la misma fila. */
@@ -67,8 +74,14 @@ data class MicroCelebration(
     val habitId: String,
     /** `+45 min`. */
     val badge: String,
-    /** `+45 min a Cuerpo. Esto se queda.` */
+    /** `+45 min a Cuerpo. Esto se queda.`, o `… Tarde, pero cuenta.` si se marcó ayer. */
     val message: String,
+    /** Marcado tarde (pestaña AYER): sin vibración y nunca «DÍA QUE CUENTA». */
+    val late: Boolean = false,
+    /** Día de la fila celebrada: la misma fila de la otra pestaña no la muestra. */
+    val date: LocalDate? = null,
+    /** La vibración aún no se ha hecho: se consume una sola vez por celebración. */
+    val haptic: Boolean = !late,
 )
 
 /** Hoja de añadir o editar hábito (Fase 3, §3.7). */
@@ -102,11 +115,20 @@ data class TodayUiState(
     val todayCount: String = "",
     val habits: List<HabitRowUi> = emptyList(),
     val weekly: List<HabitRowUi> = emptyList(),
-    /** `2/4` si ayer sigue abierto y le falta algo; `null` si no hay nada que completar. */
-    val yesterdayCount: String? = null,
     val yesterdayDate: LocalDate? = null,
+    /** `AYER · LUN 07 DIC  2/4` (sin cuenta si ayer no había días fijos). */
+    val yesterdayTitle: String = "",
+    /** Punto en la pestaña (`AYER ·`): ayer sigue abierto y tiene hábitos programados sin marcar. */
+    val yesterdayDot: Boolean = false,
     val yesterdayHabits: List<HabitRowUi> = emptyList(),
-    val yesterdayOpen: Boolean = false,
+    /** Semanales activos ayer, con lo marcado ayer y el progreso de la semana de ayer. */
+    val yesterdayWeekly: List<HabitRowUi> = emptyList(),
+    /** Ayer se puede marcar: sigue abierto (D-016). Si no, la pestaña es de solo lectura. */
+    val yesterdayEditable: Boolean = false,
+    /** `Ayer ya está cerrado.` cuando su revisión ya se confirmó. */
+    val yesterdayClosedLine: String? = null,
+    /** La revisión de la mañana (sueño y momento) de ayer se puede hacer. */
+    val reviewAvailable: Boolean = false,
     /** `HOY +1 h 25 min`. */
     val minutesToday: String = "HOY +0 min",
     /** `Nivel 7 · te faltan 6 h para el 8`. */
@@ -124,7 +146,6 @@ data class TodayUiState(
 
 /** Estado efímero de la pantalla (hojas abiertas, celebraciones, avisos). */
 private data class Transient(
-    val yesterdayOpen: Boolean = false,
     val streakHelpOpen: Boolean = false,
     val editor: EditorUi? = null,
     val micro: MicroCelebration? = null,
@@ -160,15 +181,22 @@ class TodayViewModel(
         val completion = dayCompletion(j.habits, j.logs, today)
         val yesterday = today.previousDay()
         val yesterdayCompletion = dayCompletion(j.habits, j.logs, yesterday)
-        // Ayer se ofrece si sigue abierto y le falta algo: un fijo sin marcar o un semanal sin cumplir.
-        val yesterdayWeeklyPending = weeklyOn(j.habits, yesterday).any { weeklyProgress(it, j.logs, yesterday)?.isMet == false }
-        val yesterdayPending = profile != null && yesterday >= profile.startDate &&
-            isDayOpen(yesterday, today, reviewed) &&
-            (yesterdayCompletion.scheduled > yesterdayCompletion.done || yesterdayWeeklyPending)
-        val lifeWeek = profile?.let {
-            lifeWeekText(weekOfLife(it.birthDate, today), totalLifeWeeks(it.lifeHorizonYears)).uppercase()
+        val yesterdayOpen = profile != null && yesterday >= profile.startDate && isDayOpen(yesterday, today, reviewed)
+        val lifeWeek = profile?.birthDate?.takeIf { it <= today }?.let {
+            lifeWeekText(weekOfLife(it, today), totalLifeWeeks(profile.lifeHorizonYears)).uppercase()
         }
-        val todayHabits = rowsFor(j.habits, j.logs, today)
+        // Solo registros ya llegados (D-011): con la fecha simulada hacia atrás, las marcas
+        // posteriores no adelantan el progreso semanal.
+        val earned = earnedLogs(j.logs, today)
+        val todayHabits = rowsFor(j.habits, earned, today)
+        val yesterdayHabits = rowsFor(j.habits, earned, yesterday)
+        val yesterdayCount = if (yesterdayCompletion.scheduled ==
+            0
+        ) {
+            ""
+        } else {
+            "  ${yesterdayCompletion.done}/${yesterdayCompletion.scheduled}"
+        }
         TodayUiState(
             loading = false,
             date = today,
@@ -181,14 +209,15 @@ class TodayViewModel(
             todayCount = "${completion.done}/${completion.scheduled}",
             habits = todayHabits.first,
             weekly = todayHabits.second,
-            yesterdayCount = when {
-                !yesterdayPending -> null
-                yesterdayCompletion.scheduled == 0 -> ""
-                else -> "${yesterdayCompletion.done}/${yesterdayCompletion.scheduled}"
-            },
             yesterdayDate = yesterday,
-            yesterdayHabits = if (t.yesterdayOpen) rowsFor(j.habits, j.logs, yesterday).let { it.first + it.second } else emptyList(),
-            yesterdayOpen = t.yesterdayOpen && yesterdayPending,
+            yesterdayTitle = "AYER · ${formatShortDay(yesterday)}$yesterdayCount",
+            yesterdayDot = yesterdayOpen && yesterdayCompletion.done < yesterdayCompletion.scheduled,
+            yesterdayHabits = yesterdayHabits.first,
+            yesterdayWeekly = yesterdayHabits.second,
+            yesterdayEditable = yesterdayOpen,
+            yesterdayClosedLine = YESTERDAY_CLOSED.takeIf { yesterday in reviewed },
+            reviewAvailable = profile != null &&
+                reviewAvailability(yesterday, today, profile.startDate, yesterday in reviewed) == ReviewAvailability.AVAILABLE,
             minutesToday = "HOY +${formatDuration(minutesOn(j.logs, today))}",
             levelText = globalProgressText(progress.global),
             levelProgress = progress.global.progress,
@@ -208,7 +237,7 @@ class TodayViewModel(
         date: LocalDate,
     ): Pair<List<HabitRowUi>, List<HabitRowUi>> {
         val logsOfDay = allLogs.filter { it.localDate == date }.associateBy { it.habitId }
-        fun row(item: HabitWithSchedules, weekly: String? = null, met: Boolean = false): HabitRowUi {
+        fun row(item: HabitWithSchedules, weekly: String? = null, met: Boolean = false, partial: Boolean = false): HabitRowUi {
             val log = logsOfDay[item.habit.id]
             // Hecha: minutos y área congelados en el registro. Pendiente: los valores actuales.
             val area = log?.areaAtLog ?: item.habit.area
@@ -221,12 +250,13 @@ class TodayViewModel(
                 done = log != null,
                 weekly = weekly,
                 weeklyMet = met,
+                partialWeek = partial,
             )
         }
         val fixed = scheduledOn(all, date).map { row(it) }
         val weekly = weeklyOn(all, date).map { item ->
             val p = weeklyProgress(item, allLogs, date)!!
-            row(item, weekly = p.label, met = p.isMet)
+            row(item, weekly = p.label, met = p.isMet, partial = p.isPartial)
         }
         return fixed to weekly
     }
@@ -238,9 +268,10 @@ class TodayViewModel(
     /**
      * Un toque en una fila. [date] y [done] son los de la fila que el usuario ve, no los del último
      * estado: a medianoche la lista pintada puede ser aún la de ayer (D-016). El dominio revalida
-     * la fecha al escribir.
+     * la fecha al escribir. [fromYesterdayTab]: el toque vino de la pestaña AYER, que siempre da la
+     * celebración menor aunque un cambio de zona devuelva el reloj a ese día.
      */
-    fun toggle(habitId: String, date: LocalDate, done: Boolean) {
+    fun toggle(habitId: String, date: LocalDate, done: Boolean, fromYesterdayTab: Boolean = false) {
         // Un toque mientras se escribe el anterior partiría de un estado viejo: se ignora.
         if (!inFlight.add(habitId)) return
         viewModelScope.launch {
@@ -248,7 +279,7 @@ class TodayViewModel(
                 val result = logs.setDone(habitId, date, done)
                 when {
                     result is LogResult.Rejected -> notice(noticeFor(result.reason))
-                    result == LogResult.Ok && done -> celebrate(habitId, date)
+                    result == LogResult.Ok && done -> celebrate(habitId, date, fromYesterdayTab)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -266,10 +297,13 @@ class TodayViewModel(
      * los congelados en el registro, y el «DÍA QUE CUENTA» sale aunque las dos últimas filas se
      * marquen tan seguidas que ninguna viera la otra.
      */
-    private suspend fun celebrate(habitId: String, date: LocalDate) {
+    private suspend fun celebrate(habitId: String, date: LocalDate, fromYesterdayTab: Boolean) {
         val after = journal.observe().first()
         val log = after.logs.firstOrNull { it.habitId == habitId && it.localDate == date } ?: return
-        val fullDay = date == after.today &&
+        // Marcado tarde (ayer): recompensa menor, sin vibración y nunca «DÍA QUE CUENTA».
+        val late = fromYesterdayTab || date < after.today
+        val fullDay = !late &&
+            date == after.today &&
             dayCompletion(after.habits, after.logs, date).isFull &&
             latestSettings.fullDayCelebratedOn != date &&
             celebratedDays.add(date)
@@ -278,11 +312,19 @@ class TodayViewModel(
                 id = ++celebrationSeq,
                 habitId = habitId,
                 badge = "+${formatDuration(log.minutes.toLong())}",
-                message = completionMessage(log.minutes, log.areaAtLog),
+                message = if (late) lateCompletionMessage(log.minutes, log.areaAtLog) else completionMessage(log.minutes, log.areaAtLog),
+                late = late,
+                date = date,
             ),
             fullDay = transient.value.fullDay || fullDay,
         )
         if (fullDay) settings.markFullDayCelebrated(date)
+    }
+
+    /** La fila ya vibró: no vuelve a vibrar si se recompone (p. ej., al deslizar entre pestañas). */
+    fun onMicroHaptic(id: Long) {
+        val micro = transient.value.micro ?: return
+        if (micro.id == id) transient.value = transient.value.copy(micro = micro.copy(haptic = false))
     }
 
     fun onMicroShown(id: Long) {
@@ -294,14 +336,6 @@ class TodayViewModel(
     }
 
     // ---- Hojas ----
-
-    fun openYesterday() {
-        transient.value = transient.value.copy(yesterdayOpen = true)
-    }
-
-    fun closeYesterday() {
-        transient.value = transient.value.copy(yesterdayOpen = false)
-    }
 
     fun openStreakHelp() {
         transient.value = transient.value.copy(streakHelpOpen = true)

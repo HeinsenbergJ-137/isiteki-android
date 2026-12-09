@@ -6,8 +6,10 @@ import com.isiteki.app.domain.model.MorningReview
 import java.text.BreakIterator
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
+import kotlinx.datetime.toKotlinLocalDate
 
 // Ventana de edición de 2 días calendario y revisión matutina (D-003, D-004).
 // "Hoy" siempre es el día local del dispositivo y lo da quien llama: aquí no hay reloj.
@@ -26,6 +28,17 @@ fun isWithinEditWindow(date: LocalDate, today: LocalDate): Boolean =
  */
 fun isDayOpen(date: LocalDate, today: LocalDate, reviewedDates: Set<LocalDate>): Boolean =
     date !in reviewedDates && isWithinEditWindow(date, today)
+
+/**
+ * Si [log] se marcó tarde: se creó (`created_at`) en un día local, según [zone], posterior a su día
+ * ([HabitLog.localDate]). Un registro sin `created_at` conocido no se considera tarde. Aún no se
+ * muestra; servirá para que el compañero vea «marcado al día siguiente» (Fase 9).
+ */
+fun isLateLog(log: HabitLog, zone: TimeZone): Boolean {
+    val created = log.createdAtMillis ?: return false
+    val createdOn = java.time.Instant.ofEpochMilli(created).atZone(java.time.ZoneId.of(zone.id)).toLocalDate().toKotlinLocalDate()
+    return createdOn > log.localDate
+}
 
 /** Resultado de comprobar si se puede registrar (o desmarcar) un hábito en un día. */
 enum class LogCheck {

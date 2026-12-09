@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -38,6 +40,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -67,7 +70,6 @@ import com.isiteki.app.domain.rules.STREAK_EXPLANATION
 import com.isiteki.app.ui.components.PrimaryButton
 import com.isiteki.app.ui.components.ProgressBar
 import com.isiteki.app.ui.components.drawCross
-import com.isiteki.app.ui.formatShortDay
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.JetBrainsMono
@@ -101,15 +103,11 @@ fun TodayScreen(
             edit = viewModel::openEditHabit,
             add = viewModel::openNewHabit,
             openSettings = onOpenSettings,
-            openYesterday = viewModel::openYesterday,
-            closeYesterday = viewModel::closeYesterday,
-            openFullReview = {
-                viewModel.closeYesterday()
-                state.yesterdayDate?.let(onOpenReview)
-            },
+            openFullReview = onOpenReview,
             openStreakHelp = viewModel::openStreakHelp,
             closeStreakHelp = viewModel::closeStreakHelp,
             microShown = viewModel::onMicroShown,
+            microHaptic = viewModel::onMicroHaptic,
             fullDayShown = viewModel::onFullDayShown,
         ),
         modifier = modifier,
@@ -129,17 +127,17 @@ fun TodayScreen(
 
 /** Eventos de la pantalla: la UI solo los reenvía. */
 private class TodayActions(
-    /** Id, fecha de la lista que se ve y estado deseado. */
-    val toggle: (String, LocalDate, Boolean) -> Unit,
+    /** Id, fecha de la lista que se ve, estado deseado y si viene de la pestaña AYER. */
+    val toggle: (String, LocalDate, Boolean, Boolean) -> Unit,
     val edit: (String) -> Unit,
     val add: () -> Unit,
     val openSettings: () -> Unit,
-    val openYesterday: () -> Unit,
-    val closeYesterday: () -> Unit,
-    val openFullReview: () -> Unit,
+    /** Abre la revisión del día que muestra la pestaña AYER (capturado al pintarla). */
+    val openFullReview: (LocalDate) -> Unit,
     val openStreakHelp: () -> Unit,
     val closeStreakHelp: () -> Unit,
     val microShown: (Long) -> Unit,
+    val microHaptic: (Long) -> Unit,
     val fullDayShown: () -> Unit,
 )
 
@@ -158,50 +156,22 @@ private fun TodayContent(state: TodayUiState, actions: TodayActions, modifier: M
             )
         }
     }
+    val pager = rememberPagerState(pageCount = { 2 })
+    val scope = rememberCoroutineScope()
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         Column(Modifier.fillMaxSize()) {
-            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = Spacing.xl)) {
-                item { Header(state, actions.openSettings) }
-                item { StreakBlock(state, streakScale.value, actions.openStreakHelp) }
-                state.yesterdayCount?.let { count ->
-                    item { YesterdayRow(count, actions.openYesterday) }
-                }
-                item { SectionTitle("HOY  ${state.todayCount}", action = "+ AÑADIR", onAction = actions.add) }
-                if (!state.loading && state.habits.isEmpty() && state.weekly.isEmpty()) {
-                    item { EmptyToday(actions.add) }
-                }
-                items(state.habits, key = { "d-${it.id}" }) { row ->
-                    HabitRow(row, state.micro, onClick = {
-                        state.date?.let { actions.toggle(row.id, it, !row.done) }
-                    }, onLongClick = { actions.edit(row.id) }, onMicroShown = actions.microShown)
-                }
-                if (state.weekly.isNotEmpty()) {
-                    item { SectionTitle("ESTA SEMANA") }
-                    items(state.weekly, key = { "w-${it.id}" }) { row ->
-                        HabitRow(row, state.micro, onClick = {
-                            state.date?.let { actions.toggle(row.id, it, !row.done) }
-                        }, onLongClick = { actions.edit(row.id) }, onMicroShown = actions.microShown)
-                    }
-                }
-                if (state.showEditHint) {
-                    item { Hint("Mantén pulsado un hábito para editarlo.") }
-                }
-                state.notice?.let { notice -> item { Hint(notice) } }
+            Header(state, actions.openSettings)
+            DayTabs(
+                selected = pager.currentPage,
+                yesterdayDot = state.yesterdayDot,
+                onSelect = { page -> scope.launch { pager.animateScrollToPage(page) } },
+            )
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f), verticalAlignment = Alignment.Top) { page ->
+                if (page == TAB_TODAY) TodayPage(state, actions, streakScale.value) else YesterdayPage(state, actions)
             }
             HoursBar(state)
         }
         FullDayOverlay(state.fullDay, actions.fullDayShown)
-    }
-    if (state.yesterdayOpen) {
-        DaySheet(
-            title = "AYER · ${state.yesterdayDate?.let(::formatShortDay).orEmpty()}",
-            rows = state.yesterdayHabits,
-            micro = state.micro,
-            onToggle = { row -> state.yesterdayDate?.let { actions.toggle(row.id, it, !row.done) } },
-            onMicroShown = actions.microShown,
-            onFullReview = actions.openFullReview,
-            onDismiss = actions.closeYesterday,
-        )
     }
     if (state.streakHelpOpen) {
         ModalBottomSheet(
@@ -219,6 +189,119 @@ private fun TodayContent(state: TodayUiState, actions: TodayActions, modifier: M
                 }
             }
         }
+    }
+}
+
+private const val TAB_TODAY = 0
+
+/** Pestañas de texto HOY · AYER (Fase 3.1, §2): la activa en blanco con una línea de 2 dp debajo. */
+@Composable
+private fun DayTabs(selected: Int, yesterdayDot: Boolean, onSelect: (Int) -> Unit) {
+    Column {
+        Row(Modifier.fillMaxWidth().padding(horizontal = SideMargin - Spacing.m)) {
+            listOf("HOY", if (yesterdayDot) "AYER ·" else "AYER").forEachIndexed { index, label ->
+                val active = index == selected
+                Column(
+                    Modifier
+                        .clickable(role = Role.Tab, onClick = { onSelect(index) })
+                        .padding(horizontal = Spacing.m)
+                        .semantics {
+                            contentDescription =
+                                if (index == TAB_TODAY) {
+                                    "Hoy"
+                                } else if (yesterdayDot) {
+                                    "Ayer, con pendientes"
+                                } else {
+                                    "Ayer"
+                                }
+                        },
+                ) {
+                    Text(
+                        label,
+                        style = mono(13),
+                        color = if (active) IsitekiColors.White else IsitekiColors.Muted,
+                        modifier = Modifier.padding(top = Spacing.m, bottom = Spacing.s),
+                    )
+                    Box(
+                        Modifier
+                            .width(if (index == TAB_TODAY) 28.dp else 44.dp)
+                            .height(2.dp)
+                            .background(if (active) IsitekiColors.White else IsitekiColors.Black),
+                    )
+                }
+            }
+        }
+        HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
+    }
+}
+
+@Composable
+private fun TodayPage(state: TodayUiState, actions: TodayActions, streakScale: Float) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl)) {
+        item { StreakBlock(state, streakScale, actions.openStreakHelp) }
+        item { SectionTitle("HOY  ${state.todayCount}", action = "+ AÑADIR", onAction = actions.add) }
+        if (!state.loading && state.habits.isEmpty() && state.weekly.isEmpty()) {
+            item { EmptyToday(actions.add) }
+        }
+        items(state.habits, key = { "d-${it.id}" }) { row ->
+            HabitRow(row, state.date, state.micro, actions, onClick = {
+                state.date?.let { actions.toggle(row.id, it, !row.done, false) }
+            }, onLongClick = { actions.edit(row.id) })
+        }
+        if (state.weekly.isNotEmpty()) {
+            item { SectionTitle("ESTA SEMANA") }
+            items(state.weekly, key = { "w-${it.id}" }) { row ->
+                HabitRow(row, state.date, state.micro, actions, onClick = {
+                    state.date?.let { actions.toggle(row.id, it, !row.done, false) }
+                }, onLongClick = { actions.edit(row.id) })
+            }
+        }
+        if (state.showEditHint) {
+            item { Hint("Mantén pulsado un hábito para editarlo.") }
+        }
+        state.notice?.let { notice -> item { Hint(notice) } }
+    }
+}
+
+/**
+ * Pestaña AYER: las mismas filas que HOY, para ayer. Un toque marca ayer (la fecha es siempre la de
+ * la pestaña que se ve, D-016). Con la revisión confirmada queda en solo lectura.
+ */
+@Composable
+private fun YesterdayPage(state: TodayUiState, actions: TodayActions) {
+    val date = state.yesterdayDate
+    val onClick: (HabitRowUi) -> (() -> Unit)? = { row ->
+        if (state.yesterdayEditable && date != null) ({ actions.toggle(row.id, date, !row.done, true) }) else null
+    }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl)) {
+        item { SectionTitle(state.yesterdayTitle) }
+        state.yesterdayClosedLine?.let { line -> item { Hint(line) } }
+        if (!state.loading && state.yesterdayHabits.isEmpty() && state.yesterdayWeekly.isEmpty()) {
+            item { Hint("Ayer no tenías hábitos.") }
+        }
+        items(state.yesterdayHabits, key = { "yd-${it.id}" }) { row ->
+            HabitRow(row, date, state.micro, actions, onClick = onClick(row), onLongClick = null)
+        }
+        if (state.yesterdayWeekly.isNotEmpty()) {
+            item { SectionTitle("ESTA SEMANA") }
+            items(state.yesterdayWeekly, key = { "yw-${it.id}" }) { row ->
+                HabitRow(row, date, state.micro, actions, onClick = onClick(row), onLongClick = null)
+            }
+        }
+        if (state.reviewAvailable && date != null) {
+            item {
+                Text(
+                    "Revisión de la mañana: sueño y momento ›",
+                    style = mono(12),
+                    color = IsitekiColors.Secondary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = { actions.openFullReview(date) })
+                        .padding(horizontal = SideMargin, vertical = Spacing.l),
+                )
+            }
+        }
+        state.notice?.let { notice -> item { Hint(notice) } }
     }
 }
 
@@ -274,26 +357,6 @@ private fun StreakBlock(state: TodayUiState, scale: Float, onHelp: () -> Unit) {
 }
 
 @Composable
-private fun YesterdayRow(count: String, onOpen: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .clickable(role = Role.Button, onClick = onOpen)
-            .padding(horizontal = SideMargin, vertical = Spacing.m),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            if (count.isEmpty()) "AYER · completar" else "AYER  $count · completar",
-            style = mono(12),
-            color = IsitekiColors.Secondary,
-            modifier = Modifier.weight(1f),
-        )
-        Text("›", style = mono(14), color = IsitekiColors.Secondary)
-    }
-    HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
-}
-
-@Composable
 private fun SectionTitle(title: String, action: String? = null, onAction: () -> Unit = {}) {
     Row(
         Modifier.fillMaxWidth().padding(start = SideMargin, end = Spacing.s, top = Spacing.l),
@@ -343,19 +406,27 @@ private fun Hint(text: String) {
 @Composable
 private fun HabitRow(
     row: HabitRowUi,
+    /** Día de la lista que contiene la fila: la celebración solo sale en la fila de su día. */
+    rowDate: LocalDate?,
     micro: MicroCelebration?,
-    onClick: () -> Unit,
+    actions: TodayActions,
+    /** `null`: fila de solo lectura (ayer ya cerrado). */
+    onClick: (() -> Unit)?,
     onLongClick: (() -> Unit)?,
-    onMicroShown: (Long) -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     val lit = row.done || row.weeklyMet
-    val celebration = micro?.takeIf { it.habitId == row.id }
+    val celebration = micro?.takeIf { it.habitId == row.id && it.date == rowDate }
     LaunchedEffect(celebration?.id) {
-        val id = celebration?.id ?: return@LaunchedEffect
-        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+        val c = celebration ?: return@LaunchedEffect
+        // Lo marcado tarde no vibra (haptic = false): la recompensa fuerte es para cumplir a tiempo.
+        // Se consume al hacerlo, para no vibrar otra vez si la fila se recompone.
+        if (c.haptic) {
+            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+            actions.microHaptic(c.id)
+        }
         delay(2_000)
-        onMicroShown(id)
+        actions.microShown(c.id)
     }
     Column {
         Box {
@@ -364,8 +435,9 @@ private fun HabitRow(
                     .fillMaxWidth()
                     .height(64.dp)
                     .combinedClickable(
+                        enabled = onClick != null,
                         role = Role.Checkbox,
-                        onClick = onClick,
+                        onClick = { onClick?.invoke() },
                         onLongClick = onLongClick,
                         onLongClickLabel = "Editar",
                     )
@@ -388,6 +460,7 @@ private fun HabitRow(
                 row.weekly?.let {
                     Spacer(Modifier.width(Spacing.m))
                     Text(it, style = mono(14), color = if (row.weeklyMet) IsitekiColors.White else IsitekiColors.Secondary)
+                    if (row.partialWeek) Text(" · semana parcial", style = mono(12), color = IsitekiColors.Muted)
                 }
             }
             celebration?.let { FloatingBadge(it.badge, it.id, Modifier.align(Alignment.CenterEnd).padding(end = SideMargin + 56.dp)) }
@@ -507,42 +580,6 @@ private fun FullDayOverlay(visible: Boolean, onShown: () -> Unit) {
             color = IsitekiColors.White,
             modifier = Modifier.align(Alignment.Center).alpha(text.value),
         )
-    }
-}
-
-// ---- Lista de ayer ----
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DaySheet(
-    title: String,
-    rows: List<HabitRowUi>,
-    micro: MicroCelebration?,
-    onToggle: (HabitRowUi) -> Unit,
-    onMicroShown: (Long) -> Unit,
-    onFullReview: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss, shape = RectangleShape, containerColor = IsitekiColors.Black, dragHandle = null) {
-        Column(Modifier.padding(bottom = Spacing.xl)) {
-            Text(
-                title,
-                style = mono(12),
-                color = IsitekiColors.Muted,
-                modifier = Modifier.padding(horizontal = SideMargin, vertical = Spacing.l),
-            )
-            HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
-            rows.forEach { row -> HabitRow(row, micro, onClick = { onToggle(row) }, onLongClick = null, onMicroShown = onMicroShown) }
-            Text(
-                "Revisión completa: sueño y momento ›",
-                style = mono(12),
-                color = IsitekiColors.Secondary,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(role = Role.Button, onClick = onFullReview)
-                    .padding(horizontal = SideMargin, vertical = Spacing.l),
-            )
-        }
     }
 }
 

@@ -211,4 +211,52 @@ class ReviewRulesTest {
         val writes = planReviewWrites(ReviewChanges(setOf("a"), emptySet()), listOf(h), emptySet(), target = nov30, today = dec(1))
         assertThat(writes.toAdd.map { it.habit.id }).containsExactly("a")
     }
+
+    // ---- Marcado tarde (isLateLog) ----
+
+    private val madrid = kotlinx.datetime.TimeZone.of("Europe/Madrid")
+
+    /** Epoch ms de [date] a la hora [hour]:00 en Madrid. */
+    private fun at(date: kotlinx.datetime.LocalDate, hour: Int): Long =
+        java.time.ZonedDateTime.of(date.year, date.month.ordinal + 1, date.day, hour, 0, 0, 0, java.time.ZoneId.of("Europe/Madrid"))
+            .toInstant().toEpochMilli()
+
+    @Test
+    fun `un registro creado su mismo dia no es tarde`() {
+        val log = com.isiteki.app.domain.model.HabitLog(
+            "h",
+            dec(7),
+            30,
+            com.isiteki.app.domain.model.Area.BODY,
+            createdAtMillis = at(dec(7), 23),
+        )
+        assertThat(isLateLog(log, madrid)).isFalse()
+    }
+
+    @Test
+    fun `un registro creado al dia siguiente es tarde`() {
+        val log = com.isiteki.app.domain.model.HabitLog(
+            "h",
+            dec(6),
+            30,
+            com.isiteki.app.domain.model.Area.BODY,
+            createdAtMillis = at(dec(7), 0),
+        )
+        assertThat(isLateLog(log, madrid)).isTrue()
+    }
+
+    @Test
+    fun `tarde depende de la zona del dia local`() {
+        // 23:30 en Madrid del día 6 son las 22:30 UTC del 6, pero las 07:30 del 7 en Tokio.
+        val millis = at(dec(6), 23) + 30 * 60_000
+        val log = com.isiteki.app.domain.model.HabitLog("h", dec(6), 30, com.isiteki.app.domain.model.Area.BODY, createdAtMillis = millis)
+        assertThat(isLateLog(log, madrid)).isFalse()
+        assertThat(isLateLog(log, kotlinx.datetime.TimeZone.of("Asia/Tokyo"))).isTrue()
+    }
+
+    @Test
+    fun `un registro sin fecha de creacion no se considera tarde`() {
+        val log = com.isiteki.app.domain.model.HabitLog("h", dec(6), 30, com.isiteki.app.domain.model.Area.BODY)
+        assertThat(isLateLog(log, madrid)).isFalse()
+    }
 }

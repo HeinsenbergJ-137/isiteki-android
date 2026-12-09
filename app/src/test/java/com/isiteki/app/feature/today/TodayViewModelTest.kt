@@ -58,11 +58,35 @@ class TodayViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     /** Perfil con 1 hábito diario de 30 min («Entrenar», Cuerpo). */
-    private suspend fun onboard(): String {
+    private suspend fun onboard(birthDate: LocalDate? = null): String {
         repos.profile.completeOnboarding(
-            OnboardingInput("Neo", LocalTime(7, 30), CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE), emptySet()),
+            OnboardingInput(
+                "Neo",
+                LocalTime(7, 30),
+                CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE),
+                emptySet(),
+                birthDate = birthDate,
+            ),
         )
         return repos.habit.observeHabits().first().single().habit.id
+    }
+
+    /**
+     * Perfil creado el lunes 30-11 con «Planificar el día» (diario) y «Llamar a mamá» (2 veces por
+     * semana, semana entera: sin semana parcial). Deja el reloj en el domingo 6.
+     */
+    private suspend fun seedWithWeekly() {
+        dates.set(LocalDate(2026, 11, 30))
+        repos.profile.completeOnboarding(
+            OnboardingInput(
+                "Neo",
+                LocalTime(7, 30),
+                CustomHabitInput("Planificar el día", Area.MIND, HabitType.NON_NEGOTIABLE),
+                emptySet(),
+            ),
+        )
+        repos.habit.create(HabitDraft("Llamar a mamá", Area.FAMILY, HabitType.ASPIRATIONAL, 30, Cadence.TimesPerWeek(2)))
+        dates.set(dec(6))
     }
 
     private fun today(
@@ -85,8 +109,8 @@ class TodayViewModelTest {
 
     private fun TodayViewModel.tapYesterday(id: String) {
         val s = state.value
-        val row = s.yesterdayHabits.first { it.id == id }
-        toggle(id, s.yesterdayDate!!, !row.done)
+        val row = (s.yesterdayHabits + s.yesterdayWeekly).first { it.id == id }
+        toggle(id, s.yesterdayDate!!, !row.done, fromYesterdayTab = true)
     }
 
     @Test
@@ -118,8 +142,16 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun `cabecera con la semana de vida y la linea del modo duro`() = runTest(dispatcher) {
+    fun `sin fecha de nacimiento la cabecera muestra solo la fecha`() = runTest(dispatcher) {
         onboard()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.header).isEqualTo("DOM 06 DIC")
+    }
+
+    @Test
+    fun `cabecera con la semana de vida y la linea del modo duro`() = runTest(dispatcher) {
+        onboard(birthDate = LocalDate(2000, 1, 1))
         val vm = today()
         collect(vm.state)
         // Nacimiento 2000-01-01 (sábado): la semana 1 es la del lunes 1999-12-27.
@@ -214,41 +246,105 @@ class TodayViewModelTest {
     // ---- Ayer (D-016) ----
 
     @Test
-    fun `ayer abierto con algo pendiente se completa desde Hoy`() = runTest(dispatcher) {
+    fun `la pestana AYER marca ayer con la celebracion menor y sin dia que cuenta`() = runTest(dispatcher) {
         val id = onboard()
         dates.set(dec(7))
         val vm = today()
         collect(vm.state)
-        assertThat(vm.state.value.yesterdayCount).isEqualTo("0/1")
-
-        vm.openYesterday()
-        assertThat(vm.state.value.yesterdayOpen).isTrue()
-        assertThat(vm.state.value.yesterdayHabits.map { it.id }).containsExactly(id)
+        with(vm.state.value) {
+            assertThat(yesterdayTitle).isEqualTo("AYER · DOM 06 DIC  0/1")
+            assertThat(yesterdayDot).isTrue()
+            assertThat(yesterdayEditable).isTrue()
+            assertThat(yesterdayClosedLine).isNull()
+            assertThat(reviewAvailable).isTrue()
+            assertThat(yesterdayHabits.map { it.id }).containsExactly(id)
+        }
 
         vm.tapYesterday(id)
         assertThat(db.activeLogs().single().localDate).isEqualTo(dec(6))
-        // Ayer ya está completo: la fila desaparece y la hoja se cierra.
-        assertThat(vm.state.value.yesterdayCount).isNull()
-        assertThat(vm.state.value.yesterdayOpen).isFalse()
-        assertThat(vm.state.value.streak).isEqualTo(1)
+        with(vm.state.value) {
+            assertThat(yesterdayTitle).isEqualTo("AYER · DOM 06 DIC  1/1")
+            assertThat(yesterdayDot).isFalse()
+            assertThat(micro!!.late).isTrue()
+            assertThat(micro.message).isEqualTo("+30 min a Cuerpo. Tarde, pero cuenta.")
+            assertThat(fullDay).isFalse()
+            assertThat(streak).isEqualTo(1)
+        }
     }
 
     @Test
-    fun `ayer cerrado por la revision no ofrece completar`() = runTest(dispatcher) {
+    fun `ayer cerrado por la revision queda en solo lectura`() = runTest(dispatcher) {
         onboard()
         dates.set(dec(7))
         assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
         val vm = today()
         collect(vm.state)
-        assertThat(vm.state.value.yesterdayCount).isNull()
+        with(vm.state.value) {
+            assertThat(yesterdayEditable).isFalse()
+            assertThat(yesterdayDot).isFalse()
+            assertThat(yesterdayClosedLine).isEqualTo("Ayer ya está cerrado.")
+            assertThat(reviewAvailable).isFalse()
+            assertThat(yesterdayHabits).hasSize(1)
+        }
     }
 
     @Test
-    fun `el dia de alta no tiene ayer que completar`() = runTest(dispatcher) {
+    fun `el dia de alta ayer no tiene nada que marcar`() = runTest(dispatcher) {
         onboard()
         val vm = today()
         collect(vm.state)
-        assertThat(vm.state.value.yesterdayCount).isNull()
+        assertThat(vm.state.value.yesterdayDot).isFalse()
+        assertThat(vm.state.value.yesterdayEditable).isFalse()
+        assertThat(vm.state.value.yesterdayHabits).isEmpty()
+    }
+
+    @Test
+    fun `un toque de la pestana AYER es tarde aunque el reloj vuelva a ese dia`() = runTest(dispatcher) {
+        val id = onboard()
+        dates.set(dec(7))
+        val vm = today()
+        collect(vm.state)
+        val visible = vm.state.value.yesterdayDate!!
+        // Un cambio de zona devuelve el reloj al día 6 antes de escribir: sigue siendo tarde.
+        dates.set(dec(6))
+        vm.toggle(id, visible, true, fromYesterdayTab = true)
+        assertThat(vm.state.value.micro!!.late).isTrue()
+        assertThat(vm.state.value.micro!!.haptic).isFalse()
+        assertThat(vm.state.value.fullDay).isFalse()
+    }
+
+    @Test
+    fun `la vibracion se consume una vez y la celebracion lleva su dia`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        val micro = vm.state.value.micro!!
+        assertThat(micro.haptic).isTrue()
+        assertThat(micro.date).isEqualTo(dec(6))
+        vm.onMicroHaptic(micro.id)
+        assertThat(vm.state.value.micro!!.haptic).isFalse()
+    }
+
+    @Test
+    fun `con la fecha hacia atras las marcas posteriores no cuentan en la semana`() = runTest(dispatcher) {
+        seedWithWeekly()
+        val mom = repos.habit.observeHabits().first().single { it.habit.title == "Llamar a mamá" }.habit.id
+        repos.log.setDone(mom, dec(6), true)
+        dates.set(dec(5))
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.weekly.single().weekly).isEqualTo("0/2")
+    }
+
+    @Test
+    fun `marcar hoy no es tarde y puede celebrar el dia`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = today()
+        collect(vm.state)
+        vm.tapToday(id)
+        assertThat(vm.state.value.micro!!.late).isFalse()
+        assertThat(vm.state.value.fullDay).isTrue()
     }
 
     @Test
@@ -266,7 +362,7 @@ class TodayViewModelTest {
 
     @Test
     fun `los habitos semanales salen en ESTA SEMANA con su progreso`() = runTest(dispatcher) {
-        repos.profile.ensureDemoProfile()
+        seedWithWeekly()
         val mom = repos.habit.observeHabits().first().single { it.habit.title == "Llamar a mamá" }.habit.id
         val vm = today()
         collect(vm.state)
@@ -325,7 +421,6 @@ class TodayViewModelTest {
         dates.set(dec(7))
         val vm = today()
         collect(vm.state)
-        vm.openYesterday()
         vm.tapYesterday(id)
         assertThat(vm.state.value.micro).isNotNull()
         assertThat(vm.state.value.fullDay).isFalse()
@@ -352,7 +447,9 @@ class TodayViewModelTest {
         vm.updateDraft(vm.state.value.editor!!.draft.copy(name = "Leer", cadence = Cadence.TimesPerWeek(3)))
         vm.saveEditor()
         assertThat(vm.state.value.editor).isNull()
-        assertThat(vm.state.value.weekly.single { it.title == "Leer" }.weekly).isEqualTo("0/3")
+        // Creado en domingo: semana parcial (D-020), d = 1 y ceil(3 × 1 / 7) = 1.
+        assertThat(vm.state.value.weekly.single { it.title == "Leer" }.weekly).isEqualTo("0/1")
+        assertThat(vm.state.value.weekly.single { it.title == "Leer" }.partialWeek).isTrue()
     }
 
     @Test
@@ -431,7 +528,6 @@ class TodayViewModelTest {
         val vm = today()
         collect(vm.state)
         // Lista de ayer (día 6) vista el día 7 y tocada cuando el reloj ya marca el 9: fuera de la ventana.
-        vm.openYesterday()
         dates.advanceClockOnly(dec(9))
         vm.tapYesterday(id)
         assertThat(vm.state.value.notice).isEqualTo("Ese día ya está cerrado.")
@@ -506,16 +602,35 @@ class TodayViewModelTest {
     }
 
     @Test
-    fun `ayer con un semanal sin cumplir se ofrece aunque los fijos esten hechos`() = runTest(dispatcher) {
-        repos.profile.ensureDemoProfile()
+    fun `la pestana AYER muestra los semanales de ayer y el punto solo mira los dias fijos`() = runTest(dispatcher) {
+        seedWithWeekly()
         val plan = repos.habit.observeHabits().first().single { it.habit.title == "Planificar el día" }.habit.id
         repos.log.setDone(plan, dec(6), true)
         dates.set(dec(7))
         val vm = today()
         collect(vm.state)
-        assertThat(vm.state.value.yesterdayCount).isEqualTo("1/1")
-        vm.openYesterday()
-        assertThat(vm.state.value.yesterdayHabits.map { it.title }).contains("Llamar a mamá")
+        with(vm.state.value) {
+            assertThat(yesterdayTitle).isEqualTo("AYER · DOM 06 DIC  1/1")
+            assertThat(yesterdayDot).isFalse()
+            assertThat(yesterdayWeekly.map { it.title }).containsExactly("Llamar a mamá")
+            assertThat(yesterdayWeekly.single().weekly).isEqualTo("0/2")
+        }
+        val mom = vm.state.value.yesterdayWeekly.single().id
+        vm.tapYesterday(mom)
+        assertThat(db.activeLogs().map { it.localDate }).containsExactly(dec(6), dec(6))
+        assertThat(vm.state.value.yesterdayWeekly.single().weekly).isEqualTo("1/2")
+    }
+
+    @Test
+    fun `un semanal creado a mitad de semana muestra el objetivo exigible y semana parcial`() = runTest(dispatcher) {
+        onboard()
+        repos.habit.create(HabitDraft("Cena sin móvil", Area.FAMILY, HabitType.ASPIRATIONAL, 60, Cadence.TimesPerWeek(2)))
+        val vm = today()
+        collect(vm.state)
+        // Creado el domingo: d = 1, ceil(2 × 1 / 7) = 1.
+        val row = vm.state.value.weekly.single()
+        assertThat(row.weekly).isEqualTo("0/1")
+        assertThat(row.partialWeek).isTrue()
     }
 
     @Test
