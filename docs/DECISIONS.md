@@ -22,6 +22,22 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-024 · Estrategias para los 5 riesgos de producto
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada como dirección (cada punto se concreta y se implementa en la fase indicada; lo marcado «después» sigue el protocolo del buzón)
+- **Contexto**: el resumen del proyecto tras la Fase 3 identificó 5 riesgos: marcar sin hacer, tono duro con ánimo bajo, novedad que se gasta, datos sensibles y cambios en el núcleo. Documento de trabajo: «isiteki: estrategias para los 5 riesgos» (https://claude.ai/artifact/7A1nGeu6Hm11WBg1zQ3XUA).
+- **Decisión**:
+  1. **Marcar sin hacer**: que mentir no compense y que corregir sea gratis. Ya: lo marcado en AYER celebra menos y queda como tarde (D-022, `isLateLog`). Fase 5: una vez por semana, en la revisión, «¿Algo marcado que no hiciste?»; desmarcar ahí solo corrige horas, sin culpa. Fase 9: el compañero ve «marcado al día siguiente». Después: evidencia simple (foto o número) solo en hitos grandes (66 y 100 días), nunca en cada hábito. Se descarta limitar cuántos hábitos se marcan tarde.
+  2. **Tono duro y ánimo bajo**: duro antes de actuar, nunca después de fallar. Fase 4: interruptor de modo duro en el onboarding y en Ajustes, que se apaga sin advertencias. Fase 5: modo sereno automático (ánimo 1-2 dos mañanas → 3 días sin mortalidad y solo el hábito más pequeño), probado con un escenario de DEPURACIÓN. Regla fija: ningún texto duro sin una acción concreta para hoy, ni comparaciones con el compañero ni juicios a la persona. Después: con ánimo bajo varias semanas, sugerir hablar con alguien de confianza.
+  3. **Novedad que se gasta**: siempre un hito cercano y algo nuevo cada pocas semanas, sin premios al azar. Semana 1: racha de 7 y primer nivel de área (Fase 3). Semanas 2-4: vistas de año y vida y metas (Fase 6). Mes 1: racha de 30, celebración grande, yo futuro y hito de 66 días (Fase 7). Mes 1-2: duelo y racha conjunta (Fases 8 y 9). Después: arte del personaje por etapas, logros ocultos y un reto nuevo al mes. Textos de 5 a 7 variantes por momento que rotan por fecha (no al azar) y un resumen de una línea cada lunes.
+  4. **Datos sensibles**: que no puedan subirse aunque alguien se equivoque (D-023, punto 6). Fase 8: esos campos en tablas locales sin columnas de sincronización; lo que se sube es una lista cerrada de campos; test de arquitectura que falla si alguno aparece en lo enviado a Supabase; reglas de acceso por fila; revisar los avisos de seguridad de Supabase y auditoría de Codex (nivel más capaz) antes de instalar en el móvil del compañero.
+  5. **Cambios en el núcleo**: ningún cambio en `domain/rules` llega a `main` sin tests y sin revisión de Codex en el nivel más capaz. Cada fase en su rama y fusión solo tras la prueba en el móvil. Recomendado pronto: GitHub Actions que pase `test` en cada petición de fusión y una plantilla de petición con la casilla «¿Toca `domain/rules`? → revisión de Codex adjunta».
+- **Alternativas descartadas**: vigilar el cumplimiento con evidencia en cada hábito (convierte la app en un trámite); castigar lo marcado tarde (castiga al que solo olvidó anotarlo); recompensas al azar para combatir el aburrimiento (dopamina fácil, contra las reglas del proyecto).
+- **Consecuencias**: las especificaciones de las Fases 4, 5, 7, 8 y 9 deben incluir su parte de esta decisión; quien escriba cada fase la revisa antes. Los puntos «después» entran en `IDEAS_INBOX.md` como PROPUESTA cuando toque planificarlos.
+- **Revisado por**: equipo humano (pedido de registrarlas el 2026-12-08) + Claude (Opus 5.5). Pendiente: opinión de Codex sobre el balance de producto (punto 1 y 3) antes de la Fase 5.
+
 ### D-023 · Decisiones de producto confirmadas por el equipo humano el 2026-12-08
 
 - **Fecha**: 2026-12-08
