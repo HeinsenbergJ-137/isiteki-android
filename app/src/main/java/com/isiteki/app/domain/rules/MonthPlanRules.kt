@@ -151,7 +151,7 @@ fun validateMonthPrep(
     val byId = existing.associateBy { it.habit.id }
     val available = { item: HabitWithSchedules -> from == null || item.habit.archivedOn?.let { it >= from } ?: true }
     if (prep.habits.any { byId[it.habitId]?.let(available) != true }) add(MonthPrepError.UNKNOWN_HABIT)
-    val kept = prep.habits.filter { it.keep }.map { it.draft } + prep.added
+    val kept = preparedDrafts(prep)
     if (kept.isEmpty()) add(MonthPrepError.NO_HABITS)
     if (kept.any { validateHabitDraft(it).isNotEmpty() }) add(MonthPrepError.INVALID_HABIT)
     // Las altas que ya creó este mismo formulario (reintento) no chocan consigo mismas.

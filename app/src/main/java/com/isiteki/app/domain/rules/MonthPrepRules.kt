@@ -6,6 +6,7 @@ import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MonthPlan
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
+import kotlinx.datetime.yearMonth
 
 // Qué escribe `LISTO` en «Prepara el mes» y con qué se abre el formulario (D-031). Funciones puras:
 // `today` siempre es parámetro.
@@ -161,3 +162,16 @@ fun monthPrepDraft(
         openedPreparedAt = plan?.preparedAtMillis,
     )
 }
+
+/** Hábitos que quedan tras `LISTO`: los que siguen ([MonthHabitChoice.keep]) y los nuevos. */
+fun preparedDrafts(prep: MonthPrep): List<HabitDraft> = prep.habits.filter { it.keep }.map { it.draft } + prep.added
+
+/** Contador de «Tus hábitos»: `5 hábitos · 3 h 10 min al día`, la misma cuenta del onboarding. */
+fun prepCounterText(prep: MonthPrep): String = "${habitsAndMinutes(preparedDrafts(prep))} al día"
+
+/** Más de [ONBOARDING_SUGGESTED_MAX_HABITS] hábitos: se avisa en gris, sin bloquear `LISTO`. */
+fun isPrepCrowded(prep: MonthPrep): Boolean = preparedDrafts(prep).size > ONBOARDING_SUGGESTED_MAX_HABITS
+
+/** Mantra que se sugiere (en gris) al preparar: el del mes en curso de [today], si tiene. */
+fun mantraSuggestion(plans: Collection<MonthPlan>, today: LocalDate): String? =
+    plans.firstOrNull { it.month == today.yearMonth }?.mantra

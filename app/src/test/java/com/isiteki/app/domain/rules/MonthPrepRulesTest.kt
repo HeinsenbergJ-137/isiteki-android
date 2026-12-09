@@ -214,4 +214,25 @@ class MonthPrepRulesTest {
         // Fuera del 25 al 7 no hay formulario.
         assertThat(monthPrepDraft(jan2027, listOf(weekly), plan, dec(20), null)).isNull()
     }
+
+    // ---- Contador y sugerencia de la pantalla ----
+
+    @Test
+    fun `el contador suma los que siguen y los nuevos y avisa con mas de 6`() {
+        val out = MonthHabitChoice("x", keep = false, draft = draftOf(train, dec(26)))
+        val five = List(5) { NEW_HABIT_DEFAULTS.copy(name = "H$it", minutes = 30) }
+        val p = prep(keep(train), out, added = five)
+        assertThat(preparedDrafts(p)).hasSize(6)
+        assertThat(prepCounterText(p)).isEqualTo("6 hábitos · 3 h al día")
+        assertThat(isPrepCrowded(p)).isFalse()
+        assertThat(isPrepCrowded(p.copy(added = five + NEW_HABIT_DEFAULTS.copy(name = "H6")))).isTrue()
+        assertThat(prepCounterText(prep(out))).isEqualTo("0 hábitos · 0 min al día")
+    }
+
+    @Test
+    fun `el mantra sugerido es el del mes en curso`() {
+        val plans = listOf(MonthPlan(YearMonth(2026, 12), mantra = "Una cosa a la vez."))
+        assertThat(mantraSuggestion(plans, dec(26))).isEqualTo("Una cosa a la vez.")
+        assertThat(mantraSuggestion(plans, jan1)).isNull()
+    }
 }
