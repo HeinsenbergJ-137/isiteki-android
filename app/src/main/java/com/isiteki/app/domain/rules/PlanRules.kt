@@ -162,3 +162,27 @@ fun offersPlanTomorrow(
     items: Collection<HabitWithSchedules>,
     plannedDates: Set<LocalDate>,
 ): Boolean = now >= eveningTime && needsPlan(tomorrow, dueOn(items, tomorrow), plannedDates)
+
+/**
+ * Lo que un día tiene para [habit] según su [plan] (D-028), listo para los controles del plan y de
+ * «Solo hoy»: hora y minutos efectivos, si cambian respecto al hábito, los minutos admitidos y si
+ * está quitado.
+ */
+data class DaySetting(
+    val time: LocalTime?,
+    val timeChanged: Boolean,
+    val minutes: Int,
+    val minutesChanged: Boolean,
+    val minutesOptions: List<Int>,
+    val skipped: Boolean,
+)
+
+/** [DaySetting] de [habit] con [plan] (`null` = sin plan ese día). */
+fun daySetting(habit: Habit, plan: DayPlan?): DaySetting = DaySetting(
+    time = effectiveTime(habit, plan),
+    timeChanged = isTimeChanged(habit, plan),
+    minutes = effectiveMinutes(habit, plan),
+    minutesChanged = isMinutesChanged(habit, plan),
+    minutesOptions = dayMinutesRange(habit).toList(),
+    skipped = isSkipped(plan),
+)

@@ -55,6 +55,14 @@ class PlanDayRulesTest {
         assertThat(isMinutesChanged(h, null)).isFalse()
     }
 
+    @Test
+    fun `el ajuste del dia junta hora, minutos, limites y quitado`() {
+        val h = habit(minutes = 10).at(seven).habit
+        assertThat(daySetting(h, null)).isEqualTo(DaySetting(seven, false, 10, false, listOf(5, 10, 15, 20), false))
+        val s = daySetting(h, DayPlan("h1", today, startTime = nine, minutes = 20, skipped = true))
+        assertThat(s).isEqualTo(DaySetting(nine, true, 20, true, listOf(5, 10, 15, 20), true))
+    }
+
     // ---- Avisos del día ----
 
     @Test
