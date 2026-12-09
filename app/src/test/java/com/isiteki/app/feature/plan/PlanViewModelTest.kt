@@ -177,4 +177,21 @@ class PlanViewModelTest {
         vm.done()
         assertThat(vm.state.value.finished).isEqualTo("Día planificado.")
     }
+
+    @Test
+    fun `quitar un habito que se registro con el plan abierto se rechaza y lo devuelve`() = runTest(dispatcher) {
+        // Codex F2: «quitar» en el borrador, HECHO desde un aviso y después LISTO.
+        val (train, _) = seed()
+        val vm = plan()
+        collect(vm.state)
+        vm.toggleSkip(train)
+        repos.log.setDone(train, dec(9), true)
+        vm.done()
+        assertThat(vm.state.value.error).isEqualTo("Ya está hecho: no se quita. Vuelve a tocar LISTO.")
+        assertThat(db.plans.value).isEmpty()
+        assertThat(vm.state.value.rows.single().setting.skipped).isFalse()
+        vm.done()
+        assertThat(vm.state.value.finished).isEqualTo("Día planificado.")
+        assertThat(repos.plan.observePlans().first()).isEmpty()
+    }
 }

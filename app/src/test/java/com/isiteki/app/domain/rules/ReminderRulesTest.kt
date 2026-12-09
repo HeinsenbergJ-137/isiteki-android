@@ -30,12 +30,15 @@ class ReminderRulesTest {
     private fun at(date: LocalDate, hour: Int, minute: Int = 0, zone: TimeZone = madrid): Instant =
         LocalDateTime(date, LocalTime(hour, minute)).toInstant(zone)
 
-    /** Todo al día: ayer revisado y hoy y mañana planificados, para aislar lo que se prueba. */
+    /**
+     * Todo al día para el 9: revisado hasta el 8 (un día revisado queda cerrado y no avisa) y todo
+     * planificado, para aislar lo que se prueba.
+     */
     private fun input(
         habits: List<HabitWithSchedules> = listOf(train, read),
         plans: List<DayPlan> = emptyList(),
         logs: List<com.isiteki.app.domain.model.HabitLog> = emptyList(),
-        reviews: List<com.isiteki.app.domain.model.MorningReview> = (1..20).map { review(dec(it)) } + review(NOV30),
+        reviews: List<com.isiteki.app.domain.model.MorningReview> = (1..8).map { review(dec(it)) } + review(NOV30),
         settings: ReminderSettings = ReminderSettings(plannedDates = (1..21).map { dec(it) }.toSet()),
         profile: Profile? = this.profile,
     ) = ReminderInput(profile, habits, plans, logs, reviews, settings)
@@ -115,12 +118,22 @@ class ReminderRulesTest {
         assertThat(habitRemindersOn(dec(9), madrid, on)).hasSize(habitAlarmCount(on.habits, on.plans, on.logs, dec(9), true))
     }
 
+    @Test
+    fun `un dia cerrado por la revision no avisa aunque el reloj retroceda`() {
+        // Codex F3: la revisión del 9 se confirmó el 10 y el reloj vuelve al 9.
+        val closed = input(reviews = (1..9).map { review(dec(it)) })
+        assertThat(remindersOn(dec(9), madrid, closed)).isEmpty()
+        assertThat(habitRemindersOn(dec(9), madrid, closed)).isEmpty()
+        assertThat(upcomingReminders(at(dec(9), 6), madrid, closed).map { it.date }).doesNotContain(dec(9))
+        assertThat(ids(habitRemindersOn(dec(10), madrid, closed))).containsExactly("habit|train|2026-12-10")
+    }
+
     // ---- Ventana de 36 h ----
 
     @Test
     fun `la ventana cruza la medianoche y llega hasta 36 h despues`() {
         val late = timed(habit("late"), LocalTime(23, 30))
-        val quiet = ReminderSettings(evening = false, plannedDates = (1..21).map { dec(it) }.toSet())
+        val quiet = ReminderSettings(morning = false, evening = false)
         val list = upcomingReminders(at(dec(9), 23), madrid, input(habits = listOf(train, late), settings = quiet))
         assertThat(ids(list)).containsExactly(
             "habit|late|2026-12-09",

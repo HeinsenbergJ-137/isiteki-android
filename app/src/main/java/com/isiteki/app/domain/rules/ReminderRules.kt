@@ -112,17 +112,24 @@ fun remindersBetween(from: Instant, to: Instant, zone: TimeZone, input: Reminder
  * comprueba contra esta lista: si su id ya no está (hábito registrado, revisión hecha), no se muestra.
  */
 fun remindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): List<Reminder> {
-    if (input.profile == null) return emptyList()
+    if (input.profile == null || isClosedByReview(date, input)) return emptyList()
     return habitRemindersOn(date, zone, input) + listOfNotNull(morningReminderOn(date, zone, input), eveningReminderOn(date, zone, input))
 }
 
 /**
+ * Si una revisión confirmada ya cerró [date] (D-003): ese día no avisa de nada, aunque el reloj
+ * retroceda (zona horaria o fecha simulada), porque `HECHO` sería rechazado.
+ */
+fun isClosedByReview(date: LocalDate, input: ReminderInput): Boolean = input.reviews.any { it.reviewedDate == date }
+
+/**
  * Avisos de hábito de [date] (D-028, D-029): uno a la hora efectiva de cada hábito que toca ese día,
- * no está quitado y aún no está registrado. Ninguno si `Avisos de hábitos` está apagado. Son los
+ * no está quitado y aún no está registrado. Ninguno si `Avisos de hábitos` está apagado o si el día
+ * ya está cerrado por una revisión ([isClosedByReview]). Son los
  * mismos que cuenta [habitAlarmCount].
  */
 fun habitRemindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): List<Reminder> {
-    if (!input.settings.habitAlarms) return emptyList()
+    if (!input.settings.habitAlarms || isClosedByReview(date, input)) return emptyList()
     val plans = input.plans.filter { it.localDate == date }.associateBy { it.habitId }
     val logged = input.logs.filter { it.localDate == date }.map { it.habitId }.toSet()
     return dueOn(input.habits, date).mapNotNull { item ->

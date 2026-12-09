@@ -119,7 +119,16 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     }
 
     val dayPlanRepository: DayPlanRepository by lazy {
-        RoomDayPlanRepository(database.habitDao(), database.habitScheduleDao(), database.habitDayPlanDao(), tx, dateProvider)
+        RoomDayPlanRepository(
+            database.profileDao(),
+            database.habitDao(),
+            database.habitScheduleDao(),
+            database.habitLogDao(),
+            database.morningReviewDao(),
+            database.habitDayPlanDao(),
+            tx,
+            dateProvider,
+        )
     }
 
     val journalRepository: JournalRepository by lazy {

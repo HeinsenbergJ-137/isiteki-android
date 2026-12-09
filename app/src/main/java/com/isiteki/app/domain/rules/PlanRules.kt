@@ -70,14 +70,33 @@ enum class PlanCheck {
 
     /** Minutos fuera de [dayMinutesRange]. */
     MINUTES_OUT_OF_RANGE,
+
+    /** Una revisión confirmada ya cerró ese día (D-003): manda sobre el reloj, también si retrocede. */
+    CLOSED,
+
+    /** Se quiere quitar un hábito ya registrado ese día: lo registrado no se quita (D-028). */
+    LOGGED,
 }
 
-/** Si se puede guardar [plan] para [item] visto desde [today] (D-028). */
-fun checkPlan(item: HabitWithSchedules, plan: DayPlan, today: LocalDate): PlanCheck = when {
+/**
+ * Si se puede guardar [plan] para [item] visto desde [today] (D-028).
+ *
+ * @param reviewed días cerrados por una revisión confirmada (como en `checkLog`).
+ * @param logged el hábito ya tiene un registro activo ese día.
+ */
+fun checkPlan(
+    item: HabitWithSchedules,
+    plan: DayPlan,
+    today: LocalDate,
+    reviewed: Set<LocalDate> = emptySet(),
+    logged: Boolean = false,
+): PlanCheck = when {
     plan.localDate < today -> PlanCheck.PAST
     !isPlannableDate(plan.localDate, today) -> PlanCheck.TOO_FAR
+    plan.localDate in reviewed -> PlanCheck.CLOSED
     !isDueOn(item, plan.localDate) -> PlanCheck.NOT_DUE
     plan.minutes != null && !isValidDayMinutes(item.habit, plan.minutes) -> PlanCheck.MINUTES_OUT_OF_RANGE
+    plan.skipped && logged -> PlanCheck.LOGGED
     else -> PlanCheck.OK
 }
 

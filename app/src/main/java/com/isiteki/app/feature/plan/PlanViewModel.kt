@@ -9,6 +9,7 @@ import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.PlanResult
+import com.isiteki.app.domain.rules.PlanCheck
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.DaySetting
 import com.isiteki.app.domain.rules.agendaOrder
@@ -129,6 +130,18 @@ class PlanViewModel(
         draft.update { d -> d?.plus(habitId to change(d[habitId] ?: DayPlan(habitId, target), habit)) }
     }
 
+    /**
+     * Texto de un `LISTO` rechazado. Si el hábito se registró mientras el plan estaba abierto (botón
+     * `HECHO` de un aviso), el borrador lo devuelve a la lista: lo registrado no se quita.
+     */
+    private fun rejectedError(result: PlanResult): String {
+        val logged = result is PlanResult.Rejected && result.reason == PlanCheck.LOGGED
+        if (!logged) return "No se pudo guardar el plan. Revisa y vuelve a tocar."
+        result as PlanResult.Rejected
+        draft.update { d -> d?.get(result.habitId)?.let { d + (result.habitId to it.copy(skipped = false)) } ?: d }
+        return "Ya está hecho: no se quita. Vuelve a tocar LISTO."
+    }
+
     /** `LISTO`: guarda solo lo que cambió, en una transacción, y marca el día como planificado. */
     fun done() {
         // Guarda síncrona: un doble toque no guarda dos veces.
@@ -141,7 +154,7 @@ class PlanViewModel(
             try {
                 val result = if (changed.isEmpty()) PlanResult.Ok else plans.saveAll(changed)
                 if (result != PlanResult.Ok) {
-                    status.value = Status(error = "No se pudo guardar el plan. Revisa y vuelve a tocar.")
+                    status.value = Status(error = rejectedError(result))
                     return@launch
                 }
                 val prefs = settings.observe().first()

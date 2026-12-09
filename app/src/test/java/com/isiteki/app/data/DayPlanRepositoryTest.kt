@@ -84,6 +84,43 @@ class DayPlanRepositoryTest {
     }
 
     @Test
+    fun `no se puede quitar un habito ya registrado ese dia`() = runTest {
+        // Codex F2: el registro llega antes que el borrador que lo quita.
+        val h = setUp()
+        repos.log.setDone(h, dec(9), done = true)
+        val other = DayPlan(h, dec(10), skipped = true)
+        assertThat(repos.plan.saveAll(listOf(other, DayPlan(h, dec(9), skipped = true))))
+            .isEqualTo(PlanResult.Rejected(h, PlanCheck.LOGGED))
+        assertThat(db.plans.value).isEmpty()
+        // Cambiar la hora o los minutos de un registrado sí vale; desmarcado, se puede quitar.
+        assertThat(repos.plan.save(DayPlan(h, dec(9), minutes = 45))).isEqualTo(PlanResult.Ok)
+        repos.log.setDone(h, dec(9), done = false)
+        assertThat(repos.plan.save(DayPlan(h, dec(9), skipped = true))).isEqualTo(PlanResult.Ok)
+    }
+
+    @Test
+    fun `un dia cerrado por la revision no se planifica aunque el reloj retroceda`() = runTest {
+        // Codex F3: el miércoles se confirma la revisión del martes; el reloj vuelve al martes.
+        val h = setUp()
+        dates.set(dec(10))
+        val review = ReviewDraft(dec(9), emptySet(), emptySet(), sleepHours = null, memorableMoment = null)
+        assertThat(repos.review.confirm(review)).isEqualTo(ReviewResult.Ok)
+        dates.set(dec(9))
+        assertThat(repos.plan.save(DayPlan(h, dec(9), minutes = 45))).isEqualTo(PlanResult.Rejected(h, PlanCheck.CLOSED))
+        assertThat(repos.plan.save(DayPlan(h, dec(10), minutes = 45))).isEqualTo(PlanResult.Ok)
+    }
+
+    @Test
+    fun `si la medianoche cae a mitad del lote no se escribe nada`() = runTest {
+        // Codex F3: el lote empieza el 9 y termina el 10, con el plan del 9 ya en el pasado.
+        val h = setUp()
+        val batch = listOf(DayPlan(h, dec(9), minutes = 45), DayPlan(h, dec(10), minutes = 20))
+        dates.advanceAfterReads(1, dec(10))
+        assertThat(repos.plan.saveAll(batch)).isEqualTo(PlanResult.Rejected(h, PlanCheck.PAST))
+        assertThat(db.plans.value).isEmpty()
+    }
+
+    @Test
     fun `el registro congela los minutos del dia`() = runTest {
         val h = setUp()
         repos.plan.save(DayPlan(h, dec(9), minutes = 60))

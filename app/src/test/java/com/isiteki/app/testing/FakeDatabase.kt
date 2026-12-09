@@ -202,7 +202,7 @@ class FakeDatabase {
         log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
         review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
         journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao),
-        plan = RoomDayPlanRepository(habitDao, scheduleDao, planDao, tx, dates),
+        plan = RoomDayPlanRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
     )
 
     data class Repos(
