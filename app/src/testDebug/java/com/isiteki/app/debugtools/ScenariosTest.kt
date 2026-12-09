@@ -1,7 +1,9 @@
 package com.isiteki.app.debugtools
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitLog
+import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.domain.rules.DayCompletion
 import com.isiteki.app.domain.rules.DayStatus
@@ -16,8 +18,11 @@ import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.weekCompletion
 import com.isiteki.app.domain.rules.weekStart
 import com.isiteki.app.domain.rules.weeklyProgress
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 import org.junit.Test
 
 /** Cada escenario del modo prueba deja la racha, el récord, el escudo y el % de semana que promete (D-019). */
@@ -175,10 +180,46 @@ class ScenariosTest {
     @Test
     fun `todos los escenarios tienen id único y perfil Prueba nacido el 15-06-1995`() {
         assertThat(Scenarios.all.map { it.info.id }.toSet()).hasSize(Scenarios.all.size)
-        assertThat(Scenarios.all).hasSize(8)
+        assertThat(Scenarios.all).hasSize(9)
         Scenarios.all.mapNotNull { it.build(tuesday).profile }.forEach {
             assertThat(it.name).isEqualTo("Prueba")
             assertThat(it.birthDate).isEqualTo(LocalDate(1995, 6, 15))
+        }
+    }
+
+    @Test
+    fun `mes lleno - 6 habitos de los 3 tipos, racha 22, record 22, escudo libre y semana al 73`() {
+        listOf(tuesday, monday, sunday).forEach { real ->
+            val data = build(Scenarios.FULL_MONTH, real)
+            assertThat(data.today).isEqualTo(sunday)
+            assertThat(data.habits).hasSize(6)
+            assertThat(
+                data.habits.map {
+                    it.habit.type
+                }.toSet(),
+            ).containsExactly(HabitType.NON_NEGOTIABLE, HabitType.ASPIRATIONAL, HabitType.AVOID)
+            assertThat(data.habits.map { it.schedules.single().cadence is Cadence.TimesPerWeek }.toSet()).containsExactly(true, false)
+            progress(data).streak.let {
+                assertThat(it.current).isEqualTo(22)
+                assertThat(it.best).isEqualTo(22)
+                assertThat(it.shieldAvailable).isTrue()
+            }
+            val week = weekCompletion(data.habits, data.logs, weekStart(sunday))
+            assertThat(week.percent).isEqualTo(73)
+            assertThat(week.counts).isTrue()
+            // Con huecos: hay días fijos que tocaban sin registro, y hoy está sin marcar.
+            val start = weekStart(sunday).minus(28, DateTimeUnit.DAY)
+            val missing = data.habits.filter { isScheduled(it, start.plus(1, DateTimeUnit.DAY)) }
+                .count { h -> data.logs.none { it.habitId == h.habit.id && it.localDate == start.plus(1, DateTimeUnit.DAY) } }
+            assertThat(missing).isGreaterThan(0)
+            assertThat(data.logs.none { it.localDate == sunday }).isTrue()
+            // Sueño, lo mejor del día, mantra y objetivos, y un hábito quitado de un día.
+            assertThat(data.reviews.count { it.sleepHours != null }).isAtLeast(20)
+            assertThat(data.reviews.maxOf { it.reviewedDate }).isEqualTo(sunday.minus(2, DateTimeUnit.DAY))
+            assertThat(data.dayNotes).isNotEmpty()
+            assertThat(data.monthPlans.single().mantra).isEqualTo("Una cosa a la vez.")
+            assertThat(data.monthPlans.single().goals).hasSize(3)
+            assertThat(data.dayPlans.single().skipped).isTrue()
         }
     }
 }

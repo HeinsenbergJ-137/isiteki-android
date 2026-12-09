@@ -2,11 +2,14 @@ package com.isiteki.app.debugtools
 
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
+import com.isiteki.app.domain.model.DayNote
+import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.Habit
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitSchedule
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.model.MonthPlan
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.domain.repository.ScenarioInfo
 import com.isiteki.app.domain.rules.EVERY_DAY
@@ -44,6 +47,9 @@ data class ScenarioData(
     val habits: List<HabitWithSchedules> = emptyList(),
     val logs: List<HabitLog> = emptyList(),
     val reviews: List<MorningReview> = emptyList(),
+    val dayPlans: List<DayPlan> = emptyList(),
+    val dayNotes: List<DayNote> = emptyList(),
+    val monthPlans: List<MonthPlan> = emptyList(),
 )
 
 class Scenario(val info: ScenarioInfo, val build: (realToday: LocalDate) -> ScenarioData)
@@ -56,6 +62,7 @@ object Scenarios {
     const val WEEK_69 = "semana_69"
     const val PARTIAL_WEEK = "semana_parcial"
     const val FORGOTTEN_YESTERDAY = "ayer_olvidado"
+    const val FULL_MONTH = "mes_lleno"
     const val EMPTY = "vacio"
 
     val all: List<Scenario> = listOf(
@@ -77,6 +84,10 @@ object Scenarios {
         Scenario(
             ScenarioInfo(FORGOTTEN_YESTERDAY, "Ayer olvidado", "Hoy 2 de 4 y ayer 1 de 4: prueba la pestaña AYER."),
             ::forgottenYesterday,
+        ),
+        Scenario(
+            ScenarioInfo(FULL_MONTH, "Mes lleno", "Domingo: 6 hábitos, 5 semanas, sueño y lo mejor del día. Racha 22."),
+            ::fullMonth,
         ),
         Scenario(ScenarioInfo(EMPTY, "Vacío", "Sin perfil: se abre la configuración inicial."), {
             ScenarioData(today = it, profile = null)
@@ -180,7 +191,7 @@ private fun forgottenYesterday(realToday: LocalDate): ScenarioData {
 
 // --- Piezas -------------------------------------------------------------------------------------
 
-private val MONDAY_TO_SATURDAY: Cadence = Cadence.Days(DayOfWeek.entries.toSet() - DayOfWeek.SUNDAY)
+internal val MONDAY_TO_SATURDAY: Cadence = Cadence.Days(DayOfWeek.entries.toSet() - DayOfWeek.SUNDAY)
 
 private fun fourDaily(createdOn: LocalDate): List<HabitWithSchedules> = listOf(
     habit("Planificar el día", Area.MIND, 10, createdOn, EVERY_DAY, order = 0),
@@ -189,7 +200,15 @@ private fun fourDaily(createdOn: LocalDate): List<HabitWithSchedules> = listOf(
     habit("Llamar a casa", Area.FAMILY, 15, createdOn, EVERY_DAY, order = 3),
 )
 
-private fun habit(title: String, area: Area, minutes: Int, createdOn: LocalDate, cadence: Cadence, order: Int): HabitWithSchedules {
+internal fun habit(
+    title: String,
+    area: Area,
+    minutes: Int,
+    createdOn: LocalDate,
+    cadence: Cadence,
+    order: Int,
+    type: HabitType = HabitType.NON_NEGOTIABLE,
+): HabitWithSchedules {
     // Id estable por escenario: el escenario se reconstruye siempre igual.
     val id = "escenario-$order-${title.lowercase().replace(' ', '-')}"
     return HabitWithSchedules(
@@ -197,7 +216,7 @@ private fun habit(title: String, area: Area, minutes: Int, createdOn: LocalDate,
             id = id,
             title = title,
             area = area,
-            type = HabitType.NON_NEGOTIABLE,
+            type = type,
             minutes = minutes,
             createdOn = createdOn,
             sortOrder = order,
@@ -206,7 +225,7 @@ private fun habit(title: String, area: Area, minutes: Int, createdOn: LocalDate,
     )
 }
 
-private fun log(item: HabitWithSchedules, date: LocalDate) =
+internal fun log(item: HabitWithSchedules, date: LocalDate) =
     HabitLog(habitId = item.habit.id, localDate = date, minutes = item.habit.minutes, areaAtLog = item.habit.area)
 
 private fun allDone(habits: List<HabitWithSchedules>, days: ClosedRange<LocalDate>): List<HabitLog> {
@@ -219,8 +238,8 @@ private fun allDone(habits: List<HabitWithSchedules>, days: ClosedRange<LocalDat
     return logs
 }
 
-private fun sundayOf(date: LocalDate): LocalDate = weekStart(date).plusDays(6)
+internal fun sundayOf(date: LocalDate): LocalDate = weekStart(date).plusDays(6)
 
-private fun LocalDate.plusDays(n: Int): LocalDate = plus(n, DateTimeUnit.DAY)
+internal fun LocalDate.plusDays(n: Int): LocalDate = plus(n, DateTimeUnit.DAY)
 
-private fun LocalDate.minusDays(n: Int): LocalDate = minus(n, DateTimeUnit.DAY)
+internal fun LocalDate.minusDays(n: Int): LocalDate = minus(n, DateTimeUnit.DAY)

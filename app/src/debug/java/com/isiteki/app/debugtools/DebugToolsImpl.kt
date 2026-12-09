@@ -2,9 +2,12 @@ package com.isiteki.app.debugtools
 
 import android.content.Context
 import com.isiteki.app.AppContainer
+import com.isiteki.app.data.local.DayNoteEntity
+import com.isiteki.app.data.local.HabitDayPlanEntity
 import com.isiteki.app.data.local.HabitEntity
 import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.IsitekiDatabase
+import com.isiteki.app.data.local.MonthPlanEntity
 import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileEntity
 import com.isiteki.app.data.local.RoomTransactionRunner
@@ -15,6 +18,7 @@ import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.ScenarioInfo
 import com.isiteki.app.domain.rules.Reminder
+import com.isiteki.app.domain.rules.dayPlanId
 import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.domain.rules.nextDay
 import com.isiteki.app.domain.rules.randomId
@@ -152,6 +156,7 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
                 ),
             )
         }
+        writeMonthData(database, data)
         data.reviews.forEach {
             database.morningReviewDao().upsert(
                 MorningReviewEntity(
@@ -164,6 +169,26 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
             )
         }
     }
+}
+
+/** Planes del día, «lo mejor del día» y planes del mes del escenario (Fase 6). */
+private suspend fun writeMonthData(database: IsitekiDatabase, data: ScenarioData) {
+    data.dayPlans.forEach {
+        database.habitDayPlanDao().upsert(
+            HabitDayPlanEntity(
+                id = dayPlanId(it.habitId, it.localDate),
+                habitId = it.habitId,
+                localDate = it.localDate,
+                startTime = it.startTime,
+                clearTime = it.clearTime,
+                minutes = it.minutes,
+                skipped = it.skipped,
+                sync = SyncColumns.new(millisAtNoon(it.localDate)),
+            ),
+        )
+    }
+    data.dayNotes.forEach { database.dayNoteDao().upsert(DayNoteEntity(it.date, it.bestOfDay)) }
+    data.monthPlans.forEach { database.monthPlanDao().upsert(MonthPlanEntity.of(it)) }
 }
 
 private fun millisAtNoon(date: LocalDate): Long =
