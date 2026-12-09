@@ -1,4 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Isiteki</string>
+
+    <!-- Avisos (D-029). Los textos de cada aviso salen de domain/rules/ReminderRules.kt. -->
+    <string name="channel_habits">Hábitos</string>
+    <string name="channel_habits_description">A la hora de cada hábito.</string>
+    <string name="channel_routine">Rutina</string>
+    <string name="channel_routine_description">Revisión de la mañana y aviso de la noche.</string>
+    <string name="reminder_action_done">HECHO</string>
+    <string name="reminder_action_snooze">+10 MIN</string>
 </resources>

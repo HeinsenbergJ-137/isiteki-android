@@ -17,6 +17,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -37,9 +38,18 @@ import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.JetBrainsMono
 
-/** Cáscara de la app: recorre el registro `Features` para los destinos y las pestañas. */
+/**
+ * Cáscara de la app: recorre el registro `Features` para los destinos y las pestañas.
+ *
+ * @param openRoute pantalla que pide abrir una notificación de aviso (D-029): se abre encima de Hoy
+ * y se avisa con [onRouteOpened].
+ */
 @Composable
-fun IsitekiNavHost(rootViewModel: RootViewModel = viewModel(factory = RootViewModel.Factory)) {
+fun IsitekiNavHost(
+    openRoute: String? = null,
+    onRouteOpened: () -> Unit = {},
+    rootViewModel: RootViewModel = viewModel(factory = RootViewModel.Factory),
+) {
     val rootState by rootViewModel.state.collectAsStateWithLifecycle()
     if (rootState == RootState.LOADING) {
         // Fondo negro mientras se lee el perfil: sin parpadeo de la pantalla equivocada.
@@ -49,7 +59,7 @@ fun IsitekiNavHost(rootViewModel: RootViewModel = viewModel(factory = RootViewMo
     // La ruta inicial se decide una sola vez; después manda la navegación.
     val start = remember { if (rootState == RootState.READY) Routes.TODAY else Routes.ONBOARDING }
     val banner by rootViewModel.testBanner.collectAsStateWithLifecycle()
-    IsitekiScaffold(startDestination = start, testBanner = banner)
+    IsitekiScaffold(startDestination = start, testBanner = banner, openRoute = openRoute, onRouteOpened = onRouteOpened)
 }
 
 /**
@@ -79,6 +89,8 @@ private fun TestModeBanner(text: String) {
 private fun IsitekiScaffold(
     startDestination: String,
     testBanner: String?,
+    openRoute: String?,
+    onRouteOpened: () -> Unit,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
@@ -114,6 +126,15 @@ private fun IsitekiScaffold(
         ) {
             Features.forEach { it.register(this, navigator) }
         }
+    }
+
+    LaunchedEffect(openRoute) {
+        val route = openRoute ?: return@LaunchedEffect
+        // Sin perfil (onboarding) no hay avisos que abrir.
+        if (startDestination == Routes.TODAY) {
+            if (route == Routes.TODAY) navigator.backTo(Routes.TODAY) else navigator.open(route)
+        }
+        onRouteOpened()
     }
 }
 

@@ -5,6 +5,7 @@ import android.app.Application
 import android.content.Intent
 import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.mode.DataModeStore
+import kotlinx.coroutines.Job
 
 class IsitekiApp : Application() {
     /**
@@ -16,6 +17,9 @@ class IsitekiApp : Application() {
 
     lateinit var container: AppContainer
         private set
+
+    /** Vigilancia de los avisos (D-029) del contenedor activo; la del otro modo se cancela al cambiar. */
+    private var reminders: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -43,9 +47,15 @@ class IsitekiApp : Application() {
         activity.finish()
     }
 
+    /**
+     * Activa el contenedor de [mode] y sus avisos: los del otro modo dejan de vigilarse y la primera
+     * reprogramación cancela sus alarmas (los ids programados son comunes a los dos modos, D-019).
+     */
     private fun select(mode: DataMode) {
         container = containers.getOrPut(mode) {
             AppContainer(this, mode).also { created -> Features.forEach { it.onAppStart(created) } }
         }
+        reminders?.cancel()
+        reminders = container.startReminders()
     }
 }
