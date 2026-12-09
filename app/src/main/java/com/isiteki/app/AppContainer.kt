@@ -6,37 +6,61 @@ import androidx.lifecycle.viewmodel.CreationExtras
 import com.isiteki.app.data.local.IsitekiDatabase
 import com.isiteki.app.data.local.RoomTransactionRunner
 import com.isiteki.app.data.local.TransactionRunner
+import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.preferences.PreferencesStore
 import com.isiteki.app.data.preferences.isitekiDataStore
+import com.isiteki.app.data.preferences.isitekiTestDataStore
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.time.SystemDateProvider
+import com.isiteki.app.debugtools.createDebugTools
+import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.domain.repository.SettingsRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
 
 /**
  * Contenedor de dependencias manual (sin Hilt ni Koin). Todo se crea de forma perezosa.
  * Los ViewModels solo ven las interfaces de `domain.repository`.
  */
-class AppContainer(context: Context) {
+class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     private val appContext = context.applicationContext
 
-    /** Ámbito de la app: vive tanto como el proceso. */
+    /** Ámbito de la app: vive tanto como el proceso (hay como mucho un contenedor por modo). */
     val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    val database: IsitekiDatabase by lazy { IsitekiDatabase.build(appContext) }
-    val preferences: PreferencesStore by lazy { PreferencesStore(appContext.isitekiDataStore) }
+    /** Base del modo activo: la real o la de prueba (D-019), nunca las dos. */
+    val database: IsitekiDatabase by lazy { IsitekiDatabase.build(appContext, mode.databaseName) }
+    val preferences: PreferencesStore by lazy {
+        PreferencesStore(if (mode == DataMode.TEST) appContext.isitekiTestDataStore else appContext.isitekiDataStore)
+    }
 
-    val dateProvider: SystemDateProvider by lazy { SystemDateProvider(appScope) }
+    /** Ajustes locales (modo duro, pistas vistas): la misma instancia de DataStore que [preferences]. */
+    val settingsRepository: SettingsRepository get() = preferences
+
+    val dateProvider: SystemDateProvider by lazy {
+        if (mode == DataMode.TEST) {
+            // Se lee una vez al crear el contenedor, para que «hoy» nunca se vea sin simular.
+            val offset = runBlocking { preferences.simulatedOffsetDays.first() }
+            SystemDateProvider(appScope, allowOffset = true, initialOffsetDays = offset)
+        } else {
+            SystemDateProvider(appScope)
+        }
+    }
+
+    /** Herramientas de DEPURACIÓN: solo en la compilación debug, `null` en release. */
+    val debugTools: DebugTools? by lazy { createDebugTools(this, appContext) }
     private val tx: TransactionRunner by lazy { RoomTransactionRunner(database) }
 
     val profileRepository: ProfileRepository by lazy {

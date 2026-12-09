@@ -1,10 +1,63 @@
 package com.isiteki.app.data.local
 
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 // Migraciones de Room (ARCHITECTURE.md §5.1). Cada subida de `IsitekiDatabase.VERSION` añade aquí
 // su migración (o una AutoMigration en @Database si el cambio es solo aditivo) y su caso en
-// `MigrationTest`. Una migración publicada no se edita: se corrige con otra.
+// `MigrationTest`. Una migración publicada no se edita: se corrige con otra. No hay ningún borrado
+// automático: una versión sin migración hace fallar la apertura (D-012, D-021).
 
-/** Todas las migraciones manuales, en orden de versión. Vacío: el esquema sigue en la versión 2. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf()
+/**
+ * v2 → v3 (D-021, sustituye a D-017): la v2 solo tenía datos de prueba con XP y áreas antiguas, sin
+ * equivalencia con los minutos y las áreas nuevas. Se vacían y recrean las 5 tablas con el esquema
+ * de la v3 (copiado de `schemas/.../3.json`). Es explícita: nada se borra sin que esté escrito aquí.
+ */
+val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Hijas antes que padres, por las claves foráneas.
+        listOf("habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles")
+            .forEach { db.execSQL("DROP TABLE IF EXISTS `$it`") }
+        V3_SCHEMA.forEach(db::execSQL)
+    }
+}
+
+/** Esquema completo de la v3, tal cual lo exportó Room. Solo lo usa [MIGRATION_2_3]. */
+private val V3_SCHEMA = listOf(
+    "CREATE TABLE IF NOT EXISTS `profiles` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `start_date` TEXT NOT NULL, `review_time` TEXT NOT NULL, `birth_date` TEXT NOT NULL, `life_horizon_years` INTEGER NOT NULL, `remote_user_id` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+    "CREATE INDEX IF NOT EXISTS `index_profiles_sync_status` ON `profiles` (`sync_status`)",
+    "CREATE TABLE IF NOT EXISTS `habits` (`id` TEXT NOT NULL, `profile_id` TEXT NOT NULL, `title` TEXT NOT NULL, `area` TEXT NOT NULL, `type` TEXT NOT NULL, `minutes` INTEGER NOT NULL, `template_key` TEXT, `sort_order` INTEGER NOT NULL, `created_on` TEXT NOT NULL, `archived_on` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`profile_id`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+    "CREATE INDEX IF NOT EXISTS `index_habits_profile_id` ON `habits` (`profile_id`)",
+    "CREATE INDEX IF NOT EXISTS `index_habits_sync_status` ON `habits` (`sync_status`)",
+    "CREATE TABLE IF NOT EXISTS `habit_schedules` (`id` TEXT NOT NULL, `habit_id` TEXT NOT NULL, `effective_from` TEXT NOT NULL, `days_of_week` TEXT NOT NULL, `times_per_week` INTEGER, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`habit_id`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `index_habit_schedules_habit_id_effective_from` ON `habit_schedules` (`habit_id`, `effective_from`)",
+    "CREATE INDEX IF NOT EXISTS `index_habit_schedules_sync_status` ON `habit_schedules` (`sync_status`)",
+    "CREATE TABLE IF NOT EXISTS `habit_logs` (`id` TEXT NOT NULL, `habit_id` TEXT NOT NULL, `local_date` TEXT NOT NULL, `minutes` INTEGER NOT NULL, `area_at_log` TEXT NOT NULL, `logged_from_review` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`habit_id`) REFERENCES `habits`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `index_habit_logs_habit_id_local_date` ON `habit_logs` (`habit_id`, `local_date`)",
+    "CREATE INDEX IF NOT EXISTS `index_habit_logs_local_date` ON `habit_logs` (`local_date`)",
+    "CREATE INDEX IF NOT EXISTS `index_habit_logs_sync_status` ON `habit_logs` (`sync_status`)",
+    "CREATE TABLE IF NOT EXISTS `morning_reviews` (`id` TEXT NOT NULL, `profile_id` TEXT NOT NULL, `local_date` TEXT NOT NULL, `sleep_hours` REAL, `memorable_moment` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`profile_id`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+    "CREATE UNIQUE INDEX IF NOT EXISTS `index_morning_reviews_profile_id_local_date` ON `morning_reviews` (`profile_id`, `local_date`)",
+    "CREATE INDEX IF NOT EXISTS `index_morning_reviews_sync_status` ON `morning_reviews` (`sync_status`)",
+)
+
+/**
+ * v3 → v4 (D-019): la fecha de nacimiento pasa a ser opcional. SQLite no cambia la nulabilidad de
+ * una columna: se recrea `profiles` copiando todas las filas, como hace Room en sus AutoMigration.
+ */
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `_new_profiles` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `start_date` TEXT NOT NULL, `review_time` TEXT NOT NULL, `birth_date` TEXT, `life_horizon_years` INTEGER NOT NULL, `remote_user_id` TEXT, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "INSERT INTO `_new_profiles` (`id`, `name`, `start_date`, `review_time`, `birth_date`, `life_horizon_years`, `remote_user_id`, `created_at`, `updated_at`, `server_revision`, `sync_status`, `is_deleted`) SELECT `id`, `name`, `start_date`, `review_time`, `birth_date`, `life_horizon_years`, `remote_user_id`, `created_at`, `updated_at`, `server_revision`, `sync_status`, `is_deleted` FROM `profiles`",
+        )
+        db.execSQL("DROP TABLE `profiles`")
+        db.execSQL("ALTER TABLE `_new_profiles` RENAME TO `profiles`")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_profiles_sync_status` ON `profiles` (`sync_status`)")
+    }
+}
+
+/** Todas las migraciones manuales, en orden de versión. */
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4)

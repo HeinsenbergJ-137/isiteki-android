@@ -6,8 +6,10 @@ import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.testing.EVERY_DAY
 import com.isiteki.app.testing.NOV30
 import com.isiteki.app.testing.WEEKDAYS
+import com.isiteki.app.testing.daysOfWeek
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.habit
+import com.isiteki.app.testing.reschedule
 import com.isiteki.app.testing.review
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
@@ -146,8 +148,8 @@ class ScheduleAndReviewRulesTest {
     private val validInput = OnboardingInput(
         name = "Neo",
         reviewTime = LocalTime(7, 30),
-        mainHabit = CustomHabitInput("Entrenar 20 min", Area.HEALTH, HabitType.NON_NEGOTIABLE),
-        templateKeys = setOf("time_3_priorities", "time_no_social_wake"),
+        mainHabit = CustomHabitInput("Entrenar 20 min", Area.BODY, HabitType.NON_NEGOTIABLE),
+        templateKeys = setOf("mind_plan_day", "mind_no_screens"),
     )
 
     @Test
@@ -156,8 +158,8 @@ class ScheduleAndReviewRulesTest {
         val habits = habitsToCreate(validInput)
         assertThat(habits.map { it.title }).containsExactly(
             "Entrenar 20 min",
-            "Definir las 3 prioridades del día",
-            "Sin redes sociales la 1.ª hora despierto",
+            "Planificar el día",
+            "Pantallas después de las 23:00",
         ).inOrder()
         assertThat(habits.first().templateKey).isNull()
     }
@@ -173,16 +175,16 @@ class ScheduleAndReviewRulesTest {
         val all = HabitTemplates.map { it.key }.toSet()
         assertThat(validateOnboarding(validInput.copy(templateKeys = all)))
             .contains(OnboardingError.TOO_MANY_HABITS)
-        val dup = validInput.copy(mainHabit = validInput.mainHabit.copy(title = "leer 10 PÁGINAS"), templateKeys = setOf("study_read"))
+        val dup = validInput.copy(mainHabit = validInput.mainHabit.copy(title = "leer 20 MIN"), templateKeys = setOf("mind_read"))
         assertThat(validateOnboarding(dup)).contains(OnboardingError.DUPLICATE_TITLE)
         assertThat(validateOnboarding(validInput.copy(templateKeys = setOf("nope"))))
             .contains(OnboardingError.UNKNOWN_TEMPLATE)
     }
 
     @Test
-    fun `el catalogo incluye habitos accionables de Tiempo`() {
-        val time = HabitTemplates.filter { it.area == Area.TIME }
-        assertThat(time.map { it.type }).containsAtLeast(HabitType.NON_NEGOTIABLE, HabitType.AVOID)
+    fun `el catalogo incluye habitos accionables de Mente`() {
+        val mind = HabitTemplates.filter { it.area == Area.MIND }
+        assertThat(mind.map { it.type }).containsAtLeast(HabitType.NON_NEGOTIABLE, HabitType.AVOID)
         assertThat(HabitTemplates.map { it.key }.toSet()).hasSize(HabitTemplates.size)
     }
 

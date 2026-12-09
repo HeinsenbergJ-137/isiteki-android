@@ -9,7 +9,7 @@ import kotlinx.datetime.LocalDate
 /** Todo el progreso del personaje visto desde [today]. */
 data class ProgressSnapshot(
     val today: LocalDate,
-    val totalXp: Int,
+    val totalMinutes: Long,
     val global: LevelInfo,
     val areas: Map<Area, LevelInfo>,
     val streak: StreakInfo,
@@ -18,8 +18,8 @@ data class ProgressSnapshot(
 ) {
     /**
      * Estado de [date] para la racha. Distingue pendiente (abierto, sin registros) de fallado
-     * (cerrado, programado, sin registros). Antes del primer registro no hay racha que salvar,
-     * así que un día cerrado y fallado es [DayStatus.MISSED].
+     * (cerrado, con algo que hacer, sin registros). Antes del primer registro no hay racha que
+     * salvar, así que un día cerrado y fallado es [DayStatus.MISSED].
      */
     fun statusOf(date: LocalDate): DayStatus = streak.statuses[date] ?: when {
         date > today -> DayStatus.PENDING // el futuro nunca está fallado
@@ -30,8 +30,11 @@ data class ProgressSnapshot(
 }
 
 /**
- * Combina hábitos, registros y revisiones en nivel global, niveles por área y racha. Los registros
- * con fecha posterior a [today] no cuentan hasta su día (D-011, ver [earnedLogs]).
+ * Combina hábitos, registros y revisiones en horas, nivel global, niveles por área y racha. Los
+ * registros con fecha posterior a [today] no cuentan hasta su día (D-011, ver [earnedLogs]).
+ * Un día con hábitos de días fijos y sin registros es un fallo. Los de «N veces por semana» no
+ * están programados ningún día concreto (Fase 3, §1.4): un día solo con ellos es neutro, aunque un
+ * registro suyo sí suma a la racha.
  */
 fun computeProgress(
     habits: List<HabitWithSchedules>,
@@ -41,11 +44,11 @@ fun computeProgress(
 ): ProgressSnapshot {
     val reviewedDates = reviews.map { it.reviewedDate }.toSet()
     val earned = earnedLogs(logs, today)
-    val total = totalXp(earned)
+    val total = totalMinutes(earned)
     return ProgressSnapshot(
         today = today,
-        totalXp = total,
-        global = levelFromXp(total),
+        totalMinutes = total,
+        global = levelFor(total, LevelCurve.GLOBAL),
         areas = areaLevels(logs, today),
         streak = computeStreak(
             completionDates = earned.map { it.localDate },

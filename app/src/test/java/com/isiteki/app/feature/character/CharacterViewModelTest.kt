@@ -41,7 +41,7 @@ class CharacterViewModelTest {
             OnboardingInput(
                 "Neo",
                 LocalTime(7, 30),
-                CustomHabitInput("Definir 3 prioridades", Area.TIME, HabitType.NON_NEGOTIABLE),
+                CustomHabitInput("Definir 3 prioridades", Area.MIND, HabitType.NON_NEGOTIABLE),
                 emptySet(),
             ),
         )
@@ -59,10 +59,10 @@ class CharacterViewModelTest {
         val s = vm.state.value
         assertThat(s.name).isEqualTo("Neo")
         assertThat(s.level).isEqualTo(1)
-        assertThat(s.totalXp).isEqualTo(20)
+        assertThat(s.totalHours).isEqualTo("0,5 h")
         assertThat(s.attributes.map { it.area }).containsExactlyElementsIn(Area.entries).inOrder()
-        assertThat(s.attributes.first { it.area == Area.TIME }.xpIntoLevel).isEqualTo(20)
-        assertThat(s.attributes.first { it.area == Area.HEALTH }.xpIntoLevel).isEqualTo(0)
+        assertThat(s.attributes.first { it.area == Area.MIND }.progressText).isEqualTo("Mente 0,5 h · nivel 1 · te faltan 4,5 h para el 2")
+        assertThat(s.attributes.first { it.area == Area.BODY }.progressText).isEqualTo("Cuerpo 0 h · nivel 1 · te faltan 5 h para el 2")
     }
 
     @Test
@@ -74,7 +74,7 @@ class CharacterViewModelTest {
             assertThat(loading).isFalse()
             assertThat(name).isEmpty()
             assertThat(level).isEqualTo(1)
-            assertThat(totalXp).isEqualTo(0)
+            assertThat(totalHours).isEqualTo("0 h")
             assertThat(streak).isEqualTo(0)
             assertThat(attributes.map { it.level }.toSet()).containsExactly(1)
         }

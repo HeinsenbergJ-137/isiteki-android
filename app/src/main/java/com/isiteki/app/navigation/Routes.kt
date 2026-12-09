@@ -8,6 +8,7 @@ object Routes {
     const val TODAY = "today"
     const val MONTH = "month"
     const val CHARACTER = "character"
+    const val SETTINGS = "settings"
 
     /** Argumento de la revisión con el día revisado, en ISO `YYYY-MM-DD`. */
     const val REVIEW_DATE_ARG = "date"

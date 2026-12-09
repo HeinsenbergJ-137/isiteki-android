@@ -4,72 +4,87 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
-/** Áreas de vida: son los 4 atributos del personaje. */
+/** Áreas de vida: son los 4 atributos del personaje (D-015). */
 enum class Area(val displayName: String) {
-    TIME("Tiempo"),
-    HEALTH("Salud"),
-    STUDY_WORK("Estudio y trabajo"),
-    HOBBIES("Hobbies"),
+    MIND("Mente"),
+    BODY("Cuerpo"),
+    CAREER("Profesión"),
+    FAMILY("Familia"),
 }
 
 /**
- * Tipo de hábito. Decide la XP y la forma con la que se dibuja en la UI
+ * Tipo de hábito. Decide la forma con la que se dibuja en la UI
  * (relleno = no negociable, contorno = aspiracional, X = a evitar).
  */
 enum class HabitType(val displayName: String) {
-    NON_NEGOTIABLE("No negociable"),
-    ASPIRATIONAL("Aspiracional"),
+    NON_NEGOTIABLE("Cumplir siempre"),
+    ASPIRATIONAL("Me gustaría"),
 
-    /** Hábito negativo: se registra cuando se confirma que se evitó. */
-    AVOID("A evitar"),
+    /** Hábito negativo: se registra cuando se confirma que se evitó, y suma sus minutos igual. */
+    AVOID("Evitar"),
 }
 
 /**
  * Hábito (en la UI también "misión").
  *
- * Qué días está programado lo dicen sus [HabitSchedule] versionados, no el propio hábito:
- * así editar los días no reescribe la historia (D-002).
+ * Cuándo toca lo dicen sus [HabitSchedule] versionados, no el propio hábito: así editar los días
+ * no reescribe la historia (D-002).
  *
+ * @param minutes lo que suma al cumplirlo (5 a 240). Se congela en cada registro: cambiarlo solo
+ * cuenta desde ese día (D-015).
  * @param createdOn día local de alta: antes no está programado.
  * @param archivedOn día local de baja: desde ese día (incluido) deja de estar programado.
- * Los días anteriores conservan su historia y su XP.
+ * Los días anteriores conservan su historia y sus horas.
  */
 data class Habit(
     val id: String,
     val title: String,
     val area: Area,
     val type: HabitType,
+    val minutes: Int,
     val createdOn: LocalDate,
     val archivedOn: LocalDate? = null,
     val sortOrder: Int = 0,
     val templateKey: String? = null,
 )
 
+/** Cuándo toca un hábito. */
+sealed interface Cadence {
+    /** Días fijos de la semana ("L M X J V S D"). */
+    data class Days(val days: Set<DayOfWeek>) : Cadence
+
+    /** N veces por semana (lunes a domingo), cualquier día. No está programado ningún día concreto. */
+    data class TimesPerWeek(val times: Int) : Cadence
+}
+
 /**
- * Versión de la programación de un hábito: desde [effectiveFrom] (incluido) se aplica
- * [daysOfWeek] hasta que empiece la siguiente versión. Solo puede haber una versión por
- * hábito y fecha efectiva.
+ * Versión de la programación de un hábito: desde [effectiveFrom] (incluido) se aplica [cadence]
+ * hasta que empiece la siguiente versión. Como mucho una versión por hábito y fecha efectiva.
  */
 data class HabitSchedule(
     val habitId: String,
     val effectiveFrom: LocalDate,
-    val daysOfWeek: Set<DayOfWeek>,
+    val cadence: Cadence,
 )
 
 /**
  * Registro de un hábito cumplido (o evitado) en un día local. Como mucho uno por hábito y día.
- * La XP y el área se congelan al registrar: editar el hábito después no cambia el pasado.
+ * Los minutos y el área se congelan al registrar: editar el hábito después no cambia el pasado.
+ *
+ * @param createdAtMillis cuándo se creó el registro (epoch ms UTC, `created_at`), solo auditoría:
+ * nunca decide el día (D-001). Sirve para saber si se marcó tarde ([com.isiteki.app.domain.rules.isLateLog]).
  */
 data class HabitLog(
     val habitId: String,
     val localDate: LocalDate,
-    val xpAwarded: Int,
+    val minutes: Int,
     val areaAtLog: Area,
+    val createdAtMillis: Long? = null,
 )
 
 /**
  * Revisión matutina confirmada de [reviewedDate] (el día anterior al de la revisión).
- * No da XP (D-005). Al confirmarse, [reviewedDate] queda cerrado.
+ * No suma tiempo. Al confirmarse, [reviewedDate] queda cerrado.
  *
  * @param sleepHours horas dormidas la noche que siguió a [reviewedDate] (la que acaba
  * la mañana de la revisión). En el mes se dibujan en el día en que uno se despierta.
@@ -81,12 +96,21 @@ data class MorningReview(
     val memorableMoment: String?,
 )
 
+/**
+ * @param birthDate fecha de nacimiento, para el reloj de vida en semanas. Opcional: sin ella, Hoy
+ * muestra solo la fecha.
+ * @param lifeHorizonYears horizonte de referencia del reloj de vida (50 a 100, 80 por defecto).
+ */
 data class Profile(
     val id: String,
     val name: String,
     val startDate: LocalDate,
     val reviewTime: LocalTime,
+    val birthDate: LocalDate?,
+    val lifeHorizonYears: Int = DEFAULT_LIFE_HORIZON_YEARS,
 )
+
+const val DEFAULT_LIFE_HORIZON_YEARS = 80
 
 /** Hábito con todas sus versiones de programación. */
 data class HabitWithSchedules(

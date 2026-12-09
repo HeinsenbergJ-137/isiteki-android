@@ -1,150 +1,15 @@
 package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
-import com.isiteki.app.domain.model.Area
-import com.isiteki.app.domain.model.HabitLog
-import com.isiteki.app.domain.model.HabitType
-import com.isiteki.app.testing.dec
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import org.junit.Test
 
-class XpRulesTest {
+class StreakRulesTest {
 
     // Semana de referencia: 2026-11-30 es lunes; 2026-12-07 es el lunes siguiente.
     private fun dec(day: Int) = LocalDate(2026, 12, day)
     private val nov30 = LocalDate(2026, 11, 30)
-
-    private fun log(habitId: String, date: LocalDate, type: HabitType, area: Area) =
-        HabitLog(habitId = habitId, localDate = date, xpAwarded = xpFor(type), areaAtLog = area)
-
-    // ---- XP ----
-
-    @Test
-    fun `xp por tipo de habito`() {
-        assertThat(xpFor(HabitType.NON_NEGOTIABLE)).isEqualTo(20)
-        assertThat(xpFor(HabitType.ASPIRATIONAL)).isEqualTo(15)
-        assertThat(xpFor(HabitType.AVOID)).isEqualTo(15)
-    }
-
-    @Test
-    fun `un habito hecho muestra la xp congelada y uno pendiente la de su tipo`() {
-        val frozen = HabitLog("h", dec(7), xpAwarded = 12, areaAtLog = Area.HEALTH)
-        assertThat(habitXp(HabitType.NON_NEGOTIABLE, frozen)).isEqualTo(12)
-        assertThat(habitXp(HabitType.NON_NEGOTIABLE, null)).isEqualTo(20)
-        assertThat(habitXp(HabitType.AVOID, null)).isEqualTo(15)
-    }
-
-    @Test
-    fun `xp de un dia suma solo los registros de ese dia con su xp congelada`() {
-        val logs = listOf(
-            HabitLog("a", dec(7), xpAwarded = 12, areaAtLog = Area.HEALTH),
-            log("b", dec(7), HabitType.ASPIRATIONAL, Area.TIME),
-            log("a", dec(6), HabitType.NON_NEGOTIABLE, Area.HEALTH),
-        )
-        assertThat(xpOn(logs, dec(7))).isEqualTo(27)
-        assertThat(xpOn(logs, dec(6))).isEqualTo(20)
-        assertThat(xpOn(logs, dec(5))).isEqualTo(0)
-        assertThat(xpOn(emptyList(), dec(7))).isEqualTo(0)
-    }
-
-    @Test
-    fun `xp de un dia que cruza de mes y de año`() {
-        val dec31 = LocalDate(2026, 12, 31)
-        val jan1 = LocalDate(2027, 1, 1)
-        val logs = listOf(log("a", dec31, HabitType.AVOID, Area.TIME), log("a", jan1, HabitType.NON_NEGOTIABLE, Area.TIME))
-        assertThat(xpOn(logs, dec31)).isEqualTo(15)
-        assertThat(xpOn(logs, jan1)).isEqualTo(20)
-    }
-
-    // ---- Niveles en los límites ----
-
-    @Test
-    fun `0 xp es nivel 1 sin progreso`() {
-        assertThat(levelFromXp(0)).isEqualTo(LevelInfo(level = 1, xpIntoLevel = 0, xpForNext = 100))
-    }
-
-    @Test
-    fun `99 xp sigue en nivel 1`() {
-        assertThat(levelFromXp(99)).isEqualTo(LevelInfo(level = 1, xpIntoLevel = 99, xpForNext = 100))
-    }
-
-    @Test
-    fun `100 xp sube a nivel 2`() {
-        assertThat(levelFromXp(100)).isEqualTo(LevelInfo(level = 2, xpIntoLevel = 0, xpForNext = 200))
-    }
-
-    @Test
-    fun `299 xp sigue en nivel 2`() {
-        assertThat(levelFromXp(299)).isEqualTo(LevelInfo(level = 2, xpIntoLevel = 199, xpForNext = 200))
-    }
-
-    @Test
-    fun `300 xp sube a nivel 3`() {
-        assertThat(levelFromXp(300)).isEqualTo(LevelInfo(level = 3, xpIntoLevel = 0, xpForNext = 300))
-    }
-
-    @Test
-    fun `del nivel 4 en adelante cada nivel cuesta 100 por n`() {
-        assertThat(levelFromXp(599)).isEqualTo(LevelInfo(level = 3, xpIntoLevel = 299, xpForNext = 300))
-        assertThat(levelFromXp(600)).isEqualTo(LevelInfo(level = 4, xpIntoLevel = 0, xpForNext = 400))
-        assertThat(levelFromXp(999)).isEqualTo(LevelInfo(level = 4, xpIntoLevel = 399, xpForNext = 400))
-        assertThat(levelFromXp(1_000)).isEqualTo(LevelInfo(level = 5, xpIntoLevel = 0, xpForNext = 500))
-        // Nivel n empieza en 100 * n * (n - 1) / 2: el 10 en 4 500 y el 50 en 122 500.
-        assertThat(levelFromXp(4_500)).isEqualTo(LevelInfo(level = 10, xpIntoLevel = 0, xpForNext = 1_000))
-        assertThat(levelFromXp(122_499).level).isEqualTo(49)
-        assertThat(levelFromXp(122_500)).isEqualTo(LevelInfo(level = 50, xpIntoLevel = 0, xpForNext = 5_000))
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun `xp negativa no es valida`() {
-        levelFromXp(-1)
-    }
-
-    @Test
-    fun `progreso hacia el siguiente nivel`() {
-        assertThat(levelFromXp(150).progress).isWithin(0.0001f).of(0.25f)
-    }
-
-    // ---- Nivel global y por área ----
-
-    @Test
-    fun `nivel global y por area usan la misma formula`() {
-        val logs = List(5) { log("salud", dec(1 + it), HabitType.NON_NEGOTIABLE, Area.HEALTH) } + // 100 Salud
-            listOf(log("estudio", dec(1), HabitType.ASPIRATIONAL, Area.STUDY_WORK)) // 15 Estudio
-
-        assertThat(globalLevel(logs, today = dec(31))).isEqualTo(LevelInfo(level = 2, xpIntoLevel = 15, xpForNext = 200))
-
-        val byArea = areaLevels(logs, today = dec(31))
-        assertThat(byArea.keys).containsExactlyElementsIn(Area.entries)
-        assertThat(byArea[Area.HEALTH]).isEqualTo(LevelInfo(level = 2, xpIntoLevel = 0, xpForNext = 200))
-        assertThat(byArea[Area.STUDY_WORK]).isEqualTo(LevelInfo(level = 1, xpIntoLevel = 15, xpForNext = 100))
-        assertThat(byArea[Area.TIME]).isEqualTo(LevelInfo(level = 1, xpIntoLevel = 0, xpForNext = 100))
-    }
-
-    @Test
-    fun `el area del nivel es la congelada en el registro`() {
-        // El mismo hábito cambió de área: cada registro suma al área que tenía al registrarse.
-        val logs = listOf(
-            log("h", dec(1), HabitType.NON_NEGOTIABLE, Area.TIME),
-            log("h", dec(2), HabitType.NON_NEGOTIABLE, Area.HOBBIES),
-        )
-        val byArea = areaLevels(logs, today = dec(31))
-        assertThat(byArea[Area.TIME]!!.xpIntoLevel).isEqualTo(20)
-        assertThat(byArea[Area.HOBBIES]!!.xpIntoLevel).isEqualTo(20)
-    }
-
-    @Test
-    fun `nivel global y por area no cuentan XP de dias futuros - D-011`() {
-        // 80 XP de Salud hasta el día 4 y 20 más fechados el día 6.
-        val logs = List(4) { log("salud", dec(1 + it), HabitType.NON_NEGOTIABLE, Area.HEALTH) } +
-            log("salud", dec(6), HabitType.NON_NEGOTIABLE, Area.HEALTH)
-
-        assertThat(globalLevel(logs, today = dec(5)).level).isEqualTo(1)
-        assertThat(areaLevels(logs, today = dec(5))[Area.HEALTH]!!.level).isEqualTo(1)
-        assertThat(globalLevel(logs, today = dec(6)).level).isEqualTo(2)
-        assertThat(areaLevels(logs, today = dec(6))[Area.HEALTH]!!.level).isEqualTo(2)
-    }
 
     // ---- Racha ----
 

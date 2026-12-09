@@ -111,6 +111,7 @@ class FakeDatabase {
         }
         override suspend fun getAll(): List<HabitEntity> = active(current)
         override suspend fun get(id: String): HabitEntity? = habits.value[id]?.takeIf { !it.sync.isDeleted }
+        override suspend fun maxSortOrder(): Int? = habits.value.values.maxOfOrNull { it.sortOrder }
         override suspend fun upsert(habit: HabitEntity) {
             habits.value += habit.id to habit
         }

@@ -1,14 +1,51 @@
 package com.isiteki.app
 
+import android.app.Activity
 import android.app.Application
+import android.content.Intent
+import com.isiteki.app.data.mode.DataMode
+import com.isiteki.app.data.mode.DataModeStore
 
 class IsitekiApp : Application() {
+    /**
+     * Un contenedor por modo de datos (D-019), creado la primera vez que se usa y nunca cerrado: así
+     * cada archivo de base tiene una sola instancia de Room y cambiar de modo no corta consultas en
+     * marcha de la pantalla que se cierra.
+     */
+    private val containers = mutableMapOf<DataMode, AppContainer>()
+
     lateinit var container: AppContainer
         private set
 
     override fun onCreate() {
         super.onCreate()
-        container = AppContainer(this)
-        Features.forEach { it.onAppStart(container) }
+        select(DataModeStore.read(this))
+    }
+
+    /**
+     * Cambia los datos de la app (modo prueba o datos reales, D-019) y vuelve a abrir la interfaz desde
+     * cero, para que ninguna pantalla siga leyendo la base anterior.
+     */
+    fun switchData(activity: Activity, mode: DataMode) {
+        DataModeStore.write(this, mode)
+        select(mode)
+        restartUi(activity)
+    }
+
+    /** Enciende o apaga el modo prueba (solo debug; en release no hay forma de llegar aquí). */
+    fun setTestMode(activity: Activity, enabled: Boolean) = switchData(activity, if (enabled) DataMode.TEST else DataMode.REAL)
+
+    /** Vuelve a abrir la interfaz desde cero (tras cargar un escenario o reiniciar los datos). */
+    fun restartUi(activity: Activity) {
+        activity.startActivity(
+            Intent(activity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
+        )
+        activity.finish()
+    }
+
+    private fun select(mode: DataMode) {
+        container = containers.getOrPut(mode) {
+            AppContainer(this, mode).also { created -> Features.forEach { it.onAppStart(created) } }
+        }
     }
 }

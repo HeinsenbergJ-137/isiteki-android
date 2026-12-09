@@ -4,8 +4,16 @@ import com.isiteki.app.feature.character.CharacterFeature
 import com.isiteki.app.feature.month.MonthFeature
 import com.isiteki.app.feature.onboarding.OnboardingFeature
 import com.isiteki.app.feature.review.ReviewFeature
+import com.isiteki.app.feature.settings.SettingsFeature
 import com.isiteki.app.feature.today.TodayFeature
 import com.isiteki.app.navigation.Feature
 
 /** REGISTRO de features activas. El orden de la lista es el orden de las pestañas. */
-val Features: List<Feature> = listOf(OnboardingFeature, TodayFeature, ReviewFeature, MonthFeature, CharacterFeature)
+val Features: List<Feature> = listOf(
+    OnboardingFeature,
+    TodayFeature,
+    ReviewFeature,
+    MonthFeature,
+    CharacterFeature,
+    SettingsFeature,
+)

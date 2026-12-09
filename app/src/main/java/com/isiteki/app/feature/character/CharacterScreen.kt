@@ -133,17 +133,17 @@ private fun Stats(state: CharacterUiState) {
                 SectionLabel(if (state.name.isBlank()) "// OPERADOR" else "// ${state.name.uppercase()}")
             }
             Column(horizontalAlignment = Alignment.End) {
-                SectionLabel("XP TOTAL ${state.totalXp}")
+                SectionLabel("HORAS ${state.totalHours.uppercase()}")
                 SectionLabel("RACHA ${twoDigits(state.streak)}")
             }
         }
         Spacer(Modifier.height(Spacing.s))
         ProgressBar(state.progress)
         Spacer(Modifier.height(Spacing.xs))
-        SectionLabel("${state.xpIntoLevel}/${state.xpForNext} XP AL NIVEL ${twoDigits(state.level + 1)}")
+        SectionLabel(state.levelText.uppercase())
         Spacer(Modifier.height(Spacing.l))
         state.attributes.forEach { attr ->
-            Row(Modifier.fillMaxWidth().padding(vertical = Spacing.xs), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = Spacing.s), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     attr.label,
                     style = MaterialTheme.typography.labelMedium,
@@ -151,13 +151,14 @@ private fun Stats(state: CharacterUiState) {
                     modifier = Modifier.width(140.dp),
                 )
                 Text(
-                    "NV ${twoDigits(attr.level)}",
+                    if (attr.isMastery) "DOMINIO" else "NV ${twoDigits(attr.level)}",
                     style = MaterialTheme.typography.labelMedium,
                     color = IsitekiColors.White,
-                    modifier = Modifier.width(56.dp),
+                    modifier = Modifier.width(72.dp),
                 )
                 ProgressBar(attr.progress, Modifier.weight(1f), height = 2.dp)
             }
+            SectionLabel(attr.progressText)
         }
     }
 }

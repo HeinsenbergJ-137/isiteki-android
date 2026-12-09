@@ -149,7 +149,7 @@ private fun ConfirmBar(state: ReviewUiState, onConfirm: () -> Unit) {
             enabled = state.canConfirm,
         )
         Spacer(Modifier.height(Spacing.xs))
-        SectionLabel("// SIN XP: SOLO CUENTAN LOS HÁBITOS. AL CONFIRMAR, AYER SE CIERRA.")
+        SectionLabel("// SOLO CUENTAN LOS HÁBITOS. AL CONFIRMAR, AYER SE CIERRA.")
     }
 }
 

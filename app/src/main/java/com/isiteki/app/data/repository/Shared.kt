@@ -10,10 +10,15 @@ import com.isiteki.app.data.local.MorningReviewDao
 import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileDao
 import com.isiteki.app.data.local.SyncColumns
+import com.isiteki.app.data.local.toColumns
 import com.isiteki.app.data.local.toDomain
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.logId
-import com.isiteki.app.domain.rules.xpFor
+import com.isiteki.app.domain.rules.normalizeTitle
+import com.isiteki.app.domain.rules.randomId
+import com.isiteki.app.domain.rules.scheduleId
 import kotlinx.datetime.LocalDate
 
 // Ayudantes compartidos por las implementaciones Room de los repositorios. Las reglas las decide
@@ -50,7 +55,8 @@ internal suspend fun lastReviewedDate(profileDao: ProfileDao, reviewDao: Morning
 
 /**
  * Escribe (o tumba) el registro de un hábito en un día reutilizando siempre la misma fila
- * (id determinista): marcar, desmarcar y volver a marcar nunca duplica XP.
+ * (id determinista): marcar, desmarcar y volver a marcar nunca duplica tiempo. Los minutos y el
+ * área se congelan con los valores del hábito en el momento de marcar.
  */
 internal suspend fun writeLog(
     logDao: HabitLogDao,
@@ -67,7 +73,7 @@ internal suspend fun writeLog(
                 id = logId(item.habit.id, date),
                 habitId = item.habit.id,
                 localDate = date,
-                xpAwarded = xpFor(item.habit.type),
+                minutes = item.habit.minutes,
                 areaAtLog = item.habit.area,
                 loggedFromReview = fromReview,
                 sync = existing?.sync?.touched(now, deleted = false) ?: SyncColumns.new(now),
@@ -77,4 +83,57 @@ internal suspend fun writeLog(
             logDao.upsert(existing.copy(sync = existing.sync.touched(now, deleted = true)))
         else -> Unit // Ya estaba así: no se toca la fila.
     }
+}
+
+/** Escribe (o sustituye) la versión de programación de [habitId] con fecha efectiva [from]. */
+internal suspend fun upsertSchedule(
+    scheduleDao: HabitScheduleDao,
+    habitId: String,
+    from: LocalDate,
+    cadence: Cadence,
+    now: Long,
+) {
+    val existing = scheduleDao.getForHabit(habitId).firstOrNull { it.effectiveFrom == from }
+    val (days, times) = cadence.toColumns()
+    scheduleDao.upsert(
+        HabitScheduleEntity(
+            id = scheduleId(habitId, from),
+            habitId = habitId,
+            effectiveFrom = from,
+            daysOfWeek = days,
+            timesPerWeek = times,
+            sync = existing?.sync?.touched(now) ?: SyncColumns.new(now),
+        ),
+    )
+}
+
+/** Crea un hábito y su primera versión de programación desde [today]. Devuelve su id. */
+internal suspend fun insertHabit(
+    habitDao: HabitDao,
+    scheduleDao: HabitScheduleDao,
+    profileId: String,
+    draft: HabitDraft,
+    templateKey: String?,
+    sortOrder: Int,
+    today: LocalDate,
+    now: Long,
+): String {
+    val habitId = randomId()
+    habitDao.upsert(
+        HabitEntity(
+            id = habitId,
+            profileId = profileId,
+            title = normalizeTitle(draft.name),
+            area = draft.area,
+            type = draft.type,
+            minutes = draft.minutes,
+            templateKey = templateKey,
+            sortOrder = sortOrder,
+            createdOn = today,
+            archivedOn = null,
+            sync = SyncColumns.new(now),
+        ),
+    )
+    upsertSchedule(scheduleDao, habitId, today, draft.cadence, now)
+    return habitId
 }

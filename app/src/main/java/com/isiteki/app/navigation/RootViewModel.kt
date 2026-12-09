@@ -7,22 +7,36 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.isiteki.app.container
 import com.isiteki.app.domain.repository.ProfileRepository
+import com.isiteki.app.ui.formatShortDay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.datetime.LocalDate
 
 enum class RootState { LOADING, NEEDS_ONBOARDING, READY }
 
-/** Decide la ruta inicial: onboarding si no hay perfil, Hoy si ya lo hay. */
-class RootViewModel(profiles: ProfileRepository) : ViewModel() {
+/** Decide la ruta inicial: la configuración inicial si no hay perfil, Hoy si ya lo hay. */
+class RootViewModel(profiles: ProfileRepository, testMode: Boolean = false, today: StateFlow<LocalDate>? = null) : ViewModel() {
     val state: StateFlow<RootState> = profiles.observeProfile()
         .map { if (it == null) RootState.NEEDS_ONBOARDING else RootState.READY }
         .stateIn(viewModelScope, SharingStarted.Eagerly, RootState.LOADING)
 
+    /** Franja fija `MODO PRUEBA · fecha simulada LUN 14 DIC` en modo prueba (D-019); `null` con los datos reales. */
+    val testBanner: StateFlow<String?> = if (testMode && today != null) {
+        today.map { "MODO PRUEBA · fecha simulada ${formatShortDay(it)}" }
+            .stateIn(viewModelScope, SharingStarted.Eagerly, "MODO PRUEBA · fecha simulada ${formatShortDay(today.value)}")
+    } else {
+        MutableStateFlow(null)
+    }
+
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
-            initializer { RootViewModel(container().profileRepository) }
+            initializer {
+                val c = container()
+                RootViewModel(c.profileRepository, testMode = c.debugTools?.isTestMode == true, today = c.dateProvider.today)
+            }
         }
     }
 }

@@ -75,8 +75,8 @@ class RoomContractTest {
     private val input = OnboardingInput(
         name = "Neo",
         reviewTime = LocalTime(7, 30),
-        mainHabit = CustomHabitInput("Entrenar", Area.HEALTH, HabitType.NON_NEGOTIABLE),
-        templateKeys = setOf("time_3_priorities"),
+        mainHabit = CustomHabitInput("Entrenar", Area.BODY, HabitType.NON_NEGOTIABLE),
+        templateKeys = setOf("mind_plan_day"),
     )
 
     @After

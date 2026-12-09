@@ -1,8 +1,10 @@
 package com.isiteki.app.domain.repository
 
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.HabitDraftError
 import kotlinx.coroutines.flow.Flow
-import kotlinx.datetime.DayOfWeek
 
 // Contrato de datos. La UI y los ViewModels dependen de esta interfaz, nunca de Room.
 // Las escrituras revalidan las reglas de dominio con el "hoy" vigente en el momento de
@@ -12,7 +14,8 @@ sealed interface HabitWriteResult {
     data object Ok : HabitWriteResult
     data object UnknownHabit : HabitWriteResult
     data object AlreadyArchived : HabitWriteResult
-    data object Invalid : HabitWriteResult
+    data object NoProfile : HabitWriteResult
+    data class Invalid(val errors: Set<HabitDraftError>) : HabitWriteResult
 }
 
 interface HabitRepository {
@@ -20,11 +23,21 @@ interface HabitRepository {
     fun observeHabits(): Flow<List<HabitWithSchedules>>
 
     /**
-     * Archiva desde hoy. Los días anteriores conservan historia y XP. Si una revisión ya cerró hoy
+     * Archiva desde hoy. Los días anteriores conservan historia y horas. Si una revisión ya cerró hoy
      * o un día posterior (reloj que retrocede), desde el día siguiente al cierre (D-003).
      */
     suspend fun archive(habitId: String): HabitWriteResult
 
     /** Nueva versión de programación desde hoy (D-002), con el mismo límite de cierre que [archive]. */
-    suspend fun reschedule(habitId: String, days: Set<DayOfWeek>): HabitWriteResult
+    suspend fun reschedule(habitId: String, cadence: Cadence): HabitWriteResult
+
+    /** Crea un hábito desde hoy, al final del orden del usuario. */
+    suspend fun create(draft: HabitDraft): HabitWriteResult
+
+    /**
+     * Guarda la hoja de edición. Nombre, área, tipo y minutos cambian en el hábito: los registros ya
+     * hechos conservan sus minutos y su área congelados. Si cambia la cadencia, se crea una versión
+     * nueva como en [reschedule]; el pasado no cambia.
+     */
+    suspend fun update(habitId: String, draft: HabitDraft): HabitWriteResult
 }

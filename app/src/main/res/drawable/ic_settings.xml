@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ajustes: tres reguladores de línea fina con su tirador cuadrado (formas rectas). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M3,6 L21,6 M3,12 L21,12 M3,18 L21,18" />
+    <path
+        android:fillColor="#FF000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:pathData="M7,4 L10,4 L10,8 L7,8 Z M14,10 L17,10 L17,14 L14,14 Z M5,16 L8,16 L8,20 L5,20 Z" />
+</vector>

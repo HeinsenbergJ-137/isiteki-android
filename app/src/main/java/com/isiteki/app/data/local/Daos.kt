@@ -40,6 +40,10 @@ interface HabitDao {
     @Query("SELECT * FROM habits WHERE id = :id AND is_deleted = 0")
     suspend fun get(id: String): HabitEntity?
 
+    /** Mayor `sort_order` (archivados incluidos), o `null` si no hay hábitos. */
+    @Query("SELECT MAX(sort_order) FROM habits WHERE is_deleted = 0")
+    suspend fun maxSortOrder(): Int?
+
     @Upsert
     suspend fun upsert(habit: HabitEntity)
 }

@@ -1,10 +1,12 @@
 package com.isiteki.app.feature.onboarding
 
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.isiteki.app.IsitekiApp
 import com.isiteki.app.container
 import com.isiteki.app.navigation.Feature
 import com.isiteki.app.navigation.Navigator
@@ -18,7 +20,13 @@ object OnboardingFeature : Feature {
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
         graph.composable(Routes.ONBOARDING) {
-            OnboardingScreen(onFinished = { nav.replace(from = Routes.ONBOARDING, to = Routes.TODAY) })
+            // En debug, DEPURACIÓN también se abre desde aquí: con el escenario «Vacío» no hay Hoy
+            // desde el que llegar a Ajustes para apagar el modo prueba (D-019).
+            val hasDebug = (LocalContext.current.applicationContext as IsitekiApp).container.debugTools != null
+            OnboardingScreen(
+                onFinished = { nav.replace(from = Routes.ONBOARDING, to = Routes.TODAY) },
+                onOpenDebug = if (hasDebug) ({ nav.open(Routes.SETTINGS) }) else null,
+            )
         }
     }
 }

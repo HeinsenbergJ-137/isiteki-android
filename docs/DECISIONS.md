@@ -22,11 +22,122 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-023 · Decisiones de producto confirmadas por el equipo humano el 2026-12-08
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada (confirmadas por el equipo humano el 2026-12-08)
+- **Contexto**: varias reglas del rediseño se habían aplicado desde la primera versión de la especificación (D-015) o estaban pendientes de confirmar. El equipo las confirma de forma explícita en la especificación de la Fase 3.1.
+- **Decisión**:
+  1. Nivel de área: `2,5·L·(L−1)` horas; nivel global: `10·L·(L−1)` horas; «DOMINIO» desde 1.000 h en un área.
+  2. Los minutos se copian al registro al marcar: cambiar un hábito no reescribe el pasado.
+  3. Hábitos «N veces por semana» (1 a 6) además de días fijos.
+  4. Como mucho 3 metas con cuenta atrás (Fase 6).
+  5. Pestañas principales: **Hoy** (con su pestaña interna Ayer, D-022) · **Tiempo** · **Yo** · **Dúo**.
+  6. El ánimo, el sueño, el momento memorable, las frases del yo futuro y la fecha de nacimiento **nunca se suben a Supabase**.
+  7. Las herramientas de DEPURACIÓN existen solo en la compilación debug, con el modo prueba en una base separada (D-019).
+  8. El empujón al compañero usa WorkManager cada 15 min, sin Firebase (Fase 9).
+- **Consecuencias**: los puntos 1 a 3 ya están en el código (D-015, `domain/rules`); el 7 llega con D-019; los demás guían las fases siguientes. El punto 6 se respeta al diseñar la sincronización (contrato de D-001): esos campos quedan solo en el dispositivo.
+- **Revisado por**: equipo humano + Claude (Opus 5.5).
+
+### D-022 · Pestaña AYER dentro de Hoy
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada (mantiene D-016)
+- **Contexto**: en la Fase 3 ayer era una fila escondida («AYER · completar») que abría una hoja. Ayer olvidado tiene que verse sin buscarlo.
+- **Decisión**: bajo la cabecera de Hoy hay dos pestañas de texto, **HOY · AYER** (se cambia con un toque o deslizando). AYER muestra las mismas filas que HOY para ayer (`AYER · LUN 07 DIC  2/4`, los hábitos de días fijos y ESTA SEMANA con lo marcado ayer). Si ayer sigue abierto y tiene hábitos programados sin marcar, la pestaña lleva un punto (`AYER ·`). Un toque marca ayer, con la fecha de la pestaña que se ve (D-016). Marcar tarde da una **recompensa menor**: casilla y `+45 min`, sin vibración, con `+45 min a Cuerpo. Tarde, pero cuenta.` y nunca «DÍA QUE CUENTA». Con la revisión de ayer confirmada (D-003), la pestaña queda en solo lectura con `Ayer ya está cerrado.` Desaparecen la fila y la hoja de ayer de la Fase 3; la revisión de la mañana (sueño y momento) sigue, enlazada desde AYER. La función pura `isLateLog(log, zone)` dice si un registro se creó un día local posterior al suyo; aún no se muestra (servirá para «marcado al día siguiente» en la Fase 9).
+- **Consecuencias**: la regla de la racha no cambia (D-004): un día abierto sin registros sigue siendo pendiente.
+- **Revisado por**: equipo humano (especificación de la Fase 3.1) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto).
+
+### D-021 · Migración v2 → v3 explícita: D-012 sin excepciones
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica
+- **Estado**: Aceptada (sustituye a D-017)
+- **Contexto**: D-017 dejaba un borrado automático en el código (`fallbackToDestructiveMigrationFrom(2)`), una excepción a D-012.
+- **Decisión**: `MIGRATION_2_3` explícita en `data/local/Migrations.kt`: borra las 5 tablas de la v2 (sin equivalencia de áreas ni de XP a minutos) y crea las de la v3 con el SQL exportado en `schemas/.../3.json`. No queda ningún `fallbackToDestructiveMigration`. Caso en `MigrationTest` (valida el esquema resultante). En la misma fase, `MIGRATION_3_4` (D-019) recrea `profiles` con `birth_date` opcional conservando las filas.
+- **Consecuencias**: en el móvil del equipo, ya en la v3, solo se aplica la 3 → 4, sin pérdida de datos. D-012 vuelve a valer sin excepciones.
+- **Revisado por**: equipo humano (especificación de la Fase 3.1) + Claude (Opus 5.5).
+
+### D-020 · Semana parcial: se exige la parte de los días activos
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada (precisa D-015)
+- **Contexto**: hallazgo 5 de la revisión de Codex de la Fase 3: un hábito «6 veces por semana» creado o archivado a mitad de semana seguía exigiendo 6, y esa semana casi no podía llegar al 70 %.
+- **Decisión**: para cada hábito «N veces por semana» y cada semana, `d` = días de esa semana en que el hábito existía, no estaba archivado y su versión vigente era semanal. **Objetivo exigible = ⌈N × d / 7⌉** (con d = 7 es N; con d = 0 no cuenta esa semana). Numerador = `min(veces hechas en esos días, objetivo exigible)`: las marcas de más siguen sumando minutos, pero no suben el %. La primera semana en la app y los cambios de cadencia a mitad de semana usan la misma regla; N es el de la última versión semanal de la semana. Hoy muestra el objetivo exigible (`0/1`, no `0/2`) y, si es menor que N, `· semana parcial` en gris.
+- **Ejemplos (con test en `WeekRulesTest`)**: 2/semana creado el sábado → 1; 6/semana creado el jueves → 4; 6/semana archivado el martes con 1 marca el lunes (d = 1) → 1/1, cumple; 3/semana creado el miércoles → 3; de días fijos a 2/semana el viernes → 1.
+- **Revisado por**: equipo humano (decisión del 2026-12-08) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto).
+
+### D-019 · Modo prueba en debug y fuera el perfil de prueba
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada
+- **Contexto**: probar rachas, escudos y semanas obligaba a esperar días, y el perfil de prueba automático de la Fase 3 mezclaba datos de prueba con los reales.
+- **Decisión**:
+  1. Se eliminan `ensureDemoProfile` y `DemoProfile`. Sin perfil se abre la configuración inicial, con un campo opcional **Fecha de nacimiento**; sin ella, Hoy muestra solo la fecha (sin semana de vida). `Profile.birthDate` pasa a ser opcional (migración real 3 → 4, D-012).
+  2. **Ajustes > DEPURACIÓN**, solo si `BuildConfig.DEBUG` (el código vive en `src/debug`; en `src/release` la fábrica devuelve `null`):
+     - **Modo prueba**: otra base (`isiteki-prueba.db`) y otro DataStore (`isiteki_prefs_prueba`). Los datos reales ni se leen ni se escriben mientras está activo; al apagarlo vuelven intactos. El modo se guarda aparte (`isiteki_mode`) porque hay que leerlo antes de abrir nada; la app tiene un contenedor por modo y vuelve a abrir la interfaz al cambiar. Mientras está activo, una franja fija de 20 dp arriba de todas las pantallas, `MODO PRUEBA · fecha simulada LUN 14 DIC`, en JetBrains Mono 11 sp, fondo blanco y texto negro (la única inversión de color de la app).
+     - **Fecha simulada** (−1 día · +1 día · Volver a hoy): un desplazamiento de días en `SystemDateProvider`, guardado en el DataStore de prueba. Con la base real, desplazarla lanza un error.
+     - **Escenarios** (Racha de 6, Racha 12 con escudo usado, Escudo disponible, Racha rota récord 23, Semana al 69 %, Semana parcial, Ayer olvidado, Vacío): cada uno vacía la base de prueba, crea el perfil «Prueba» (nacido el 15-06-1995), fija la fecha simulada y escribe el historial directamente en Room, sin la ventana de registro. Esa vía solo existe en debug y comprueba que la base activa es la de prueba (si no, error). Cada escenario tiene su test (`ScenariosTest`) con la racha, el récord, el escudo y el % de semana que promete.
+     - **Reiniciar mis datos** (diálogo `¿Borrar todos tus datos y volver a configurar?`): el único botón que toca la base real, y solo con el modo prueba apagado. Es una acción explícita del usuario, no una migración: no choca con D-012.
+- **Consecuencias**: por D-004, un día abierto (hoy, o ayer sin revisión) sin registros es pendiente, no fallado. Para ver un fallo cerrado hay que pasar **2 días**, o pasar 1 y confirmar la revisión de ayer. Si hoy es lunes, el escenario «Racha 12 con escudo usado» simula el martes, para que el fallo salvado caiga en la semana actual.
+- **Revisado por**: equipo humano (especificación de la Fase 3.1) + Claude (Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto).
+
+### D-018 · Cómo se encajan las especificaciones de `docs/specs` con la arquitectura
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica
+- **Estado**: Aceptada
+- **Contexto**: las especificaciones de las fases 3 a 7 (`docs/specs/`) se escribieron como prompts genéricos para «el agente del IDE» y en algunos puntos chocan con decisiones ya adoptadas (D-001, D-002, `docs/ARCHITECTURE.md`).
+- **Decisión**: se cumple lo que la especificación pide **para el usuario** (pantallas, textos, reglas de producto) y se mantiene la arquitectura donde la especificación solo sugiere una implementación:
+  1. Ids de texto UUID (D-001), no `Long`.
+  2. La programación sigue **versionada** (D-002): cada versión es «días de la semana» o «N veces por semana». Editar los días nunca cambia el pasado.
+  3. El perfil (nombre, nacimiento, horizonte de vida, inicio) vive en Room, porque se sincronizará y el compañero verá parte. DataStore solo guarda ajustes locales (modo duro, horas de aviso, pistas ya vistas).
+  4. El tipo de hábito conserva el nombre `HabitType` (`AVOID` = la `NEGATIVE` de la especificación).
+  5. Git: rama por fase y entrada en `main` por PR, con commits convencionales en inglés (`docs/ARCHITECTURE.md` §8.3), en lugar de `git push` directo a `main`.
+- **Consecuencias**: el comportamiento visible es el de la especificación; el código sigue las capas y tests de la arquitectura.
+- **Nota (2026-12-08, Fase 3.1)**: la copia de `docs/specs/` era la primera versión de las especificaciones y estaba desactualizada; se borró del repositorio. **A partir de ahora, la especificación de cada fase es el prompt que el equipo humano pega en la sesión**, no un archivo del repo. Lo que se decide en cada fase queda registrado aquí.
+- **Revisado por**: Claude (Opus 5.5). Revisión de Codex de la Fase 3 en `docs/audit/codex-fase3-review-2026-12-08.md`.
+
+### D-017 · Migración destructiva solo desde el esquema v2
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Técnica
+- **Estado**: Sustituida por D-021
+- **Contexto**: la Fase 3 cambia áreas, XP por minutos y programación. La especificación permite `fallbackToDestructiveMigration()` hasta la Fase 8 porque el móvil solo tiene datos de prueba.
+- **Decisión**: el paso de v2 a v3 borra los datos (`fallbackToDestructiveMigrationFrom(2)`). Para cualquier versión posterior a la 3 sigue valiendo D-012 (migración real y caso en `MigrationTest`).
+- **Alternativas descartadas**: migrar v2→v3 (habría que inventar la equivalencia de áreas y de XP a minutos para datos de prueba); destructiva para todas las versiones (perdería la protección de D-012 justo antes de tener datos reales).
+- **Consecuencias**: los datos de prueba del móvil se pierden al instalar la Fase 3. Copia hecha antes en `C:\Users\LENOVO\isiteki-backups\2026-12-08\`. Al abrir sin perfil se crea el perfil de prueba de la especificación.
+- **Revisado por**: equipo humano (especificación de la Fase 3) + Claude (Opus 5.5).
+
+### D-016 · Ayer se puede marcar desde Hoy y Mes
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada (sustituye a D-014)
+- **Contexto**: la Fase 3 (§1.7 y §3.8) y la Fase 6 permiten marcar ayer desde la fila «AYER · completar» de Hoy y desde la cuadrícula de Mes.
+- **Decisión**: fuera de la revisión se puede escribir **hoy o ayer**, con `checkLog` (ventana de 2 días, programación y cierre por revisión). La fecha escrita es siempre **la que el usuario ve en la lista** que toca, nunca la que deduzca el reloj. Una revisión confirmada sigue cerrando ayer (D-003).
+- **Consecuencias**: desaparecen `checkTodayLog` y `LogCheck.NOT_TODAY`. Un toque en la lista de hoy a las 23:59:59 que se guarde pasada la medianoche cuenta para el día que se veía, que sigue abierto.
+- **Revisado por**: equipo humano (especificaciones del 2026-12-08) + Claude (Opus 5.5).
+
+### D-015 · El tiempo invertido sustituye a la XP
+
+- **Fecha**: 2026-12-08
+- **Tipo**: Producto
+- **Estado**: Aceptada (sustituye a D-005)
+- **Contexto**: rediseño de producto del 2026-12-08 («isiteki: sistema de enganche y motivación»), detallado en las especificaciones de las fases 3 a 7 (primera versión, ver D-018) y aprobado por el equipo humano.
+- **Decisión**: cada hábito vale unos minutos (5 a 240; Pequeño 10, Medio 30, Grande 60) que se congelan en el registro al marcar. Las horas por área solo suben con progreso real. Áreas: Mente, Cuerpo, Profesión y Familia. Nivel de área: `2,5·L·(L−1)` horas; nivel global: `10·L·(L−1)` horas; «DOMINIO» desde 1.000 h en un área. Hábitos «N veces por semana» además de días fijos. Una semana cuenta con ≥ 70 % de cumplimiento. Reloj de vida en semanas (horizonte 80 años por defecto). La racha y el escudo semanal se mantienen (D-004).
+- **Consecuencias**: la revisión matutina sigue sin dar nada. Las reglas viven en `domain/rules` con tests; las demás fases (4 a 7) se construyen sobre esto.
+- **Revisado por**: equipo humano + Claude (Opus 5.5). Pendiente de revisión de Codex (nivel más capaz) al cerrar la Fase 3.
+
 ### D-014 · «En Hoy solo se edita hoy» lo impone el dominio
 
 - **Fecha**: 2026-12-08
 - **Tipo**: Producto | Técnica
-- **Estado**: Aceptada (precisa D-003 y D-010)
+- **Estado**: Sustituida por D-016
 - **Contexto**: hallazgo H-3 de `docs/reports/analisis-estado-actual.md`. D-003 dice que en HOY solo se edita hoy y ayer solo desde la revisión, pero el dominio solo lo garantizaba a medias: `setDone` validaba con la ventana de 2 días (`checkLog`), así que cualquier pantalla futura podía escribir en ayer saltándose la revisión, y D-010 (1) aceptaba de forma explícita un toque de las 23:59:59 cuya escritura terminara pasada la medianoche. Decisión D-2 de `docs/ARCHITECTURE.md` §10.
 - **Decisión**: fuera de la revisión matutina **solo se escribe en el día local actual**. `HabitLogRepository.setDone` valida dentro de la transacción con `checkTodayLog` (`ReviewRules.kt`): cualquier fecha distinta de `currentDate()` (ayer, el futuro o un día ya cerrado) se rechaza con el motivo nuevo `LogCheck.NOT_TODAY`, y Hoy muestra «SOLO SE EDITA HOY. AYER SE CORRIGE EN LA REVISIÓN.» (resuelto con un `when` exhaustivo). Para hoy siguen valiendo la programación y el cierre por revisión de `checkLog`. **La revisión matutina es la única vía para escribir en ayer**: `confirm` aplica sus altas con `planReviewWrites`, que usa `checkLog` (ventana de 2 días) directamente y nunca pasa por `setDone`.
 - **Alternativas descartadas**: dejarlo como convención de la UI con un KDoc y un test que fijara el comportamiento (otra pantalla podría romperlo sin que nada avisara); aceptar ayer solo durante unos segundos tras la medianoche (otra regla con reloj, difícil de probar y sin necesidad real).
@@ -133,7 +244,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-07
 - **Tipo**: Producto
-- **Estado**: Aceptada (sustituye a la XP por dificultad de la Fase 1)
+- **Estado**: Sustituida por D-015
 - **Contexto**: auditoría de Codex, Obs. 5: los 10 XP por confirmar la revisión premiaban días con 0 hábitos cumplidos.
 - **Decisión**: No negociable **20 XP**, Aspiracional **15 XP**, Negativo evitado **15 XP**. **La revisión matutina no da XP.** Se elimina `Difficulty`; `Mission` pasa a `Habit` en código (en la UI puede seguir diciéndose "misión"). La XP y el área se congelan en cada registro. La fórmula de nivel (`100 * n`) no cambia.
 - **Consecuencias**: máximo diario con 5 hábitos entre 75 y 100 XP; el personaje solo sube con hábitos reales.

@@ -11,7 +11,7 @@ class OnboardingRulesTest {
     private val input = OnboardingInput(
         name = "Neo",
         reviewTime = LocalTime(7, 30),
-        mainHabit = CustomHabitInput("Leer 10", Area.STUDY_WORK, HabitType.NON_NEGOTIABLE),
+        mainHabit = CustomHabitInput("Leer 10", Area.CAREER, HabitType.NON_NEGOTIABLE),
         templateKeys = emptySet(),
     )
 
@@ -49,16 +49,16 @@ class OnboardingRulesTest {
 
     @Test
     fun `un titulo con espacios de mas es duplicado de la plantilla`() {
-        val dup = input.copy(mainHabit = input.mainHabit.copy(title = "  leer   10  páginas "), templateKeys = setOf("study_read"))
+        val dup = input.copy(mainHabit = input.mainHabit.copy(title = "  leer   20  min "), templateKeys = setOf("mind_read"))
         assertThat(validateOnboarding(dup)).contains(OnboardingError.DUPLICATE_TITLE)
     }
 
     @Test
     fun `un acento combinante no esquiva el control de duplicados`() {
-        // «á» escrita como «a» + U+0301: se ve igual que la plantilla «Leer 10 páginas».
-        val decomposed = "Leer 10 páginas"
-        assertThat(normalizeTitle(decomposed)).isEqualTo("Leer 10 páginas")
-        val dup = input.copy(mainHabit = input.mainHabit.copy(title = decomposed), templateKeys = setOf("study_read"))
+        // «á» escrita como «a» + U+0301: se ve igual que la plantilla «Llamar a mamá».
+        val decomposed = "Llamar a mamá"
+        assertThat(normalizeTitle(decomposed)).isEqualTo("Llamar a mamá")
+        val dup = input.copy(mainHabit = input.mainHabit.copy(title = decomposed), templateKeys = setOf("family_call_mom"))
         assertThat(validateOnboarding(dup)).contains(OnboardingError.DUPLICATE_TITLE)
     }
 

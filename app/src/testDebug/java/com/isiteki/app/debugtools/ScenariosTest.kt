@@ -1,0 +1,184 @@
+package com.isiteki.app.debugtools
+
+import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.HabitLog
+import com.isiteki.app.domain.model.MorningReview
+import com.isiteki.app.domain.rules.DayCompletion
+import com.isiteki.app.domain.rules.DayStatus
+import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.ProgressSnapshot
+import com.isiteki.app.domain.rules.checkLog
+import com.isiteki.app.domain.rules.computeProgress
+import com.isiteki.app.domain.rules.dayCompletion
+import com.isiteki.app.domain.rules.isScheduled
+import com.isiteki.app.domain.rules.nextDay
+import com.isiteki.app.domain.rules.previousDay
+import com.isiteki.app.domain.rules.weekCompletion
+import com.isiteki.app.domain.rules.weekStart
+import com.isiteki.app.domain.rules.weeklyProgress
+import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDate
+import org.junit.Test
+
+/** Cada escenario del modo prueba deja la racha, el récord, el escudo y el % de semana que promete (D-019). */
+class ScenariosTest {
+
+    private val tuesday = LocalDate(2026, 12, 8)
+    private val monday = LocalDate(2026, 12, 7)
+    private val sunday = LocalDate(2026, 12, 13)
+
+    private fun progress(data: ScenarioData, today: LocalDate = data.today, extraReviews: List<MorningReview> = emptyList()) =
+        computeProgress(data.habits, data.logs, data.reviews + extraReviews, today)
+
+    private fun ScenarioData.withLog(index: Int, date: LocalDate = today): ScenarioData {
+        val h = habits[index].habit
+        return copy(logs = logs + HabitLog(h.id, date, h.minutes, h.area))
+    }
+
+    private fun weekPercent(data: ScenarioData): Int? = weekCompletion(data.habits, data.logs, weekStart(data.today)).percent
+
+    private fun build(id: String, realToday: LocalDate) = Scenarios.byId(id).build(realToday)
+
+    @Test
+    fun `racha de 6 - 6 seguidos, hoy pendiente y al marcar 1 pasa a 7`() {
+        val data = build(Scenarios.STREAK_6, tuesday)
+        assertThat(data.today).isEqualTo(tuesday)
+        progress(data).streak.let {
+            assertThat(it.current).isEqualTo(6)
+            assertThat(it.best).isEqualTo(6)
+            assertThat(it.shieldAvailable).isTrue()
+        }
+        assertThat(data.logs.none { it.localDate == tuesday }).isTrue()
+        assertThat(progress(data.withLog(0)).streak.current).isEqualTo(7)
+    }
+
+    @Test
+    fun `racha 12 con escudo usado - si hoy se falla y se cierra, la racha se rompe y el récord sigue en 12`() {
+        listOf(tuesday, monday, sunday).forEach { real ->
+            val data = build(Scenarios.STREAK_12_SHIELD_USED, real)
+            progress(data).streak.let {
+                assertThat(it.current).isEqualTo(12)
+                assertThat(it.best).isEqualTo(12)
+                assertThat(it.shieldAvailable).isFalse()
+                assertThat(it.shieldUsedOn).isEqualTo(data.today.previousDay())
+            }
+            // Hoy sin marcar y cerrado: +2 días, o +1 día y confirmar la revisión de hoy.
+            val twoDaysLater = data.today.nextDay().nextDay()
+            progress(data, today = twoDaysLater).streak.let {
+                assertThat(it.current).isEqualTo(0)
+                assertThat(it.best).isEqualTo(12)
+            }
+            val closedByReview = listOf(MorningReview(data.today, null, null))
+            assertThat(progress(data, today = data.today.nextDay(), extraReviews = closedByReview).streak.current).isEqualTo(0)
+        }
+    }
+
+    @Test
+    fun `racha 12 - si hoy es lunes, la fecha simulada pasa al martes para que el fallo caiga en esta semana`() {
+        assertThat(build(Scenarios.STREAK_12_SHIELD_USED, monday).today).isEqualTo(tuesday)
+        assertThat(build(Scenarios.STREAK_12_SHIELD_USED, tuesday).today).isEqualTo(tuesday)
+    }
+
+    @Test
+    fun `escudo disponible - racha 5 y escudo libre y si hoy se falla y se cierra, el escudo lo salva`() {
+        val data = build(Scenarios.SHIELD_AVAILABLE, tuesday)
+        progress(data).streak.let {
+            assertThat(it.current).isEqualTo(5)
+            assertThat(it.best).isEqualTo(5)
+            assertThat(it.shieldAvailable).isTrue()
+        }
+        val later = progress(data, today = tuesday.nextDay().nextDay()).streak
+        assertThat(later.current).isEqualTo(5)
+        assertThat(later.shieldAvailable).isFalse()
+        assertThat(later.shieldUsedOn).isEqualTo(tuesday)
+        val closedByReview = listOf(MorningReview(tuesday, null, null))
+        progress(data, today = tuesday.nextDay(), extraReviews = closedByReview).streak.let {
+            assertThat(it.current).isEqualTo(5)
+            assertThat(it.shieldAvailable).isFalse()
+        }
+    }
+
+    @Test
+    fun `escudo disponible un domingo - el domingo fallado lo salva su escudo y el de la semana nueva sigue libre`() {
+        val data = build(Scenarios.SHIELD_AVAILABLE, sunday)
+        assertThat(data.today).isEqualTo(sunday)
+        assertThat(progress(data).streak.current).isEqualTo(5)
+        val tuesdayAfter = sunday.nextDay().nextDay()
+        val later = progress(data, today = tuesdayAfter).streak
+        assertThat(later.current).isEqualTo(5)
+        assertThat(later.statuses[sunday]).isEqualTo(DayStatus.SHIELDED)
+        assertThat(later.shieldAvailable).isTrue()
+    }
+
+    @Test
+    fun `racha rota - récord 23 hace un mes y racha 0`() {
+        val data = build(Scenarios.BROKEN_RECORD_23, tuesday)
+        progress(data).streak.let {
+            assertThat(it.current).isEqualTo(0)
+            assertThat(it.best).isEqualTo(23)
+        }
+        assertThat(data.logs.maxOf { it.localDate }).isEqualTo(LocalDate(2026, 11, 7))
+    }
+
+    @Test
+    fun `semana al 69 - domingo con 69 y al marcar el pendiente pasa a contar`() {
+        listOf(tuesday, monday, sunday).forEach { real ->
+            val data = build(Scenarios.WEEK_69, real)
+            assertThat(data.today).isEqualTo(sunday)
+            val before = weekCompletion(data.habits, data.logs, weekStart(sunday))
+            assertThat(before.percent).isEqualTo(69)
+            assertThat(before.counts).isFalse()
+            // Hoy solo queda un hábito programado y está sin marcar.
+            val pendingToday = data.habits.filter { isScheduled(it, sunday) }
+            assertThat(pendingToday).hasSize(1)
+            assertThat(data.logs.none { it.localDate == sunday }).isTrue()
+            val after = weekCompletion(data.habits, data.withLog(data.habits.indexOf(pendingToday.single())).logs, weekStart(sunday))
+            assertThat(after.counts).isTrue()
+            assertThat(weekPercent(data)).isEqualTo(69)
+        }
+    }
+
+    @Test
+    fun `semana parcial - 6 por semana desde el jueves exige 4 y 2 por semana desde el sábado exige 1`() {
+        val data = build(Scenarios.PARTIAL_WEEK, tuesday)
+        assertThat(data.today).isEqualTo(sunday)
+        assertThat(data.habits[0].habit.createdOn.dayOfWeek).isEqualTo(DayOfWeek.THURSDAY)
+        assertThat(data.habits[1].habit.createdOn.dayOfWeek).isEqualTo(DayOfWeek.SATURDAY)
+        val six = weeklyProgress(data.habits[0], data.logs, sunday)!!
+        val two = weeklyProgress(data.habits[1], data.logs, sunday)!!
+        assertThat(six.label).isEqualTo("0/4")
+        assertThat(six.isPartial).isTrue()
+        assertThat(two.label).isEqualTo("0/1")
+        assertThat(two.isPartial).isTrue()
+        assertThat(weekCompletion(data.habits, data.logs, weekStart(sunday)).expected).isEqualTo(5)
+    }
+
+    @Test
+    fun `ayer olvidado - hoy 2 de 4, ayer 1 de 4 y ayer sigue abierto`() {
+        val data = build(Scenarios.FORGOTTEN_YESTERDAY, tuesday)
+        assertThat(dayCompletion(data.habits, data.logs, tuesday)).isEqualTo(DayCompletion(done = 2, scheduled = 4))
+        assertThat(dayCompletion(data.habits, data.logs, monday)).isEqualTo(DayCompletion(done = 1, scheduled = 4))
+        // Ayer sigue abierto: se puede marcar desde la pestaña AYER (D-016, D-022).
+        data.habits.forEach { assertThat(checkLog(it, monday, tuesday, emptySet())).isEqualTo(LogCheck.OK) }
+        assertThat(data.reviews).isEmpty()
+        val p: ProgressSnapshot = progress(data)
+        assertThat(p.streak.current).isEqualTo(2)
+    }
+
+    @Test
+    fun `vacio - sin perfil`() {
+        val data = build(Scenarios.EMPTY, tuesday)
+        assertThat(data.profile).isNull()
+        assertThat(data.habits).isEmpty()
+    }
+
+    @Test
+    fun `todos los escenarios tienen id único y perfil Prueba nacido el 15-06-1995`() {
+        assertThat(Scenarios.all.map { it.info.id }.toSet()).hasSize(Scenarios.all.size)
+        assertThat(Scenarios.all).hasSize(8)
+        Scenarios.all.mapNotNull { it.build(tuesday).profile }.forEach {
+            assertThat(it.name).isEqualTo("Prueba")
+            assertThat(it.birthDate).isEqualTo(LocalDate(1995, 6, 15))
+        }
+    }
+}

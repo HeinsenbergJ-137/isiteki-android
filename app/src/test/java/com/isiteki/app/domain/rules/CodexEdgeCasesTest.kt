@@ -8,6 +8,7 @@ import com.isiteki.app.testing.WEEKDAYS
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.habit
 import com.isiteki.app.testing.logOf
+import com.isiteki.app.testing.reschedule
 import com.isiteki.app.testing.review
 import org.junit.Test
 
@@ -37,7 +38,7 @@ class CodexEdgeCasesTest {
         val logs = listOf(logOf(h, dec(6)), logOf(h, dec(7)))
         val progress = computeProgress(listOf(h), logs, emptyList(), today = dec(9))
 
-        assertThat(progress.totalXp).isEqualTo(40)
+        assertThat(progress.totalMinutes).isEqualTo(60)
         assertThat(isScheduled(h, dec(7))).isTrue()
         // Desde el archivo ya no hay nada programado: el 8 es neutro, no fallado.
         assertThat(progress.statusOf(dec(8))).isEqualTo(DayStatus.NEUTRAL)
@@ -105,9 +106,8 @@ class CodexEdgeCasesTest {
     fun `cruce de medianoche - la fecha fijada al tocar se revalida`() {
         val h = habit()
         // Toque a las 23:59:59 del lunes 7, guardado a las 00:00:01 del martes 8: el día sigue en
-        // ventana (la revisión puede escribirlo), pero Hoy ya no lo acepta (D-014).
+        // ventana y se acepta (D-016).
         assertThat(checkLog(h, dec(7), today = dec(8), reviewedDates = emptySet())).isEqualTo(LogCheck.OK)
-        assertThat(checkTodayLog(h, dec(7), today = dec(8), reviewedDates = emptySet())).isEqualTo(LogCheck.NOT_TODAY)
         // Una fecha fijada el domingo y guardada el martes ya está fuera.
         assertThat(checkLog(h, dec(6), today = dec(8), reviewedDates = emptySet())).isEqualTo(LogCheck.OUT_OF_WINDOW)
         // Nunca se registra el futuro.
@@ -223,7 +223,7 @@ class CodexEdgeCasesTest {
         val unmarked = computeProgress(listOf(h), withToday.dropLast(1), emptyList(), today = dec(7))
         assertThat(unmarked.streak.current).isEqualTo(2)
         assertThat(unmarked.statusOf(dec(7))).isEqualTo(DayStatus.PENDING)
-        assertThat(unmarked.totalXp).isEqualTo(40)
+        assertThat(unmarked.totalMinutes).isEqualTo(60)
     }
 
     // ---- Obs. 5 · Cero XP vacía ----
@@ -232,7 +232,7 @@ class CodexEdgeCasesTest {
     fun `confirmar la revision sin habitos cumplidos no da xp`() {
         val h = habit()
         val p = computeProgress(listOf(h), emptyList(), listOf(review(dec(6), sleep = 7.5f)), today = dec(7))
-        assertThat(p.totalXp).isEqualTo(0)
+        assertThat(p.totalMinutes).isEqualTo(0)
         assertThat(p.global.level).isEqualTo(1)
     }
 

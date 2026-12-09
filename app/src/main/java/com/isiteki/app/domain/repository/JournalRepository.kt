@@ -11,7 +11,7 @@ import kotlinx.datetime.LocalDate
 
 /**
  * Todo el progreso del usuario en un único valor: lo que necesitan Hoy, Mes y Personaje para
- * calcular XP, niveles, racha y cuadrícula con `domain/rules`. Se carga todo el historial en
+ * calcular horas, niveles, racha y cuadrícula con `domain/rules`. Se carga todo el historial en
  * memoria: aceptado para 2 usuarios (unas 2 000 filas por año, ARCHITECTURE.md §3.4).
  *
  * @property today día local publicado por `DateProvider.today`.

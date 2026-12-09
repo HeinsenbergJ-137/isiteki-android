@@ -1,34 +1,38 @@
 package com.isiteki.app.domain.rules
 
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitType
 import java.text.Normalizer
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 
 // Onboarding de 1 pantalla, objetivo < 30 s (D-006): nombre, hora de la revisión matutina,
 // 1 hábito obligatorio escrito por el usuario y plantillas opcionales de 1 toque.
 
-/** Plantilla de hábito del catálogo. Todas empiezan diarias. */
+/** Plantilla de hábito del catálogo, con su valor en minutos y su cadencia. */
 data class HabitTemplate(
     val key: String,
     val title: String,
     val area: Area,
     val type: HabitType,
+    val minutes: Int,
+    val cadence: Cadence,
 )
 
 /**
- * Catálogo de plantillas: hábitos accionables y verificables en un día. Ninguna viene
- * preseleccionada. Tiempo tiene hábitos concretos (prioridades, redes) para que el atributo
- * no dependa solo de "organizarse mejor".
+ * Catálogo de plantillas (el de la Fase 4, §3): hábitos accionables y verificables, con su valor en
+ * minutos y su cadencia.
  */
 val HabitTemplates: List<HabitTemplate> = listOf(
-    HabitTemplate("time_3_priorities", "Definir las 3 prioridades del día", Area.TIME, HabitType.NON_NEGOTIABLE),
-    HabitTemplate("time_no_social_wake", "Sin redes sociales la 1.ª hora despierto", Area.TIME, HabitType.AVOID),
-    HabitTemplate("time_focus_block", "Bloque de 50 min de foco sin móvil", Area.TIME, HabitType.ASPIRATIONAL),
-    HabitTemplate("health_walk", "Caminar 20 min", Area.HEALTH, HabitType.NON_NEGOTIABLE),
-    HabitTemplate("health_sleep", "Acostarse antes de las 23:30", Area.HEALTH, HabitType.ASPIRATIONAL),
-    HabitTemplate("study_read", "Leer 10 páginas", Area.STUDY_WORK, HabitType.NON_NEGOTIABLE),
-    HabitTemplate("hobby_create", "Crear algo durante 30 min", Area.HOBBIES, HabitType.ASPIRATIONAL),
+    HabitTemplate("mind_plan_day", "Planificar el día", Area.MIND, HabitType.NON_NEGOTIABLE, 10, EVERY_DAY),
+    HabitTemplate("body_train", "Entrenar", Area.BODY, HabitType.ASPIRATIONAL, 45, WORKDAYS),
+    HabitTemplate("career_deep_work", "Trabajo profundo", Area.CAREER, HabitType.NON_NEGOTIABLE, 60, WORKDAYS),
+    HabitTemplate("family_call_mom", "Llamar a mamá", Area.FAMILY, HabitType.ASPIRATIONAL, 30, Cadence.TimesPerWeek(2)),
+    HabitTemplate("mind_read", "Leer 20 min", Area.MIND, HabitType.ASPIRATIONAL, 20, EVERY_DAY),
+    HabitTemplate("mind_sleep", "Dormir 7 h", Area.MIND, HabitType.ASPIRATIONAL, 30, EVERY_DAY),
+    HabitTemplate("mind_no_screens", "Pantallas después de las 23:00", Area.MIND, HabitType.AVOID, 30, EVERY_DAY),
+    HabitTemplate("family_dinner", "Cena sin móvil", Area.FAMILY, HabitType.ASPIRATIONAL, 30, Cadence.TimesPerWeek(2)),
 )
 
 const val PROFILE_NAME_MAX = 24
@@ -42,11 +46,13 @@ data class CustomHabitInput(
     val type: HabitType,
 )
 
+/** @param birthDate opcional: sin ella, Hoy muestra solo la fecha, sin la semana de vida. */
 data class OnboardingInput(
     val name: String,
     val reviewTime: LocalTime,
     val mainHabit: CustomHabitInput,
     val templateKeys: Set<String>,
+    val birthDate: LocalDate? = null,
 )
 
 enum class OnboardingError {
@@ -57,13 +63,25 @@ enum class OnboardingError {
     TOO_MANY_HABITS,
     DUPLICATE_TITLE,
     UNKNOWN_TEMPLATE,
+
+    /** Fecha de nacimiento posterior a hoy o de hace más de [BIRTH_YEARS_MAX] años. */
+    BIRTH_DATE_INVALID,
 }
+
+/** Edad máxima admitida en la fecha de nacimiento. */
+const val BIRTH_YEARS_MAX = 120
+
+/** Si [birthDate] es admisible visto desde [today]: no posterior a hoy y no anterior a 120 años. */
+fun isValidBirthDate(birthDate: LocalDate, today: LocalDate): Boolean =
+    birthDate <= today && birthDate.year >= today.year - BIRTH_YEARS_MAX
 
 /** Hábito ya resuelto que se va a crear. */
 data class NewHabit(
     val title: String,
     val area: Area,
     val type: HabitType,
+    val minutes: Int,
+    val cadence: Cadence,
     val templateKey: String?,
 )
 
@@ -115,9 +133,16 @@ fun validateOnboarding(input: OnboardingInput): Set<OnboardingError> = buildSet 
  * luego las plantillas en el orden del catálogo.
  */
 fun habitsToCreate(input: OnboardingInput): List<NewHabit> {
-    val main = NewHabit(normalizeTitle(input.mainHabit.title), input.mainHabit.area, input.mainHabit.type, null)
+    val main = NewHabit(
+        normalizeTitle(input.mainHabit.title),
+        input.mainHabit.area,
+        input.mainHabit.type,
+        SIZE_MEDIUM_MINUTES,
+        EVERY_DAY,
+        null,
+    )
     val templates = HabitTemplates
         .filter { it.key in input.templateKeys }
-        .map { NewHabit(it.title, it.area, it.type, it.key) }
+        .map { NewHabit(it.title, it.area, it.type, it.minutes, it.cadence, it.key) }
     return listOf(main) + templates
 }

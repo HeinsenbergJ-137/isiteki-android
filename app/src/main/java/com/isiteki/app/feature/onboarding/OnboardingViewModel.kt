@@ -17,13 +17,16 @@ import com.isiteki.app.domain.rules.habitTitleInput
 import com.isiteki.app.domain.rules.validateOnboarding
 import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.label
+import com.isiteki.app.ui.twoDigits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.number
 
 data class TemplateItem(
     val key: String,
@@ -37,8 +40,10 @@ data class TemplateItem(
 data class OnboardingUiState(
     val name: String = "",
     val reviewTime: LocalTime = LocalTime(7, 30),
+    /** Opcional: sin ella, Hoy muestra solo la fecha, sin la semana de vida. */
+    val birthDate: LocalDate? = null,
     val habitTitle: String = "",
-    val habitArea: Area = Area.HEALTH,
+    val habitArea: Area = Area.MIND,
     val habitType: HabitType = HabitType.NON_NEGOTIABLE,
     val templates: List<TemplateItem> = emptyList(),
     val canStart: Boolean = false,
@@ -47,6 +52,9 @@ data class OnboardingUiState(
     val finished: Boolean = false,
 ) {
     val reviewTimeLabel: String get() = formatTime(reviewTime)
+
+    /** `15/06/1995`, o `null` si no se ha elegido. */
+    val birthDateLabel: String? get() = birthDate?.let { "${twoDigits(it.day)}/${twoDigits(it.month.number)}/${it.year}" }
 }
 
 /** Onboarding de 1 pantalla (< 30 s, D-006). */
@@ -61,6 +69,9 @@ class OnboardingViewModel(private val profiles: ProfileRepository) : ViewModel()
     }
 
     fun setName(value: String) = edit { it.copy(name = value.take(PROFILE_NAME_MAX)) }
+
+    /** Fecha de nacimiento elegida, o `null` para quitarla. */
+    fun setBirthDate(value: LocalDate?) = edit { it.copy(birthDate = value) }
 
     fun setHabitTitle(value: String) = edit { it.copy(habitTitle = habitTitleInput(value)) }
 
@@ -116,6 +127,7 @@ class OnboardingViewModel(private val profiles: ProfileRepository) : ViewModel()
         reviewTime = s.reviewTime,
         mainHabit = CustomHabitInput(s.habitTitle, s.habitArea, s.habitType),
         templateKeys = selected.value,
+        birthDate = s.birthDate,
     )
 
     private fun recompute() {
@@ -144,6 +156,7 @@ class OnboardingViewModel(private val profiles: ProfileRepository) : ViewModel()
         OnboardingError.HABIT_EMPTY in errors -> "// ESCRIBE TU HÁBITO PRINCIPAL"
         OnboardingError.DUPLICATE_TITLE in errors -> "// HÁBITO REPETIDO"
         OnboardingError.TOO_MANY_HABITS in errors -> "// MÁXIMO $ONBOARDING_MAX_HABITS HÁBITOS"
+        OnboardingError.BIRTH_DATE_INVALID in errors -> "// FECHA DE NACIMIENTO NO VÁLIDA"
         else -> "// REVISA LOS DATOS"
     }
 }
