@@ -24,6 +24,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -97,6 +98,20 @@ class PlanViewModelTest {
         assertThat(vm.state.value.rows.single().setting.minutes).isEqualTo(45)
         assertThat(db.plans.value).isEmpty()
         assertThat(settings.value.value.plannedDates).isEmpty()
+    }
+
+    @Test
+    fun `dar hora a una fila no la mueve mientras el plan esta abierto`() = runTest(dispatcher) {
+        val (train, _) = seed()
+        repos.habit.create(HabitDraft("Leer", Area.MIND, HabitType.ASPIRATIONAL, 20, Cadence.Days(DayOfWeek.entries.toSet())))
+        val read = repos.habit.observeHabits().first().map { it.habit }.first { it.title == "Leer" }.id
+        val vm = plan()
+        collect(vm.state)
+        assertThat(vm.state.value.rows.map { it.id }).containsExactly(train, read).inOrder()
+        // Con hora, «Leer» iría primero en la agenda; con la pantalla abierta se queda en su sitio.
+        vm.setTime(read, LocalTime(6, 0))
+        assertThat(vm.state.value.rows.map { it.id }).containsExactly(train, read).inOrder()
+        assertThat(vm.state.value.rows.last().setting.time).isEqualTo(LocalTime(6, 0))
     }
 
     @Test

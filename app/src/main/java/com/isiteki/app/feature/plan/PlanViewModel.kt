@@ -67,7 +67,8 @@ data class PlanUiState(
 }
 
 /**
- * Plan de un día (D-028): hora, minutos y quitar de cada hábito que toca, en orden de agenda. Nada
+ * Plan de un día (D-028): hora, minutos y quitar de cada hábito que toca, en el orden de agenda de
+ * al abrir (no cambia al editar). Nada
  * se escribe hasta `LISTO`, que guarda todo en una transacción y marca el día como planificado.
  * El día viaja en la ruta ([Routes.PLAN_DATE_ARG]).
  */
@@ -105,15 +106,17 @@ class PlanViewModel(
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PlanUiState(title = titleFor(target, dates.today.value)))
 
     private fun planUiState(j: Journal, d: Map<String, DayPlan>?, s: Status): PlanUiState {
-        val plansNow = d?.values?.toList().orEmpty()
+        // Orden fijo mientras la pantalla está abierta: se calcula con los planes de al abrir, así una
+        // fila no salta bajo el dedo al darle hora. El orden nuevo se ve en Hoy tras LISTO.
+        val plansAtOpen = original.values.toList()
         val logged = j.logs.filter { it.localDate == target }.map { it.habitId }.toSet()
         fun row(habit: Habit, weekly: String? = null) =
             PlanRowUi(habit.id, habit.title, habit.id in logged, daySetting(habit, d?.get(habit.id)), weekly)
         return PlanUiState(
             loading = d == null,
             title = titleFor(target, j.today),
-            rows = agendaOrder(scheduledOn(j.habits, target), plansNow, target).map { row(it.habit) },
-            weekly = agendaOrder(weeklyOn(j.habits, target), plansNow, target).map {
+            rows = agendaOrder(scheduledOn(j.habits, target), plansAtOpen, target).map { row(it.habit) },
+            weekly = agendaOrder(weeklyOn(j.habits, target), plansAtOpen, target).map {
                 row(it.habit, weeklyProgress(it, j.logs, target)?.label)
             },
             expired = !isPlannableDate(target, j.today),
