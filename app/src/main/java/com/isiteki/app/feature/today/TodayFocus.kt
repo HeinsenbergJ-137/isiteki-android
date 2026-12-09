@@ -3,26 +3,22 @@ package com.isiteki.app.feature.today
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.DayPlanRepository
-import com.isiteki.app.domain.repository.FocusEvent
 import com.isiteki.app.domain.repository.FocusNotifier
 import com.isiteki.app.domain.repository.FocusRepository
-import com.isiteki.app.domain.repository.FocusStartResult
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.rules.FocusCheck
 import com.isiteki.app.domain.rules.FocusSession
-import com.isiteki.app.domain.rules.checkFocusStart
 import com.isiteki.app.domain.rules.focusMinutes
 import com.isiteki.app.domain.rules.formatDuration
 import com.isiteki.app.domain.rules.habitOn
-import com.isiteki.app.domain.rules.newFocusSession
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.domain.time.focusClock
+import com.isiteki.app.domain.usecase.StartFocus
 import com.isiteki.app.ui.formatCountdown
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 
@@ -77,30 +73,21 @@ internal sealed interface FocusStart {
     data class Notice(val text: String) : FocusStart
 }
 
-/** Empieza enfoques desde «Solo hoy» (D-032). */
+/** Empieza enfoques desde «Solo hoy» (D-032) con el caso de uso común ([StartFocus]). */
 internal class TodayFocusStarter(
-    private val journal: JournalRepository,
-    private val plans: DayPlanRepository,
-    private val focus: FocusRepository,
-    private val notifier: FocusNotifier,
-    private val dates: DateProvider,
+    journal: JournalRepository,
+    plans: DayPlanRepository,
+    focus: FocusRepository,
+    notifier: FocusNotifier,
+    dates: DateProvider,
 ) {
+    private val startFocus = StartFocus(journal, plans, focus, notifier, dates)
+
     /**
-     * Empieza un enfoque de [habitId] hoy si el dominio lo permite ([checkFocusStart]). Con otra
-     * sesión en curso no empieza nada: se abre la que corre, para terminarla antes.
+     * Empieza un enfoque de [habitId] hoy si el dominio lo permite. Con otra sesión en curso no
+     * empieza nada: se abre la que corre, para terminarla antes.
      */
-    suspend fun start(habitId: String): FocusStart {
-        val j = journal.observe().first()
-        val today = dates.currentDate()
-        val item = j.habits.firstOrNull { it.habit.id == habitId }
-        val check = checkFocusStart(item, today, today, j.logs, focus.observe().first())
-        if (item == null || check != FocusCheck.OK) return startNotice(check)
-        val plan = plans.observePlans().first().firstOrNull { it.habitId == habitId && it.localDate == today }
-        val session = newFocusSession(item, plan, today, dates.nowMillis(), focus.observeOneMinute().first())
-        val result = focus.start(session)
-        if (result is FocusStartResult.Started) notifier.onFocus(FocusEvent.STARTED, result.session, habitOn(item.habit, today).title)
-        return FocusStart.Open
-    }
+    suspend fun start(habitId: String): FocusStart = startNotice(startFocus.start(habitId))
 
     private fun startNotice(check: FocusCheck): FocusStart = when (check) {
         FocusCheck.OK, FocusCheck.BUSY -> FocusStart.Open

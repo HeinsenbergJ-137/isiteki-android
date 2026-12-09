@@ -3,6 +3,7 @@ package com.isiteki.app.feature.focus
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.rules.FocusSession
 import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.focusLogNotice
 import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.ui.formatClock
 import com.isiteki.app.ui.formatCountdown
@@ -75,10 +76,4 @@ internal fun focusUiState(session: FocusSession?, j: Journal, now: Long, t: Focu
 internal fun confirmText(elapsedMinutes: Int): String = "Llevas $elapsedMinutes min. ¿Lo marcas como hecho?"
 
 /** Aviso cuando `HECHO` no puede registrar (D-016): el día de la sesión ya no admite marcas. */
-internal fun focusNoticeFor(reason: LogCheck): String = when (reason) {
-    LogCheck.OUT_OF_WINDOW -> "Ese día ya está cerrado."
-    LogCheck.DAY_CLOSED_BY_REVIEW -> "Ese día ya lo cerraste en la revisión."
-    LogCheck.NOT_SCHEDULED -> "Ese hábito no tocaba ese día."
-    LogCheck.FUTURE -> "Ese día aún no ha llegado."
-    LogCheck.OK -> ""
-}
+internal fun focusNoticeFor(reason: LogCheck): String = focusLogNotice(reason)
