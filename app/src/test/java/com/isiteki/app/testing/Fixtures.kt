@@ -64,8 +64,7 @@ fun logOf(habit: HabitWithSchedules, date: LocalDate) = HabitLog(
     areaAtLog = habit.habit.area,
 )
 
-fun review(date: LocalDate, sleep: Float? = null, moment: String? = null) =
-    MorningReview(reviewedDate = date, sleepHours = sleep, memorableMoment = moment)
+fun review(date: LocalDate, sleep: Float? = null) = MorningReview(reviewedDate = date, sleepHours = sleep)
 
 /** Días de una versión de días fijos (los tests de programación anteriores a `Cadence`). */
 val HabitSchedule.daysOfWeek: Set<DayOfWeek> get() = (cadence as Cadence.Days).days

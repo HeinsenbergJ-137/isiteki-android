@@ -143,6 +143,47 @@ class MigrationTest {
     }
 
     @Test
+    fun la_migracion_6_a_7_lleva_lo_mejor_del_dia_a_day_notes_y_conserva_todo_D031() {
+        // Las filas v4 (con una revisión tumbada con momento), el yo futuro, un plan y más revisiones.
+        helper.createDatabase(TEST_DB, 6).use { db ->
+            V4_ROWS.forEach(db::execSQL)
+            db.execSQL("INSERT INTO future_self VALUES ('MIND', 'Leo 20 libros', 500)")
+            db.execSQL(PLAN_ROW)
+            V6_REVIEWS.forEach(db::execSQL)
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 7, true, MIGRATION_6_7).use { db ->
+            // Ninguna fila v6 cambia (las revisiones se comprueban aparte: ahora hay 4).
+            V4_CHECKS.dropLast(1).forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
+            }
+            db.query("${V4_CHECKS.last().first} WHERE id = 'r1'").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(V4_CHECKS.last().second)
+            }
+            assertThat(texts(db, "SELECT memorable_moment FROM morning_reviews ORDER BY local_date"))
+                .containsExactly("Cena con amigos", "  Concierto en vivo  ", "   ", null).inOrder()
+            assertThat(texts(db, "SELECT id || '|' || skipped FROM habit_day_plans")).containsExactly("pl1|1")
+            assertThat(texts(db, "SELECT phrase FROM future_self")).containsExactly("Leo 20 libros")
+            // Solo el momento no vacío de una revisión viva pasa a day_notes, recortado y en su día.
+            assertThat(texts(db, "SELECT local_date || '|' || best_of_day FROM day_notes"))
+                .containsExactly("2026-12-05|Concierto en vivo")
+            // Ningún hábito tiene cambios pendientes.
+            assertThat(
+                texts(db, "SELECT COALESCE(pending_from, pending_area, pending_type, pending_minutes, pending_start_time) FROM habits"),
+            ).containsExactly(null)
+            // month_plans es local (sin sync) y empieza vacía.
+            assertThat(texts(db, "SELECT month FROM month_plans")).isEmpty()
+            db.execSQL("INSERT INTO month_plans VALUES ('2027-01', 'Una cosa a la vez.', 'API', NULL, NULL, 1, 0, 0, 5)")
+            assertThat(texts(db, "SELECT mantra FROM month_plans")).containsExactly("Una cosa a la vez.")
+        }
+    }
+
+    @Test
     fun la_app_abre_una_base_v2_con_sus_migraciones_sin_borrado_automatico() = runBlocking<Unit> {
         helper.createDatabase(TEST_DB, 2).close()
         val room = IsitekiDatabase.build(instrumentation.targetContext, TEST_DB)
@@ -165,8 +206,23 @@ class MigrationTest {
         assertThat(version).isEqualTo(IsitekiDatabase.VERSION)
     }
 
+    /** Primera columna de cada fila de [sql], como texto (o `null`). */
+    private fun texts(db: androidx.sqlite.db.SupportSQLiteDatabase, sql: String): List<String?> = db.query(sql).use { c ->
+        buildList { while (c.moveToNext()) add(if (c.isNull(0)) null else c.getString(0)) }
+    }
+
     private companion object {
         const val TEST_DB = "migration-test.db"
+
+        /** Revisiones vivas de la v6: con momento (con espacios), en blanco y sin momento. */
+        val V6_REVIEWS = listOf(
+            "'r2', '2026-12-05', '  Concierto en vivo  '",
+            "'r3', '2026-12-06', '   '",
+            "'r4', '2026-12-07', NULL",
+        ).map { values ->
+            "INSERT INTO morning_reviews (id, local_date, memorable_moment, profile_id, sleep_hours, created_at, " +
+                "updated_at, server_revision, sync_status, is_deleted) VALUES ($values, 'p1', 7.0, 1, 1, NULL, 'PENDING', 0)"
+        }
 
         const val PLAN_ROW =
             "INSERT INTO habit_day_plans (id, habit_id, local_date, start_time, clear_time, minutes, skipped, created_at, " +

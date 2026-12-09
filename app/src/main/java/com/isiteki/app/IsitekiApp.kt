@@ -21,6 +21,9 @@ class IsitekiApp : Application() {
     /** Vigilancia de los avisos (D-029) del contenedor activo; la del otro modo se cancela al cambiar. */
     private var reminders: Job? = null
 
+    /** Cambios pendientes de «Prepara el mes» (D-031) del contenedor activo. */
+    private var pendingChanges: Job? = null
+
     override fun onCreate() {
         super.onCreate()
         select(DataModeStore.read(this))
@@ -57,5 +60,7 @@ class IsitekiApp : Application() {
         }
         reminders?.cancel()
         reminders = container.startReminders()
+        pendingChanges?.cancel()
+        pendingChanges = container.startPendingChanges()
     }
 }

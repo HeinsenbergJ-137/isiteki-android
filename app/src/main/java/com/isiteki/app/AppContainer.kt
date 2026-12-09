@@ -13,20 +13,24 @@ import com.isiteki.app.data.preferences.isitekiDataStore
 import com.isiteki.app.data.preferences.isitekiTestDataStore
 import com.isiteki.app.data.reminders.AlarmReminderScheduler
 import com.isiteki.app.data.reminders.ReminderNotifier
+import com.isiteki.app.data.repository.RoomDayNoteRepository
 import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.sound.SoundPoolPlayer
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
+import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.ProfileRepository
@@ -139,6 +143,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             database.habitDao(),
             database.habitLogDao(),
             database.morningReviewDao(),
+            database.dayNoteDao(),
         )
     }
 
@@ -150,9 +155,28 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             database.habitLogDao(),
             database.morningReviewDao(),
             database.habitDayPlanDao(),
+            database.dayNoteDao(),
             tx,
             dateProvider,
         )
+    }
+
+    /** Plan del mes y «Prepara el mes» (D-031). */
+    val monthPlanRepository: MonthPlanRepository by lazy {
+        RoomMonthPlanRepository(
+            database.profileDao(),
+            database.habitDao(),
+            database.habitScheduleDao(),
+            database.morningReviewDao(),
+            database.monthPlanDao(),
+            tx,
+            dateProvider,
+        )
+    }
+
+    /** «Lo mejor del día» (D-031). */
+    val dayNoteRepository: DayNoteRepository by lazy {
+        RoomDayNoteRepository(database.profileDao(), database.morningReviewDao(), database.dayNoteDao(), tx, dateProvider)
     }
 
     /** Sonidos de las celebraciones (D-030). */
@@ -199,6 +223,22 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             } catch (e: Exception) {
                 Log.w("IsitekiReminders", "No se pudieron programar los avisos", e)
             }
+        }
+    }
+}
+
+/**
+ * Aplica los cambios pendientes de «Prepara el mes» (D-031) ahora y en cada cambio de día (también
+ * el de la fecha simulada). Como los avisos, solo lo vigila el contenedor del modo activo.
+ */
+fun AppContainer.startPendingChanges(): Job = appScope.launch {
+    dateProvider.today.collectLatest {
+        try {
+            habitRepository.applyDuePendingChanges()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("IsitekiPending", "No se pudieron aplicar los cambios pendientes", e)
         }
     }
 }

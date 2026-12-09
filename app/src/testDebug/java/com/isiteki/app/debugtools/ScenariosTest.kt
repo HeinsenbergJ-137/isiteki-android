@@ -68,7 +68,7 @@ class ScenariosTest {
                 assertThat(it.current).isEqualTo(0)
                 assertThat(it.best).isEqualTo(12)
             }
-            val closedByReview = listOf(MorningReview(data.today, null, null))
+            val closedByReview = listOf(MorningReview(data.today, null))
             assertThat(progress(data, today = data.today.nextDay(), extraReviews = closedByReview).streak.current).isEqualTo(0)
         }
     }
@@ -91,7 +91,7 @@ class ScenariosTest {
         assertThat(later.current).isEqualTo(5)
         assertThat(later.shieldAvailable).isFalse()
         assertThat(later.shieldUsedOn).isEqualTo(tuesday)
-        val closedByReview = listOf(MorningReview(tuesday, null, null))
+        val closedByReview = listOf(MorningReview(tuesday, null))
         progress(data, today = tuesday.nextDay(), extraReviews = closedByReview).streak.let {
             assertThat(it.current).isEqualTo(5)
             assertThat(it.shieldAvailable).isFalse()

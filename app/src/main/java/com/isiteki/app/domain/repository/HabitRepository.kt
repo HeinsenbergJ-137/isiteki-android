@@ -46,4 +46,10 @@ interface HabitRepository {
      * detrás). Solo cambia el orden de la lista, nunca la historia.
      */
     suspend fun reorder(habitIds: List<String>): HabitWriteResult
+
+    /**
+     * Aplica los cambios pendientes de «Prepara el mes» que ya valen hoy (`duePendingChanges`, D-031)
+     * y devuelve cuántos hábitos cambiaron. Se llama al arrancar y en cada cambio de día.
+     */
+    suspend fun applyDuePendingChanges(): Int
 }

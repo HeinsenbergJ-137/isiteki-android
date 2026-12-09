@@ -24,6 +24,7 @@ object ReviewFeature : Feature {
                 c.habitLogRepository,
                 c.morningReviewRepository,
                 c.settingsRepository,
+                c.dayNoteRepository,
             )
         }
     }

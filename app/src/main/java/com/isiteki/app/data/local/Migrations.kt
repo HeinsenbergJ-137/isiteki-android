@@ -89,5 +89,40 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
     }
 }
 
+/**
+ * v6 → v7 (Fase 6, D-031):
+ * 1. Cambio pendiente de «Prepara el mes» en `habits` (`pending_*`, nulas: ningún hábito tiene uno).
+ * 2. Tablas **locales** `month_plans` y `day_notes`, sin columnas de sync (D-023).
+ * 3. Copia a `day_notes` cada `memorable_moment` no vacío de una revisión viva, en su mismo día
+ *    (`local_date` = día revisado). La columna antigua se conserva, pero deja de usarse.
+ * Ninguna fila existente cambia.
+ */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val pending = listOf(
+            "`pending_from` TEXT",
+            "`pending_area` TEXT",
+            "`pending_type` TEXT",
+            "`pending_minutes` INTEGER",
+            "`pending_start_time` TEXT",
+        )
+        pending.forEach { db.execSQL("ALTER TABLE `habits` ADD COLUMN $it") }
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `month_plans` (`month` TEXT NOT NULL, `mantra` TEXT, `goal_1` TEXT, `goal_2` TEXT, `goal_3` TEXT, `goal_1_done` INTEGER NOT NULL, `goal_2_done` INTEGER NOT NULL, `goal_3_done` INTEGER NOT NULL, `prepared_at` INTEGER, PRIMARY KEY(`month`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `day_notes` (`local_date` TEXT NOT NULL, `best_of_day` TEXT NOT NULL, PRIMARY KEY(`local_date`))",
+        )
+        // Una revisión por perfil y día: con un solo perfil no hay choques; si los hubiera, gana la
+        // primera (la más reciente por `updated_at`).
+        db.execSQL(
+            "INSERT OR IGNORE INTO `day_notes` (`local_date`, `best_of_day`) " +
+                "SELECT `local_date`, TRIM(`memorable_moment`) FROM `morning_reviews` " +
+                "WHERE `is_deleted` = 0 AND `memorable_moment` IS NOT NULL AND TRIM(`memorable_moment`) <> '' " +
+                "ORDER BY `updated_at` DESC",
+        )
+    }
+}
+
 /** Todas las migraciones manuales, en orden de versión. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)

@@ -97,7 +97,10 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
     check(database.openHelper.databaseName == IsitekiDatabase.TEST_NAME) { "Escenarios solo en la base de prueba" }
     RoomTransactionRunner(database).inTransaction {
         // Hijas antes que padres, por las claves foráneas.
-        listOf("habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self")
+        listOf(
+            "habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self",
+            "month_plans", "day_notes",
+        )
             .forEach { database.openHelper.writableDatabase.execSQL("DELETE FROM `$it`") }
         val profile = data.profile ?: return@inTransaction
         val profileId = randomId()
@@ -156,7 +159,6 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
                     profileId = profileId,
                     localDate = it.reviewedDate,
                     sleepHours = it.sleepHours,
-                    memorableMoment = it.memorableMoment,
                     sync = SyncColumns.new(millisAtNoon(it.reviewedDate.nextDay())),
                 ),
             )

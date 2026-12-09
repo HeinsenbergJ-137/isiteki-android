@@ -1,5 +1,6 @@
 package com.isiteki.app.domain.rules
 
+import com.isiteki.app.domain.model.DayNote
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
@@ -8,7 +9,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.Month
 import kotlinx.datetime.plus
 
-// Cuadrícula mensual hábitos × días con sueño y momentos (D-008). Funciones puras.
+// Cuadrícula mensual hábitos × días con sueño y «lo mejor del día» (D-008). Funciones puras.
 
 /** Estado de una celda hábito × día. */
 enum class CellState {
@@ -48,7 +49,7 @@ data class MonthGrid(
     val rows: List<MonthRow>,
     /** Horas de sueño por día (alineadas con [days]); `null` si no hay dato. */
     val sleep: List<Float?>,
-    /** Momento memorable por día del mes. */
+    /** «Lo mejor del día» por día del mes (D-031). */
     val moments: Map<LocalDate, String>,
 )
 
@@ -93,6 +94,7 @@ fun buildMonthGrid(
     logs: List<HabitLog>,
     reviews: List<MorningReview>,
     today: LocalDate,
+    notes: List<DayNote> = emptyList(),
 ): MonthGrid {
     val days = daysOfMonth(year, month)
     val first = days.first()
@@ -121,8 +123,6 @@ fun buildMonthGrid(
         days = days,
         rows = rows,
         sleep = days.map { sleepMap[it] },
-        moments = reviews
-            .filter { it.reviewedDate in first..last && it.memorableMoment != null }
-            .associate { it.reviewedDate to it.memorableMoment!! },
+        moments = notes.filter { it.date in first..last }.associate { it.date to it.bestOfDay },
     )
 }

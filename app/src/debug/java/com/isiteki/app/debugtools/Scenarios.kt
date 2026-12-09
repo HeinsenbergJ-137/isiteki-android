@@ -114,7 +114,7 @@ private fun streak12ShieldUsed(realToday: LocalDate): ScenarioData {
         profile = ScenarioProfile(startDate = start),
         habits = habits,
         logs = allDone(habits, start..missed.minusDays(1)),
-        reviews = listOf(MorningReview(reviewedDate = missed, sleepHours = null, memorableMoment = null)),
+        reviews = listOf(MorningReview(reviewedDate = missed, sleepHours = null)),
     )
 }
 

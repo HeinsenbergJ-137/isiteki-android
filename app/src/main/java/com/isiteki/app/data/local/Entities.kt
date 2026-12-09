@@ -17,6 +17,7 @@ import com.isiteki.app.domain.model.HabitSchedule
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
+import com.isiteki.app.domain.model.PendingHabitChange
 import com.isiteki.app.domain.model.Profile
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
@@ -86,8 +87,33 @@ data class HabitEntity(
     @ColumnInfo(name = "archived_on") val archivedOn: LocalDate?,
     /** Hora por defecto `HH:mm`, o `null` si no tiene (v6, D-028). No versionada. */
     @ColumnInfo(name = "start_time") val startTime: LocalTime? = null,
+    /**
+     * Cambio pendiente de «Prepara el mes» (v7, D-031): valores completos desde [pendingFrom] (día 1).
+     * Todos `null` si no hay. Viajan con el hábito: no es una tabla aparte.
+     */
+    @ColumnInfo(name = "pending_from") val pendingFrom: LocalDate? = null,
+    @ColumnInfo(name = "pending_area") val pendingArea: Area? = null,
+    @ColumnInfo(name = "pending_type") val pendingType: HabitType? = null,
+    @ColumnInfo(name = "pending_minutes") val pendingMinutes: Int? = null,
+    @ColumnInfo(name = "pending_start_time") val pendingStartTime: LocalTime? = null,
     @Embedded val sync: SyncColumns,
-)
+) {
+    /** La fila con los campos editables de [habit] (título, área, tipo, minutos, hora, archivo y pendiente). */
+    fun withValues(habit: Habit, now: Long) = copy(
+        title = habit.title,
+        area = habit.area,
+        type = habit.type,
+        minutes = habit.minutes,
+        startTime = habit.startTime,
+        archivedOn = habit.archivedOn,
+        pendingFrom = habit.pending?.from,
+        pendingArea = habit.pending?.area,
+        pendingType = habit.pending?.type,
+        pendingMinutes = habit.pending?.minutes,
+        pendingStartTime = habit.pending?.startTime,
+        sync = sync.touched(now),
+    )
+}
 
 /**
  * Plan de un hábito para un día (v6, D-028). Id UUIDv5 de (hábito, día), como los registros: dos
@@ -162,7 +188,8 @@ data class MorningReviewEntity(
     /** Día revisado (el anterior al de la revisión). */
     @ColumnInfo(name = "local_date") val localDate: LocalDate,
     @ColumnInfo(name = "sleep_hours") val sleepHours: Float?,
-    @ColumnInfo(name = "memorable_moment") val memorableMoment: String?,
+    /** Sin uso desde la v7 (D-031): «lo mejor del día» vive en `day_notes`. Se conserva, no se borra. */
+    @ColumnInfo(name = "memorable_moment") val memorableMoment: String? = null,
     @Embedded val sync: SyncColumns,
 )
 
@@ -197,7 +224,20 @@ fun HabitEntity.toDomain() = Habit(
     sortOrder = sortOrder,
     templateKey = templateKey,
     startTime = startTime,
+    pending = pendingChange(),
 )
+
+/** El cambio pendiente de la fila, o `null` si no hay (o si está incompleto). */
+private fun HabitEntity.pendingChange(): PendingHabitChange? {
+    val from = pendingFrom ?: return null
+    return PendingHabitChange(
+        from = from,
+        area = pendingArea ?: return null,
+        type = pendingType ?: return null,
+        minutes = pendingMinutes ?: return null,
+        startTime = pendingStartTime,
+    )
+}
 
 fun HabitScheduleEntity.toDomain() = HabitSchedule(
     habitId = habitId,
@@ -219,8 +259,7 @@ fun HabitLogEntity.toDomain() = HabitLog(
     createdAtMillis = sync.createdAt,
 )
 
-fun MorningReviewEntity.toDomain() =
-    MorningReview(reviewedDate = localDate, sleepHours = sleepHours, memorableMoment = memorableMoment)
+fun MorningReviewEntity.toDomain() = MorningReview(reviewedDate = localDate, sleepHours = sleepHours)
 
 /** `@Relation` no filtra ni ordena: se quitan los tombstones y se ordena como hacía la consulta de la tabla. */
 fun HabitWithScheduleRows.toDomain() = HabitWithSchedules(

@@ -1,5 +1,7 @@
 package com.isiteki.app.data.repository
 
+import com.isiteki.app.data.local.DayNoteDao
+import com.isiteki.app.data.local.DayNoteEntity
 import com.isiteki.app.data.local.HabitDao
 import com.isiteki.app.data.local.HabitDayPlanDao
 import com.isiteki.app.data.local.HabitDayPlanEntity
@@ -21,6 +23,7 @@ import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.dayPlanId
 import com.isiteki.app.domain.rules.effectiveMinutes
 import com.isiteki.app.domain.rules.logId
+import com.isiteki.app.domain.rules.normalizeBestOfDay
 import com.isiteki.app.domain.rules.normalizeTitle
 import com.isiteki.app.domain.rules.planAfterLog
 import com.isiteki.app.domain.rules.randomId
@@ -173,4 +176,16 @@ internal suspend fun insertHabit(
     )
     upsertSchedule(scheduleDao, habitId, today, draft.cadence, now)
     return habitId
+}
+
+/**
+ * Escribe «lo mejor del día» de [date] normalizado (`normalizeBestOfDay`). Vacío o `null` deja la fila
+ * vacía si existía (nunca `DELETE`) y no crea ninguna si no. Debe llamarse dentro de una transacción.
+ */
+internal suspend fun writeDayNote(dayNoteDao: DayNoteDao, date: LocalDate, text: String?) {
+    val value = normalizeBestOfDay(text)
+    val existing = dayNoteDao.find(date)
+    if (value == null && existing == null) return
+    if (existing?.bestOfDay == (value ?: "")) return
+    dayNoteDao.upsert(DayNoteEntity(date, value ?: ""))
 }

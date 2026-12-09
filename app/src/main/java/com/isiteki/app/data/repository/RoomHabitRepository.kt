@@ -12,6 +12,7 @@ import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.HabitDraftError
+import com.isiteki.app.domain.rules.duePendingChanges
 import com.isiteki.app.domain.rules.firstEditableDate
 import com.isiteki.app.domain.rules.isValidCadence
 import com.isiteki.app.domain.rules.normalizeTitle
@@ -111,6 +112,15 @@ class RoomHabitRepository(
             if (habit.sortOrder != index) habitDao.upsert(habit.copy(sortOrder = index, sync = habit.sync.touched(now)))
         }
         HabitWriteResult.Ok
+    }
+
+    override suspend fun applyDuePendingChanges(): Int = tx.inTransaction {
+        val rows = habitDao.getAll().associateBy { it.id }
+        // Qué vale ya lo decide `domain` (D-031); aquí solo se guardan los hábitos que cambian.
+        val due = duePendingChanges(rows.values.map { it.toDomain() }, dates.currentDate())
+        val now = dates.nowMillis()
+        due.forEach { habit -> habitDao.upsert(rows.getValue(habit.id).withValues(habit, now)) }
+        due.size
     }
 
     /** Nueva versión de programación con [cadence], desde el primer día editable (D-002, D-003). */

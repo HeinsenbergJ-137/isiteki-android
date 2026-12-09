@@ -1,6 +1,7 @@
 package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.DayNote
 import com.isiteki.app.testing.NOV30
 import com.isiteki.app.testing.WEEKDAYS
 import com.isiteki.app.testing.dec
@@ -77,10 +78,11 @@ class MonthRulesTest {
     fun `sueno alineado con el dia en que uno se despierta y momentos por dia`() {
         val h = habit()
         val reviews = listOf(
-            review(NOV30, sleep = 6f, moment = "Fuera de mes"),
-            review(dec(6), sleep = 7.5f, moment = "Concierto"),
+            review(NOV30, sleep = 6f),
+            review(dec(6), sleep = 7.5f),
         )
-        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(h), emptyList(), reviews, today = dec(9))
+        val notes = listOf(DayNote(NOV30, "Fuera de mes"), DayNote(dec(6), "Concierto"))
+        val grid = buildMonthGrid(2026, Month.DECEMBER, listOf(h), emptyList(), reviews, today = dec(9), notes = notes)
         assertThat(grid.sleep[0]).isEqualTo(6f) // noche del 30/11 al 1/12
         assertThat(grid.sleep[6]).isEqualTo(7.5f) // noche del 6 al 7
         assertThat(grid.sleep[5]).isNull()
@@ -104,10 +106,11 @@ class MonthRulesTest {
         // Alta el lunes 28/12, diario. Hoy: sábado 2/1/2027 (ayer, el 1, sigue abierto).
         val h = habit(createdOn = LocalDate(2026, 12, 28))
         val logs = listOf(dec(29), dec(31), LocalDate(2027, 1, 1)).map { logOf(h, it) }
-        val reviews = listOf(review(dec(31), sleep = 7f, moment = "Nochevieja"))
+        val reviews = listOf(review(dec(31), sleep = 7f))
+        val notes = listOf(DayNote(dec(31), "Nochevieja"))
         val today = LocalDate(2027, 1, 2)
 
-        val december = buildMonthGrid(2026, Month.DECEMBER, listOf(h), logs, reviews, today)
+        val december = buildMonthGrid(2026, Month.DECEMBER, listOf(h), logs, reviews, today, notes)
         val decCells = december.rows.single().cells
         assertThat(decCells.subList(27, 31)).containsExactly(
             CellState.MISSED,
@@ -119,7 +122,7 @@ class MonthRulesTest {
         assertThat(december.moments).containsExactly(dec(31), "Nochevieja")
         assertThat(december.sleep[30]).isNull() // la noche del 31 al 1 se dibuja en enero
 
-        val january = buildMonthGrid(2027, Month.JANUARY, listOf(h), logs, reviews, today)
+        val january = buildMonthGrid(2027, Month.JANUARY, listOf(h), logs, reviews, today, notes)
         assertThat(january.rows.single().cells.take(3)).containsExactly(
             CellState.DONE,
             CellState.PENDING,

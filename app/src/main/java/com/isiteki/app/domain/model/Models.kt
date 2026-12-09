@@ -125,16 +125,15 @@ data class HabitLog(
 
 /**
  * Revisión matutina confirmada de [reviewedDate] (el día anterior al de la revisión).
- * No suma tiempo. Al confirmarse, [reviewedDate] queda cerrado.
+ * No suma tiempo. Al confirmarse, [reviewedDate] queda cerrado. «Lo mejor del día» ya no vive aquí
+ * sino en [DayNote] (D-031).
  *
  * @param sleepHours horas dormidas la noche que siguió a [reviewedDate] (la que acaba
  * la mañana de la revisión). En el mes se dibujan en el día en que uno se despierta.
- * @param memorableMoment momento memorable de [reviewedDate], 1 línea.
  */
 data class MorningReview(
     val reviewedDate: LocalDate,
     val sleepHours: Float?,
-    val memorableMoment: String?,
 )
 
 /**

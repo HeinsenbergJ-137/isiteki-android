@@ -51,7 +51,7 @@ data class MonthUiState(
     val selected: DayDetail? = null,
 )
 
-/** Pestaña Mes: cuadrícula hábitos × días, sueño en el mismo eje y momento memorable. */
+/** Pestaña Mes: cuadrícula hábitos × días, sueño en el mismo eje y lo mejor del día. */
 class MonthViewModel(
     dates: DateProvider,
     journal: JournalRepository,
@@ -70,7 +70,7 @@ class MonthViewModel(
         val (today, _, allHabits, allLogs, allReviews) = j
         val currentMonth = LocalDate(today.year, today.month, 1)
         val monthStart = shown ?: currentMonth
-        val grid = buildMonthGrid(monthStart.year, monthStart.month, allHabits, allLogs, allReviews, today)
+        val grid = buildMonthGrid(monthStart.year, monthStart.month, allHabits, allLogs, allReviews, today, j.notes)
         val day = selected?.takeIf { it in grid.days } ?: today.takeIf { it in grid.days }
         val dayIndex = day?.let { grid.days.indexOf(it) }
         MonthUiState(

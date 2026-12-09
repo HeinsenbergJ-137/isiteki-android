@@ -16,13 +16,14 @@ import kotlinx.datetime.LocalDate
  * @param initiallyDoneHabitIds hábitos marcados cuando el usuario abrió la revisión (lo que vio).
  * @param doneHabitIds hábitos que el usuario deja marcados. Solo se aplican las diferencias con
  * [initiallyDoneHabitIds]: una marca llegada después de abrir y que el usuario no tocó se conserva.
+ * @param bestOfDay «lo mejor del día» de [target] (D-031). Se guarda en `day_notes`; vacío lo borra.
  */
 data class ReviewDraft(
     val target: LocalDate,
     val initiallyDoneHabitIds: Set<String>,
     val doneHabitIds: Set<String>,
     val sleepHours: Float?,
-    val memorableMoment: String?,
+    val bestOfDay: String?,
 )
 
 sealed interface ReviewResult {
@@ -37,7 +38,7 @@ interface MorningReviewRepository {
     fun observeReviews(): Flow<List<MorningReview>>
 
     /**
-     * Aplica correcciones + sueño + momento + confirmación en **una transacción**, tras
+     * Aplica correcciones + sueño + lo mejor del día + confirmación en **una transacción**, tras
      * revalidar ventana y estado con el hoy vigente (D-003). Si algo falla no escribe nada.
      */
     suspend fun confirm(draft: ReviewDraft): ReviewResult

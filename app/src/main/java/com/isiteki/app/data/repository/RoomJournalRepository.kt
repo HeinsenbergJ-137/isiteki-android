@@ -1,5 +1,6 @@
 package com.isiteki.app.data.repository
 
+import com.isiteki.app.data.local.DayNoteDao
 import com.isiteki.app.data.local.HabitDao
 import com.isiteki.app.data.local.HabitLogDao
 import com.isiteki.app.data.local.MorningReviewDao
@@ -20,6 +21,7 @@ class RoomJournalRepository(
     private val habitDao: HabitDao,
     private val logDao: HabitLogDao,
     private val reviewDao: MorningReviewDao,
+    private val dayNoteDao: DayNoteDao,
 ) : JournalRepository {
 
     override fun observe(): Flow<Journal> = combine(
@@ -27,14 +29,15 @@ class RoomJournalRepository(
         profileDao.observe(),
         habitDao.observeWithSchedules(),
         logDao.observeActive(),
-        reviewDao.observeAll(),
-    ) { today, profile, habits, logs, reviews ->
+        combine(reviewDao.observeAll(), dayNoteDao.observeAll(), ::Pair),
+    ) { today, profile, habits, logs, (reviews, notes) ->
         Journal(
             today = today,
             profile = profile?.toDomain(),
             habits = habits.map { it.toDomain() },
             logs = logs.map { it.toDomain() },
             reviews = reviews.map { it.toDomain() },
+            notes = notes.map { it.toDomain() },
         )
     }
 }

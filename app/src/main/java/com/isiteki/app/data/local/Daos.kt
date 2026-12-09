@@ -7,6 +7,7 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 // DAOs como interfaces: los repositorios dependen de ellas y los tests usan fakes en memoria.
 // Las lecturas para el dominio filtran is_deleted = 0. Las escrituras compuestas las agrupa
@@ -117,4 +118,31 @@ interface FutureSelfDao {
 
     @Upsert
     suspend fun upsert(item: FutureSelfEntity)
+}
+
+/** Planes del mes (v7, D-031): tabla local, sin sync. */
+@Dao
+interface MonthPlanDao {
+    @Query("SELECT * FROM month_plans ORDER BY month")
+    fun observeAll(): Flow<List<MonthPlanEntity>>
+
+    @Query("SELECT * FROM month_plans WHERE month = :month")
+    suspend fun get(month: YearMonth): MonthPlanEntity?
+
+    @Upsert
+    suspend fun upsert(plan: MonthPlanEntity)
+}
+
+/** «Lo mejor del día» (v7, D-031): tabla local, sin sync. Las filas vacías no se leen como nota. */
+@Dao
+interface DayNoteDao {
+    @Query("SELECT * FROM day_notes WHERE best_of_day <> '' ORDER BY local_date")
+    fun observeAll(): Flow<List<DayNoteEntity>>
+
+    /** Incluye filas vacías: al volver a escribir se reutiliza la misma. */
+    @Query("SELECT * FROM day_notes WHERE local_date = :date")
+    suspend fun find(date: LocalDate): DayNoteEntity?
+
+    @Upsert
+    suspend fun upsert(note: DayNoteEntity)
 }

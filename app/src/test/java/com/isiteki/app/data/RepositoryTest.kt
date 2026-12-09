@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertWithMessage
 import com.isiteki.app.data.local.SyncStatus
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
+import com.isiteki.app.domain.model.DayNote
 import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
@@ -206,7 +207,7 @@ class RepositoryTest {
     // ---- Revisión matutina atómica ----
 
     @Test
-    fun `confirmar aplica correcciones, sueno y momento juntos`() = runTest {
+    fun `confirmar aplica correcciones, sueno y lo mejor del dia juntos`() = runTest {
         val (own, template) = setUp()
         repos.log.setDone(own, dec(1), done = true)
         dates.set(dec(2))
@@ -217,7 +218,7 @@ class RepositoryTest {
                 initiallyDoneHabitIds = setOf(own),
                 doneHabitIds = setOf(template),
                 sleepHours = 7.3f,
-                memorableMoment = " Concierto\n en vivo ",
+                bestOfDay = " Concierto\n en vivo ",
             ),
         )
 
@@ -227,7 +228,7 @@ class RepositoryTest {
         val review = repos.review.observeReviews().first().single()
         assertThat(review.reviewedDate).isEqualTo(dec(1))
         assertThat(review.sleepHours).isEqualTo(7.5f)
-        assertThat(review.memorableMoment).isEqualTo("Concierto en vivo")
+        assertThat(repos.dayNote.observeNotes().first().single()).isEqualTo(DayNote(dec(1), "Concierto en vivo"))
         assertThat(db.transactions).isGreaterThan(0)
     }
 
@@ -241,7 +242,7 @@ class RepositoryTest {
                 initiallyDoneHabitIds = emptySet(),
                 doneHabitIds = setOf(own),
                 sleepHours = 8f,
-                memorableMoment = "x",
+                bestOfDay = "x",
             )
         dates.set(dec(8)) // la pantalla se queda abierta hasta el martes
 
