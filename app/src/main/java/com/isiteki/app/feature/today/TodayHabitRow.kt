@@ -34,6 +34,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -56,7 +57,8 @@ import kotlinx.datetime.LocalDate
 
 /**
  * Fila de un hábito. En HOY ([onOpen] no nulo, D-028) el cuadrado marca y el nombre abre «Solo
- * hoy», cada zona de al menos 48 dp, con la hora a la izquierda si [timeColumn]. En AYER ([onOpen]
+ * hoy», cada zona de al menos 48 dp, con la hora a la izquierda si [timeColumn] (dentro de la zona
+ * que marca, alineada con el margen). En AYER ([onOpen]
  * nulo) toda la fila marca, como siempre (D-022).
  */
 @Composable
@@ -81,17 +83,15 @@ internal fun HabitRow(
                     .fillMaxWidth()
                     .height(64.dp)
                     .then(if (onOpen == null) Modifier.checkClick(onCheck, status) else Modifier)
-                    .padding(start = if (timeColumn) Spacing.s else SideMargin, end = SideMargin),
+                    .padding(horizontal = SideMargin),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (timeColumn) TimeCell(row)
                 if (onOpen == null) {
+                    if (timeColumn) TimeCell(row)
                     HabitCheck(row.type, row.done)
                     Spacer(Modifier.width(Spacing.l))
                 } else {
-                    Box(Modifier.size(48.dp).checkClick(onCheck, status), contentAlignment = Alignment.CenterStart) {
-                        HabitCheck(row.type, row.done)
-                    }
+                    CheckZone(row, timeColumn, Modifier.checkClick(onCheck, status))
                 }
                 HabitText(row, Modifier.weight(1f).fillMaxHeight().then(if (onOpen != null) Modifier.openClick(onOpen) else Modifier))
                 row.weekly?.let {
@@ -138,15 +138,37 @@ private fun Modifier.checkClick(onCheck: (() -> Unit)?, status: String): Modifie
 
 private fun Modifier.openClick(onOpen: () -> Unit): Modifier = clickable(role = Role.Button, onClickLabel = "Solo hoy", onClick = onOpen)
 
-/** Hora efectiva en mono 12 (`Secondary`; blanca si hoy cambia), o hueco si no tiene. */
+/**
+ * Zona que marca en HOY: la hora (si hay columna) y la casilla, al menos 48 dp. La hora empieza en
+ * el margen de la página; hora y casilla ocupan lo mismo que la zona de 48 dp más la columna de
+ * antes, así el nombre no pierde sitio.
+ */
 @Composable
-private fun TimeCell(row: HabitRowUi) {
-    Box(Modifier.width(TimeColumnWidth)) {
-        row.time?.let { Text(it, style = mono(12), color = if (row.timeChanged) IsitekiColors.White else IsitekiColors.Secondary) }
+private fun CheckZone(row: HabitRowUi, timeColumn: Boolean, modifier: Modifier) {
+    Row(modifier.fillMaxHeight(), verticalAlignment = Alignment.CenterVertically) {
+        if (timeColumn) TimeCell(row)
+        Box(Modifier.width(if (timeColumn) CheckWithTimeWidth else 48.dp), contentAlignment = Alignment.CenterStart) {
+            HabitCheck(row.type, row.done)
+        }
     }
 }
 
-private val TimeColumnWidth = 48.dp
+/** Hora efectiva en mono 12 (`Secondary`; blanca si hoy cambia), o hueco si no tiene. */
+@Composable
+private fun TimeCell(row: HabitRowUi) {
+    // En sp, como el texto: con letra grande la columna crece con él y la hora no se corta.
+    val width = with(LocalDensity.current) { TimeColumnWidth.toDp() }
+    Box(Modifier.width(width)) {
+        row.time?.let {
+            val color = if (row.timeChanged) IsitekiColors.White else IsitekiColors.Secondary
+            Text(it, style = mono(12), color = color, maxLines = 1)
+        }
+    }
+}
+
+/** `07:00` en mono 12 cabe en 40 sp; con la casilla en 44 dp, la zona mide 84 dp (≥ 48). */
+private val TimeColumnWidth = 40.sp
+private val CheckWithTimeWidth = 44.dp
 
 @Composable
 private fun HabitText(row: HabitRowUi, modifier: Modifier) {
