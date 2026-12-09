@@ -25,10 +25,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -389,7 +389,7 @@ private fun ColumnScope.HabitsStep(state: OnboardingUiState, vm: OnboardingViewM
     StepTitle("Tus hábitos", "Empieza con pocos. Entre 3 y 6.")
     SystemWindow(Modifier.fillMaxWidth(), label = "HÁBITOS") {
         state.habits.forEach { habit ->
-            Row(Modifier.fillMaxWidth().height(64.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().heightIn(min = 64.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier
                         .size(48.dp)
@@ -402,8 +402,8 @@ private fun ColumnScope.HabitsStep(state: OnboardingUiState, vm: OnboardingViewM
                 Column(
                     Modifier
                         .weight(1f)
-                        .fillMaxHeight()
-                        .clickable(role = Role.Button) { vm.openHabit(habit.id) },
+                        .clickable(role = Role.Button) { vm.openHabit(habit.id) }
+                        .padding(vertical = Spacing.s),
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
@@ -412,10 +412,9 @@ private fun ColumnScope.HabitsStep(state: OnboardingUiState, vm: OnboardingViewM
                             habit.title,
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (habit.selected) IsitekiColors.White else IsitekiColors.Secondary,
-                            maxLines = 1,
                         )
                     }
-                    Text(habit.detail, style = monoStyle(11), color = IsitekiColors.Muted, maxLines = 1)
+                    Text(habit.detail, style = monoStyle(11), color = IsitekiColors.Muted)
                 }
             }
             HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
