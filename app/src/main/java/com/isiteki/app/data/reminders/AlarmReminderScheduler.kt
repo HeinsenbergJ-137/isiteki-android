@@ -15,8 +15,10 @@ import kotlin.time.Instant
  * archivo común a los dos modos de datos (D-019) para poder cancelarlos al cambiar de modo.
  *
  * @param receiver el receptor que muestra el aviso al sonar (vive en la raíz de la app).
+ * @param mode modo de datos que programa (D-019): viaja en la alarma con el instante del aviso para
+ * que, al sonar, se descarte una alarma antigua o de otros datos (`RescheduleReminders.findDelivery`).
  */
-class AlarmReminderScheduler(context: Context, private val receiver: Class<*>) : ReminderScheduler {
+class AlarmReminderScheduler(context: Context, private val receiver: Class<*>, private val mode: String) : ReminderScheduler {
     private val appContext = context.applicationContext
     private val alarms: AlarmManager = requireNotNull(appContext.getSystemService(AlarmManager::class.java))
     private val prefs = appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -33,6 +35,8 @@ class AlarmReminderScheduler(context: Context, private val receiver: Class<*>) :
         val intent = ReminderIntents.broadcast(appContext, receiver, ReminderIntents.ACTION_FIRE, reminder.id)
             .putExtra(ReminderIntents.EXTRA_ID, reminder.id)
             .putExtra(ReminderIntents.EXTRA_DATE, reminder.date.toString())
+            .putExtra(ReminderIntents.EXTRA_AT, reminder.at.toEpochMilliseconds())
+            .putExtra(ReminderIntents.EXTRA_MODE, mode)
         val pending = PendingIntent.getBroadcast(
             appContext,
             ReminderIntents.requestCode(reminder.id),

@@ -11,6 +11,7 @@ import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.rules.SnoozeCheck
 import com.isiteki.app.domain.rules.habitDoneConfirmation
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
@@ -46,8 +47,13 @@ class ReminderReceiver : BroadcastReceiver() {
         val date = intent.getStringExtra(ReminderIntents.EXTRA_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return
         val habitId = intent.getStringExtra(ReminderIntents.EXTRA_HABIT)
         when (intent.action) {
-            // Se comprueba contra los datos de ahora: registrado o revisado después, ya no suena.
-            ReminderIntents.ACTION_FIRE -> c.rescheduleReminders.find(id, date)?.let(c.reminderNotifier::show)
+            // Se comprueba contra los datos y el reloj de ahora: registrado o revisado después, movido
+            // a otra hora, de otro día o de otro modo de datos, ya no suena.
+            ReminderIntents.ACTION_FIRE -> {
+                val at = intent.getLongExtra(ReminderIntents.EXTRA_AT, NO_INSTANT).takeIf { it != NO_INSTANT } ?: return
+                val mode = intent.getStringExtra(ReminderIntents.EXTRA_MODE) ?: return
+                c.rescheduleReminders.findDelivery(id, date, Instant.fromEpochMilliseconds(at), mode)?.let(c.reminderNotifier::show)
+            }
             ReminderIntents.ACTION_DONE -> {
                 if (habitId == null) return
                 // Los minutos son los que congeló el registro, no los del aviso (pueden haber cambiado).
@@ -70,5 +76,6 @@ class ReminderReceiver : BroadcastReceiver() {
 
     private companion object {
         const val TAG = "IsitekiReminders"
+        const val NO_INSTANT = Long.MIN_VALUE
     }
 }

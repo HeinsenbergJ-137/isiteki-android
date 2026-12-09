@@ -36,6 +36,7 @@ import com.isiteki.app.domain.repository.SoundPlayer
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.reminders.ReminderReceiver
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -160,7 +161,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     // ---- Avisos (D-029) ----
 
     /** Alarmas de AlarmManager: comunes a los dos modos (los ids programados se guardan aparte). */
-    val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(appContext, ReminderReceiver::class.java) }
+    val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(appContext, ReminderReceiver::class.java, mode.name) }
 
     val reminderNotifier: ReminderNotifier by lazy { ReminderNotifier(appContext, ReminderReceiver::class.java) }
 
@@ -174,6 +175,8 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             reminderScheduler,
             zone = { TimeZone.currentSystemDefault() },
             offsetDays = { dateProvider.simulatedOffsetDays },
+            realNow = { Instant.fromEpochMilliseconds(dateProvider.realNowMillis()) },
+            mode = mode.name,
         )
     }
 

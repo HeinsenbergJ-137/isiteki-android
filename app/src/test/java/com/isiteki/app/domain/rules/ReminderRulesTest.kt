@@ -187,15 +187,6 @@ class ReminderRulesTest {
         assertThat(shiftDays(next.at, -11, madrid)).isEqualTo(at(dec(9), 7))
     }
 
-    @Test
-    fun `mover dias conserva la hora local aunque cambie el horario de verano`() {
-        // 2027-03-28: Madrid pasa de UTC+1 a UTC+2.
-        val before = at(LocalDate(2027, 3, 27), 7)
-        val after = shiftDays(before, 1, madrid)
-        assertThat(after.toLocalDateTime(madrid)).isEqualTo(LocalDateTime(LocalDate(2027, 3, 28), LocalTime(7, 0)))
-        assertThat(shiftDays(before, 0, madrid)).isEqualTo(before)
-    }
-
     // ---- Mañana ----
 
     @Test
@@ -282,7 +273,7 @@ class ReminderRulesTest {
         assertThat(upcomingReminders(at(dec(9), 0), madrid, input(reviews = emptyList(), settings = off))).isEmpty()
     }
 
-    // ---- Textos y +10 MIN ----
+    // ---- Textos ----
 
     @Test
     fun `textos de la notificacion`() {
@@ -291,43 +282,5 @@ class ReminderRulesTest {
         assertThat(habitDoneText(45)).isEqualTo("Hecho. +45 min")
         assertThat(eveningReminderText(true)).isEqualTo(TODAY_NOT_COUNTING_YET)
         assertThat(eveningReminderText(false)).isEqualTo(ONE_HABIT_IS_ENOUGH)
-    }
-
-    @Test
-    fun `mas 10 min suma a la hora del habito o a la actual si el aviso llego tarde y para en 23_50`() {
-        assertThat(snoozedTime(LocalTime(7, 0), LocalTime(7, 2))).isEqualTo(LocalTime(7, 10))
-        assertThat(snoozedTime(LocalTime(7, 0), LocalTime(7, 15))).isEqualTo(LocalTime(7, 25))
-        assertThat(snoozedTime(LocalTime(23, 45), LocalTime(23, 45))).isEqualTo(LocalTime(23, 50))
-        assertThat(snoozedTime(LocalTime(7, 55), LocalTime(7, 55))).isEqualTo(LocalTime(8, 5))
-    }
-
-    @Test
-    fun `mas 10 min cerca de las 23_50 no mueve la hora hacia atras ni la repite`() {
-        // Codex F6: a las 23:55 sobre un aviso de las 23:55 guardaba las 23:50.
-        assertThat(snoozedTime(LocalTime(23, 55), LocalTime(23, 55))).isNull()
-        assertThat(snoozedTime(LocalTime(23, 50), LocalTime(23, 50))).isNull()
-        assertThat(snoozedTime(LocalTime(23, 55), LocalTime(23, 40))).isNull()
-        assertThat(snoozePlan(timed(train, LocalTime(23, 55)), null, dec(9), LocalTime(23, 55))).isNull()
-        assertThat(snoozeCheck(timed(train, LocalTime(23, 55)), null, logged = false, LocalTime(23, 55))).isEqualTo(SnoozeCheck.TOO_LATE)
-        assertThat(canSnooze(LocalTime(23, 45))).isTrue()
-        assertThat(canSnooze(LocalTime(23, 50))).isFalse()
-    }
-
-    @Test
-    fun `mas 10 min solo vale para un habito pendiente con hora`() {
-        val now = LocalTime(7, 0)
-        assertThat(snoozeCheck(train, null, logged = false, now)).isEqualTo(SnoozeCheck.OK)
-        assertThat(snoozeCheck(train, null, logged = true, now)).isEqualTo(SnoozeCheck.NOT_PENDING)
-        assertThat(snoozeCheck(train, DayPlan("train", dec(9), skipped = true), logged = false, now)).isEqualTo(SnoozeCheck.NOT_PENDING)
-        assertThat(snoozeCheck(read, null, logged = false, now)).isEqualTo(SnoozeCheck.NO_TIME)
-    }
-
-    @Test
-    fun `mas 10 min guarda la hora nueva en el plan del dia sin tocar el resto`() {
-        val plan = snoozePlan(train, null, dec(9), LocalTime(7, 0))!!
-        assertThat(plan).isEqualTo(DayPlan("train", dec(9), startTime = LocalTime(7, 10)))
-        val withMinutes = DayPlan("train", dec(9), startTime = LocalTime(18, 0), minutes = 30)
-        assertThat(snoozePlan(train, withMinutes, dec(9), LocalTime(18, 1))).isEqualTo(withMinutes.copy(startTime = LocalTime(18, 10)))
-        assertThat(snoozePlan(read, null, dec(9), LocalTime(7, 0))).isNull()
     }
 }

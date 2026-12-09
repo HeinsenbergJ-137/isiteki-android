@@ -7,7 +7,8 @@ import androidx.core.net.toUri
 
 /**
  * Acciones y extras de los avisos (D-029): las alarmas, los botones de la notificación y la pantalla
- * que abre al tocarla. Solo llevan ids y fechas: el contenido se recalcula al sonar.
+ * que abre al tocarla. Solo llevan ids, fechas, el instante programado y el modo: el contenido se
+ * recalcula al sonar.
  */
 object ReminderIntents {
     const val ACTION_FIRE = "com.isiteki.app.reminder.FIRE"
@@ -19,6 +20,10 @@ object ReminderIntents {
     const val EXTRA_DATE = "reminder_date"
     const val EXTRA_HABIT = "reminder_habit"
     const val EXTRA_TITLE = "reminder_title"
+
+    /** Instante del aviso al programarlo (en la línea de tiempo de su modo) y modo de datos (D-019). */
+    const val EXTRA_AT = "reminder_at"
+    const val EXTRA_MODE = "reminder_mode"
 
     /** Pantalla que abre la notificación (`ReminderTarget`) y su día, para `MainActivity`. */
     const val EXTRA_OPEN = "open_target"
