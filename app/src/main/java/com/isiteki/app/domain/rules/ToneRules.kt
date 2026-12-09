@@ -21,6 +21,9 @@ const val HARD_MODE_HEADER = "Esta semana no vuelve."
 /** Bajo la racha si hoy aún no hay nada marcado. */
 const val ONE_HABIT_IS_ENOUGH = "Un hábito basta para que hoy cuente."
 
+/** Aviso de la noche en modo duro si hoy aún no hay nada cumplido (D-029). */
+const val TODAY_NOT_COUNTING_YET = "Hoy aún no cuenta."
+
 /** Explicación de la racha (hoja inferior). */
 val STREAK_EXPLANATION: List<String> = listOf(
     "Tu racha sube cada día que cumples al menos 1 hábito.",

@@ -1,0 +1,234 @@
+package com.isiteki.app.domain.rules
+
+import com.isiteki.app.domain.model.DayPlan
+import com.isiteki.app.domain.model.HabitLog
+import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.model.MorningReview
+import com.isiteki.app.domain.model.Profile
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+
+// Avisos y alarmas (D-029). Funciones puras: el «ahora» y la zona horaria los da quien llama.
+// Un aviso se decide por día local (D-001): su instante sale de la hora local en la zona vigente, así
+// que un cambio de zona mueve el instante pero no la hora que ves.
+
+/** Qué avisa: la hora de un hábito, la mañana (revisión y plan) o la noche (día sin nada cumplido). */
+enum class ReminderKind { HABIT, MORNING, EVENING }
+
+/** Pantalla que abre el aviso al tocarlo. */
+enum class ReminderTarget { TODAY, REVIEW, PLAN }
+
+/**
+ * Un aviso programable (D-029).
+ *
+ * @param id estable: el mismo aviso calculado dos veces tiene el mismo id (`habit|<id>|<día>`,
+ * `morning|<día>`, `evening|<día>`). De él sale el código de la alarma.
+ * @param at instante en que suena (en la línea de tiempo de [upcomingReminders]: con fecha simulada, la simulada).
+ * @param date día local al que pertenece.
+ * @param time hora local a la que suena.
+ * @param minutes minutos efectivos del hábito ese día (solo [ReminderKind.HABIT]).
+ */
+data class Reminder(
+    val id: String,
+    val at: Instant,
+    val kind: ReminderKind,
+    val date: LocalDate,
+    val time: LocalTime,
+    val title: String,
+    val text: String? = null,
+    val habitId: String? = null,
+    val minutes: Int? = null,
+    val target: ReminderTarget = ReminderTarget.TODAY,
+)
+
+/** Interruptores y horas de Ajustes que deciden los avisos (ajustes locales, D-018). */
+data class ReminderSettings(
+    val habitAlarms: Boolean = true,
+    val morning: Boolean = true,
+    val evening: Boolean = true,
+    val eveningTime: LocalTime = DEFAULT_EVENING_TIME,
+    val hardMode: Boolean = true,
+    val plannedDates: Set<LocalDate> = emptySet(),
+)
+
+/** Todo lo que decide los avisos. Sin perfil (antes del onboarding) no hay ninguno. */
+data class ReminderInput(
+    val profile: Profile?,
+    val habits: Collection<HabitWithSchedules>,
+    val plans: Collection<DayPlan>,
+    val logs: Collection<HabitLog>,
+    val reviews: Collection<MorningReview>,
+    val settings: ReminderSettings,
+)
+
+/** Horizonte de los avisos programados: las próximas 36 h (D-029). */
+const val REMINDER_WINDOW_HOURS = 36
+
+/** Minutos que suma `+10 MIN` a la hora del hábito. */
+const val SNOOZE_MINUTES = 10
+
+/** Hora más tardía a la que `+10 MIN` puede mover un hábito: el día no se pasa a mañana. */
+val SNOOZE_LATEST: LocalTime = LocalTime(23, 50)
+
+/** Texto del aviso de la mañana. */
+const val MORNING_REMINDER_TEXT = "Revisión de ayer y plan de hoy · 1 min"
+
+fun habitReminderId(habitId: String, date: LocalDate): String = "habit|$habitId|$date"
+
+fun morningReminderId(date: LocalDate): String = "morning|$date"
+
+fun eveningReminderId(date: LocalDate): String = "evening|$date"
+
+/**
+ * Avisos de las próximas [REMINDER_WINDOW_HOURS] horas desde [now] (D-029), ordenados por instante.
+ * Con fecha simulada (modo prueba, D-019), [now] es el instante simulado.
+ */
+fun upcomingReminders(now: Instant, zone: TimeZone, input: ReminderInput): List<Reminder> =
+    remindersBetween(now, now + REMINDER_WINDOW_HOURS.hours, zone, input)
+
+/** Avisos con instante en (`from`, `to`], ordenados por instante. */
+fun remindersBetween(from: Instant, to: Instant, zone: TimeZone, input: ReminderInput): List<Reminder> {
+    val first = from.toLocalDateTime(zone).date
+    val last = to.toLocalDateTime(zone).date
+    return generateSequence(first) { it.plus(1, DateTimeUnit.DAY) }
+        .takeWhile { it <= last }
+        .flatMap { remindersOn(it, zone, input) }
+        .filter { it.at > from && it.at <= to }
+        .sortedWith(compareBy({ it.at }, { it.id }))
+        .toList()
+}
+
+/**
+ * Todos los avisos de [date], sin mirar la hora actual: los de hábito ([habitRemindersOn]), el de la
+ * mañana ([morningReminderOn]) y el de la noche ([eveningReminderOn]). Al sonar, una alarma se
+ * comprueba contra esta lista: si su id ya no está (hábito registrado, revisión hecha), no se muestra.
+ */
+fun remindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): List<Reminder> {
+    if (input.profile == null) return emptyList()
+    return habitRemindersOn(date, zone, input) + listOfNotNull(morningReminderOn(date, zone, input), eveningReminderOn(date, zone, input))
+}
+
+/**
+ * Avisos de hábito de [date] (D-028, D-029): uno a la hora efectiva de cada hábito que toca ese día,
+ * no está quitado y aún no está registrado. Ninguno si `Avisos de hábitos` está apagado. Son los
+ * mismos que cuenta [habitAlarmCount].
+ */
+fun habitRemindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): List<Reminder> {
+    if (!input.settings.habitAlarms) return emptyList()
+    val plans = input.plans.filter { it.localDate == date }.associateBy { it.habitId }
+    val logged = input.logs.filter { it.localDate == date }.map { it.habitId }.toSet()
+    return dueOn(input.habits, date).mapNotNull { item ->
+        val plan = plans[item.habit.id]
+        val time = effectiveTime(item.habit, plan)
+        if (time == null || isSkipped(plan) || item.habit.id in logged) return@mapNotNull null
+        val minutes = effectiveMinutes(item.habit, plan)
+        Reminder(
+            id = habitReminderId(item.habit.id, date),
+            at = instantOf(date, time, zone),
+            kind = ReminderKind.HABIT,
+            date = date,
+            time = time,
+            title = habitReminderTitle(item.habit.title, time),
+            text = habitReminderText(minutes),
+            habitId = item.habit.id,
+            minutes = minutes,
+        )
+    }
+}
+
+/**
+ * Aviso de la mañana de [date], a la hora de revisión del perfil (D-029): solo si falta la revisión
+ * de ayer o el plan de hoy. Abre la revisión si está pendiente (y de ahí pasa al plan) o, si no, el plan.
+ */
+fun morningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Reminder? {
+    val profile = input.profile ?: return null
+    if (!input.settings.morning) return null
+    val yesterday = date.previousDay()
+    val reviewed = input.reviews.any { it.reviewedDate == yesterday }
+    val reviewPending = reviewAvailability(yesterday, date, profile.startDate, reviewed) == ReviewAvailability.AVAILABLE
+    val planPending = needsPlan(date, dueOn(input.habits, date), input.settings.plannedDates)
+    if (!reviewPending && !planPending) return null
+    return Reminder(
+        id = morningReminderId(date),
+        at = instantOf(date, profile.reviewTime, zone),
+        kind = ReminderKind.MORNING,
+        date = date,
+        time = profile.reviewTime,
+        title = MORNING_REMINDER_TEXT,
+        target = if (reviewPending) ReminderTarget.REVIEW else ReminderTarget.PLAN,
+    )
+}
+
+/**
+ * Aviso de la noche de [date], a la hora nocturna (D-029): solo si ese día toca algún hábito y aún no
+ * hay ninguno registrado. Un día sin hábitos es neutro (D-004): no avisa.
+ */
+fun eveningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Reminder? {
+    if (input.profile == null || !input.settings.evening) return null
+    if (dueOn(input.habits, date).isEmpty()) return null
+    if (input.logs.any { it.localDate == date }) return null
+    val time = input.settings.eveningTime
+    return Reminder(
+        id = eveningReminderId(date),
+        at = instantOf(date, time, zone),
+        kind = ReminderKind.EVENING,
+        date = date,
+        time = time,
+        title = eveningReminderText(input.settings.hardMode),
+    )
+}
+
+/** Título del aviso de un hábito: `Entrenar · 07:00`. */
+fun habitReminderTitle(title: String, time: LocalTime): String = "$title · ${clockText(time)}"
+
+/** Texto del aviso de un hábito: `45 min. Empieza ahora.` */
+fun habitReminderText(minutes: Int): String = "${formatDuration(minutes.toLong())}. Empieza ahora."
+
+/** Texto tras `HECHO` en la notificación: `Hecho. +45 min`. */
+fun habitDoneText(minutes: Int): String = "Hecho. +${formatDuration(minutes.toLong())}"
+
+/** Texto del aviso de la noche: el modo duro aprieta; el normal recuerda que basta uno. */
+fun eveningReminderText(hardMode: Boolean): String = if (hardMode) TODAY_NOT_COUNTING_YET else ONE_HABIT_IS_ENOUGH
+
+/**
+ * Hora nueva tras `+10 MIN` (D-029): [SNOOZE_MINUTES] después de la hora del hábito; si eso ya pasó
+ * (el aviso llegó o se tocó tarde), [SNOOZE_MINUTES] después de [now]. Nunca después de [SNOOZE_LATEST].
+ */
+fun snoozedTime(current: LocalTime, now: LocalTime): LocalTime {
+    val nowMinute = now.toSecondOfDay() / 60
+    val fromHabit = current.toSecondOfDay() / 60 + SNOOZE_MINUTES
+    val wanted = if (fromHabit > nowMinute) fromHabit else nowMinute + SNOOZE_MINUTES
+    val next = minOf(wanted, SNOOZE_LATEST.toSecondOfDay() / 60)
+    return LocalTime(next / 60, next % 60)
+}
+
+/**
+ * Plan de [date] tras `+10 MIN` en el aviso de [item] (D-028, D-029): la hora pasa a [snoozedTime].
+ * `null` si ese día el hábito no tiene hora (no hay nada que mover).
+ */
+fun snoozePlan(item: HabitWithSchedules, plan: DayPlan?, date: LocalDate, now: LocalTime): DayPlan? {
+    val current = effectiveTime(item.habit, plan) ?: return null
+    return planWithTime(plan ?: DayPlan(item.habit.id, date), item.habit, snoozedTime(current, now))
+}
+
+/**
+ * Mueve [at] [days] días de calendario en [zone], conservando la hora local. Pasa un aviso de la
+ * fecha simulada (modo prueba, D-019) al reloj real para programar la alarma: `days` = −desplazamiento.
+ */
+fun shiftDays(at: Instant, days: Int, zone: TimeZone): Instant {
+    if (days == 0) return at
+    val local = at.toLocalDateTime(zone)
+    return LocalDateTime(local.date.plus(days, DateTimeUnit.DAY), local.time).toInstant(zone)
+}
+
+private fun instantOf(date: LocalDate, time: LocalTime, zone: TimeZone): Instant = LocalDateTime(date, time).toInstant(zone)
+
+private fun clockText(time: LocalTime): String = "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
