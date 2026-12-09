@@ -18,6 +18,9 @@ interface DateProvider {
      */
     val timeOfDay: StateFlow<LocalTime>
 
-    /** Epoch ms UTC, solo para auditoría (`created_at` / `updated_at`). */
+    /**
+     * Epoch ms UTC, para auditoría (`created_at` / `updated_at`) y para calcular los avisos (D-029).
+     * Con fecha simulada se desplaza igual que [currentDate].
+     */
     fun nowMillis(): Long
 }

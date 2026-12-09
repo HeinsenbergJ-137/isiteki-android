@@ -73,6 +73,9 @@ class SystemDateProvider(
         refresh()
     }
 
+    /** Días de la fecha simulada (0 con los datos reales): los avisos la pasan al reloj real (D-029). */
+    val simulatedOffsetDays: Int get() = offsetDays
+
     /** Día real del dispositivo, sin desplazamiento: para calcular la fecha simulada. */
     fun realDate(): LocalDate = java.time.LocalDate.now().toKotlinLocalDate()
 
