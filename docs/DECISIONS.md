@@ -22,6 +22,26 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-032 · Enfoque: temporizador de reloj de pared que no registra solo
+
+- **Fecha**: 2026-12-09
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (especificación de la Fase 7, etapa 1; pendiente de la etapa 2, notificación fijada, y de la «Prueba en el móvil»)
+- **Contexto**: la Fase 7 añade un temporizador de enfoque: se empieza un hábito y corre una cuenta atrás con sus minutos. Hay que decidir qué tiempo cuenta, dónde se guarda y qué pasa al terminar, sin tocar las horas ni la racha.
+- **Decisión**:
+  1. **Reglas puras** en `FocusRules.kt`: `FocusSession(habitId, date, plannedMinutes, startedAtMillis, pausedAtMillis?, pausedTotalMillis)` con `remaining(now)`, `endsAt(now)` (las pausas lo retrasan), `isFinished(now)` (exacto en `endsAt`), `pause`, `resume`, `extend` (`+5 MIN` cuenta desde ahora si ya se cumplió) y `elapsedMinutes` (para `Llevas 18 min.`).
+  2. **Reloj de pared** (epoch ms de `DateProvider.nowMillis`), no tiempo de proceso: si Android cierra la app, al volver la sesión sigue donde debe. La pantalla repinta cada segundo, pero el valor sale siempre de `remaining(now)`.
+  3. **Una sola sesión a la vez** (`checkFocusStart`): solo hoy, si el hábito toca hoy y no está registrado. Con otra sesión en curso, «Solo hoy» muestra `TERMINA ANTES EL ENFOQUE DE ENTRENAR`, que abre la que corre (sin cadenas de popups).
+  4. **`plannedMinutes` = minutos efectivos del día** (`effectiveMinutes` sobre `habitOn`, D-028 y D-031). DEPURACIÓN tiene `Enfoque de 1 minuto` (solo debug) para probar el final.
+  5. **El temporizador nunca registra solo**. `HECHO` usa la ruta de siempre (`markDone`: `checkLog` y minutos efectivos congelados, D-015): las horas son los minutos del hábito, no los reales del temporizador. Desde la app, vuelve a Hoy, que celebra como un toque en la fila (D-030). `NO` cierra sin registrar.
+  6. **Medianoche**: la sesión se registra en su `date` mientras la ventana de ese día siga abierta (D-016); si no, `Ese día ya está cerrado.` y la sesión se cierra.
+  7. **Guardado en DataStore** (estado local, no historia), en el archivo de ajustes del modo activo (D-019): sin tabla nueva ni sync.
+  8. **Gancho de notificación** `FocusNotifier` (`domain/repository`), llamado al empezar, pausar, seguir, alargar, cumplirse y cerrar. En la etapa 1 no muestra nada (`SilentFocusNotifier`); la etapa 2 lo implementa (canal `enfoque`, sin servicio en primer plano, actualización en vivo en Android 16+).
+  9. Pantalla `feature/focus/` (ruta `focus`), con la pantalla encendida solo ahí; Hoy muestra arriba la franja `▶ ENTRENAR   24:13` (borde `Glow`) mientras haya una sesión. No se añaden botones a las filas de Hoy.
+- **Alternativas descartadas**: sumar los minutos reales del temporizador (rompe D-015 y premiaría alargar); registrar solo al acabar (el usuario confirma); tabla en Room (es estado efímero de un dispositivo); servicio en primer plano (la cuenta atrás la llevará el sistema en la notificación).
+- **Consecuencias**: `Llevas N min.` redondea hacia abajo. Cumplido el tiempo, la pantalla ofrece `HECHO` y `+5 MIN`; `TERMINAR` sigue preguntando. Un registro hecho tras la medianoche celebra como tardío (`Tarde, pero cuenta.`).
+- **Revisado por**: equipo humano (especificación de la Fase 7) + Claude (Opus 5.5). Codex: pendiente (nivel por defecto; `FocusRules` no toca horas ni racha).
+
 ### D-031 · Mes al estilo del método, «Prepara el mes» y cambios preparados resueltos por fecha
 
 - **Fecha**: 2026-12-09
