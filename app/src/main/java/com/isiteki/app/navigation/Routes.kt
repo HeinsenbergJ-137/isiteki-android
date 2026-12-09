@@ -47,6 +47,24 @@ object Routes {
 
     fun prepareMonth(month: YearMonth) = "prepare/$month"
 
+    /** Pantalla de enfoque (D-032): sin argumentos, solo hay una sesión a la vez. */
+    const val FOCUS = "focus"
+
+    /**
+     * Clave del resultado que el enfoque deja a Hoy al registrar con `HECHO` (`<hábito>|<día>`): Hoy
+     * celebra como si se hubiera marcado allí.
+     */
+    const val FOCUS_DONE_RESULT = "focusDone"
+
+    fun focusDone(habitId: String, date: LocalDate) = "$habitId|$date"
+
+    /** Hábito y día de un resultado de [focusDone], o `null` si no se entiende. */
+    fun parseFocusDone(value: String): Pair<String, LocalDate>? {
+        val habitId = value.substringBefore('|', "").takeIf { it.isNotEmpty() } ?: return null
+        val date = runCatching { LocalDate.parse(value.substringAfter('|')) }.getOrNull() ?: return null
+        return habitId to date
+    }
+
     /** Clave del aviso de sistema que una pantalla deja a la anterior al volver ([Navigator.backTo]). */
     const val NOTICE_RESULT = "notice"
 }

@@ -20,4 +20,12 @@ class RoutesTest {
         assertThat(route).isEqualTo("prepare/2027-01")
         assertThat(YearMonth.parse(route.substringAfter('/'))).isEqualTo(YearMonth(2027, 1))
     }
+
+    @Test
+    fun `el resultado de HECHO en el enfoque lleva habito y dia y se lee igual`() {
+        val value = Routes.focusDone("abc-1", kotlinx.datetime.LocalDate(2026, 12, 9))
+        assertThat(Routes.parseFocusDone(value)).isEqualTo("abc-1" to kotlinx.datetime.LocalDate(2026, 12, 9))
+        assertThat(Routes.parseFocusDone("sin-dia")).isNull()
+        assertThat(Routes.parseFocusDone("|2026-12-09")).isNull()
+    }
 }
