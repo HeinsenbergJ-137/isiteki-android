@@ -28,17 +28,18 @@ abstract class IsitekiDatabase : RoomDatabase() {
 
     companion object {
         /** Versión del esquema. Subirla exige el JSON de `app/schemas/` y una migración (ARCHITECTURE.md §5.1). */
-        const val VERSION = 3
+        const val VERSION = 4
 
         const val NAME = "isiteki.db"
 
+        /** Base del modo prueba (D-019): nunca se mezcla con la real. */
+        const val TEST_NAME = "isiteki-prueba.db"
+
         fun build(context: Context, name: String = NAME): IsitekiDatabase =
             Room.databaseBuilder(context, IsitekiDatabase::class.java, name)
-                // D-012: sin migración destructiva. Una versión sin migración hace fallar la apertura
-                // en lugar de borrar los datos del usuario. Única excepción, D-017: la v2 (datos de
-                // prueba anteriores al tiempo invertido) se borra al pasar a la v3.
+                // D-012 sin excepciones (D-021): ninguna migración destructiva. Una versión sin
+                // migración hace fallar la apertura en lugar de borrar los datos del usuario.
                 .addMigrations(*ALL_MIGRATIONS)
-                .fallbackToDestructiveMigrationFrom(dropAllTables = true, 2)
                 .build()
     }
 }
