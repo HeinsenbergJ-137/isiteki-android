@@ -63,6 +63,7 @@ object Scenarios {
     const val PARTIAL_WEEK = "semana_parcial"
     const val FORGOTTEN_YESTERDAY = "ayer_olvidado"
     const val FULL_MONTH = "mes_lleno"
+    const val ABOUT_TO_LEVEL_UP = "a_punto_de_subir"
     const val EMPTY = "vacio"
 
     val all: List<Scenario> = listOf(
@@ -89,6 +90,10 @@ object Scenarios {
             ScenarioInfo(FULL_MONTH, "Mes lleno", "Domingo: 6 hábitos, 5 semanas, sueño y lo mejor del día. Racha 22."),
             ::fullMonth,
         ),
+        Scenario(
+            ScenarioInfo(ABOUT_TO_LEVEL_UP, "A punto de subir", "Racha 6 y Cuerpo a 10 min del nivel 2: marca Entrenar."),
+            ::aboutToLevelUp,
+        ),
         Scenario(ScenarioInfo(EMPTY, "Vacío", "Sin perfil: se abre la configuración inicial."), {
             ScenarioData(today = it, profile = null)
         }),
@@ -109,6 +114,19 @@ private fun streakOf6(realToday: LocalDate): ScenarioData {
         habits = habits,
         logs = allDone(habits, today.minusDays(6)..today.minusDays(1)),
     )
+}
+
+/**
+ * Fase 8 (D-034): como [streakOf6], pero «Entrenar» se alargó a 65 min anteayer (plan del día), así que
+ * Cuerpo lleva 4 h 50 min, a 10 min del nivel 2 (5 h). Marcar «Entrenar» hoy da en cola `7 DÍAS` y
+ * `CUERPO · NIVEL 2`; cualquier otro hábito, solo `7 DÍAS`. Lo ya alcanzado (nivel 2 de Profesión) se
+ * guarda sin mostrarse al cargar.
+ */
+private fun aboutToLevelUp(realToday: LocalDate): ScenarioData {
+    val base = streakOf6(realToday)
+    val train = base.habits.first { it.habit.area == Area.BODY }
+    val longer = realToday.minusDays(2)
+    return base.copy(logs = base.logs.map { if (it.habitId == train.habit.id && it.localDate == longer) it.copy(minutes = 65) else it })
 }
 
 /**
