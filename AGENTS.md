@@ -32,7 +32,7 @@ Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-027). La especificació
 
 - Kotlin + Jetpack Compose (Material 3), un solo módulo `app`, Gradle Kotlin DSL y version catalog (`gradle/libs.versions.toml`).
 - AGP 9 con Kotlin integrado (no se aplica `org.jetbrains.kotlin.android`).
-- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001), con **migraciones reales desde 2026-12-08** (D-012, sin excepciones desde D-021: no hay ningún `fallbackToDestructiveMigration`): toda subida de versión exige migración en `data/local/Migrations.kt` + caso en `MigrationTest`; DataStore Preferences solo para ajustes locales; WorkManager para notificaciones locales; `kotlinx-coroutines`, `kotlinx-datetime`.
+- Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001), con **migraciones reales desde 2026-12-08** (D-012, sin excepciones desde D-021: no hay ningún `fallbackToDestructiveMigration`): toda subida de versión exige migración en `data/local/Migrations.kt` + caso en `MigrationTest`; DataStore Preferences solo para ajustes locales; AlarmManager para los avisos locales (D-029, `data/reminders` y `reminders/`); `kotlinx-coroutines`, `kotlinx-datetime`.
 - Sin framework de DI: `AppContainer` (`AppContainer.kt`, creado en `IsitekiApp`); cada feature crea sus ViewModels con la `Factory` de su `feature/<x>/XFeature.kt`, registrado en `Features.kt` (navegación en `navigation/`, rutas en `navigation/Routes.kt`).
 - Más adelante: **Supabase** con `supabase-kt`.
 - Tests: JUnit 4, `kotlinx-coroutines-test`, Truth. Instrumentados (Room real y migraciones) en `app/src/androidTest`, con `.\gradlew.bat connectedDebugAndroidTest` y el móvil conectado.

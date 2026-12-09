@@ -76,7 +76,7 @@ com.isiteki.app/
 | Paquete | Puede importar | No puede importar |
 | --- | --- | --- |
 | `domain` | Kotlin, `kotlinx.datetime`, `Flow` (solo en `repository/`), `java.util`/`java.security`/`java.text` | `android.*`, `androidx.*`, `data`, `ui`, `feature`, `navigation` |
-| `data` | `domain`, Room, DataStore, WorkManager | `ui`, `feature`, `navigation` |
+| `data` | `domain`, Room, DataStore, AlarmManager y notificaciones | `ui`, `feature`, `navigation` |
 | `ui` (kit) | Compose, `domain.model`, `domain.rules` (solo tipos, p. ej. `DayStatus`) | `data`, `feature`, `domain.repository` |
 | `feature/x` | `domain`, `ui`, `navigation`; `AppContainer` **solo** en `XFeature.kt` | `data.*`, cualquier otra `feature/y` |
 | `navigation` y raíz | todo | — |
@@ -99,7 +99,7 @@ Estas reglas las comprueba un test (`ArchitectureTest`, §7.4): un agente que la
 - **Ejecutar de forma atómica** → método del repositorio: carga, llama a la función de dominio, persiste el plan en una transacción y devuelve un resultado tipado.
 - **Componer para pantalla** → ViewModel: `combine` de Flows + llamada a una función de dominio + mapeo a `UiState`.
 
-Se crea un caso de uso (`domain/usecase/<Verbo><Cosa>.kt`, una clase con `suspend operator fun invoke`) **solo si se cumplen las dos condiciones**: coordina dos o más repositorios o un repositorio y un sistema externo (red, WorkManager), **y** no puede ser una única transacción local. Previsiblemente los primeros serán la sincronización y el duelo. Hasta entonces, la carpeta no existe.
+Se crea un caso de uso (`domain/usecase/<Verbo><Cosa>.kt`, una clase con `suspend operator fun invoke`) **solo si se cumplen las dos condiciones**: coordina dos o más repositorios o un repositorio y un sistema externo (red, alarmas), **y** no puede ser una única transacción local. El primero fue `RescheduleReminders` (avisos, D-029); después vendrán la sincronización y el duelo.
 
 ### 3.4 Repositorios
 
