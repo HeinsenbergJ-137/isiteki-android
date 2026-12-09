@@ -84,22 +84,6 @@ internal fun FutureRow(item: FutureSelf, onClick: () -> Unit) {
 }
 
 @Composable
-internal fun HabitInfo(habit: SettingsHabitUi, modifier: Modifier, dimmed: Boolean = false) {
-    Column(modifier, verticalArrangement = Arrangement.Center) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
-            HabitTypeGlyph(habit.type, size = 8.dp, color = if (dimmed) IsitekiColors.Muted else IsitekiColors.White)
-            Text(
-                habit.title,
-                style = MaterialTheme.typography.bodyLarge,
-                color = if (dimmed) IsitekiColors.Muted else IsitekiColors.White,
-                maxLines = 1,
-            )
-        }
-        Text(habit.detail, style = monoStyle(11), color = IsitekiColors.Muted, maxLines = 1)
-    }
-}
-
-@Composable
 internal fun ReminderRow(title: String, time: String, enabled: Boolean, onTime: () -> Unit, onToggle: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().height(64.dp).padding(end = SideMargin),

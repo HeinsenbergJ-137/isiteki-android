@@ -26,7 +26,6 @@ object SettingsFeature : Feature {
             val c = container()
             SettingsViewModel(
                 profiles = c.profileRepository,
-                habits = c.habitRepository,
                 settings = c.settingsRepository,
                 dates = c.dateProvider,
                 debug = c.debugTools,
@@ -60,7 +59,11 @@ object SettingsFeature : Feature {
                 }
                 viewModel.onEffectHandled()
             }
-            SettingsScreen(viewModel, focus = entry.arguments?.getString(Routes.SETTINGS_FOCUS_ARG))
+            SettingsScreen(
+                viewModel,
+                onOpenHabits = { nav.openTab(Routes.month(Routes.MONTH_FOCUS_HABITS)) },
+                focus = entry.arguments?.getString(Routes.SETTINGS_FOCUS_ARG),
+            )
         }
     }
 }

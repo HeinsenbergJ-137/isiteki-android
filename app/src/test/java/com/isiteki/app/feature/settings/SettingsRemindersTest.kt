@@ -44,7 +44,7 @@ class SettingsRemindersTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun newViewModel() = SettingsViewModel(repos.profile, repos.habit, settings, dates, tools, repos.journal, "0.1.0", scheduler)
+    private fun newViewModel() = SettingsViewModel(repos.profile, settings, dates, tools, repos.journal, "0.1.0", scheduler)
 
     @Test
     fun `el interruptor de avisos de habitos se guarda`() = runTest(dispatcher) {
