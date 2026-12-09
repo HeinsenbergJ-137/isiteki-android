@@ -1,9 +1,12 @@
 package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.testing.NOV30
 import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.habit
+import com.isiteki.app.testing.logOf
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.plus
@@ -106,5 +109,23 @@ class MoodRulesTest {
         assertThat(showsLowMoodCard(reviews, dec(14), dismissedWeek = dec(14))).isFalse()
         assertThat(showsLowMoodCard(reviews + lowDays(dec(20), 6), dec(20), dismissedWeek = dec(14))).isFalse()
         assertThat(showsLowMoodCard(reviews + lowDays(dec(21), 7), dec(21), dismissedWeek = dec(14))).isTrue()
+    }
+
+    // ---- Por dónde empezar en modo sereno ----
+
+    @Test
+    fun `en modo sereno se empieza por el pendiente con menos minutos`() {
+        val train = habit("train", minutes = 45)
+        val read = habit("read", minutes = 30)
+        val walk = habit("walk", minutes = 10)
+        val habits = listOf(train, read, walk)
+        assertThat(sereneStartHabit(habits, emptyList(), emptyList(), dec(9))?.habit?.id).isEqualTo("walk")
+        // Hecho o quitado de hoy no cuenta; el plan del día cambia sus minutos.
+        assertThat(sereneStartHabit(habits, listOf(logOf(walk, dec(9))), emptyList(), dec(9))?.habit?.id).isEqualTo("read")
+        val skipped = DayPlan("walk", dec(9), skipped = true)
+        assertThat(sereneStartHabit(habits, emptyList(), listOf(skipped), dec(9))?.habit?.id).isEqualTo("read")
+        val shorter = DayPlan("train", dec(9), minutes = 5)
+        assertThat(sereneStartHabit(habits, emptyList(), listOf(shorter), dec(9))?.habit?.id).isEqualTo("train")
+        assertThat(sereneStartHabit(habits, habits.map { logOf(it, dec(9)) }, emptyList(), dec(9))).isNull()
     }
 }

@@ -1,5 +1,8 @@
 package com.isiteki.app.domain.rules
 
+import com.isiteki.app.domain.model.DayPlan
+import com.isiteki.app.domain.model.HabitLog
+import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -74,3 +77,21 @@ fun isLowMoodSustained(reviews: Collection<MorningReview>, today: LocalDate): Bo
  */
 fun showsLowMoodCard(reviews: Collection<MorningReview>, today: LocalDate, dismissedWeek: LocalDate?): Boolean =
     dismissedWeek != weekStart(today) && isLowMoodSustained(reviews, today)
+
+/**
+ * El hábito por el que empezar en modo sereno (D-037): de los que tocan en [date], no están quitados de
+ * hoy y siguen pendientes ([isPendingCommitment]), el de menos minutos ese día (con su plan, D-028);
+ * a igualdad, el primero en el orden del usuario. `null` si no queda ninguno. Hoy lo pone primero con
+ * `▸ empieza aquí` y el aviso de la noche sereno lo nombra. No cambia ninguna regla.
+ */
+fun sereneStartHabit(
+    habits: Collection<HabitWithSchedules>,
+    logs: Collection<HabitLog>,
+    plans: Collection<DayPlan>,
+    date: LocalDate,
+): HabitWithSchedules? {
+    val dayPlans = plans.filter { it.localDate == date }.associateBy { it.habitId }
+    return dueOn(habits, date)
+        .filter { !isSkipped(dayPlans[it.habit.id]) && isPendingCommitment(it, logs, date) }
+        .minByOrNull { effectiveMinutes(it.habit, dayPlans[it.habit.id]) }
+}

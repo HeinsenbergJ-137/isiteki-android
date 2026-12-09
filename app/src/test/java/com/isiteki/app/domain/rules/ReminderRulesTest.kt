@@ -45,6 +45,8 @@ class ReminderRulesTest {
 
     private fun ids(list: List<Reminder>) = list.map { it.id }
 
+    private fun moodReview(date: LocalDate, mood: Int) = review(date).copy(mood = mood)
+
     // ---- Hábitos ----
 
     @Test
@@ -199,8 +201,22 @@ class ReminderRulesTest {
         val r = morningReminderOn(dec(9), madrid, input(reviews = listOf(review(dec(7)))))!!
         assertThat(r.id).isEqualTo("morning|2026-12-09")
         assertThat(r.at).isEqualTo(at(dec(9), 8))
-        assertThat(r.title).isEqualTo("Revisión de ayer y plan de hoy · 1 min")
+        assertThat(r.title).isEqualTo("Esta semana no vuelve. Revisión y plan · 1 min.")
         assertThat(r.target).isEqualTo(ReminderTarget.REVIEW)
+    }
+
+    @Test
+    fun `la manana habla con el tono del dia`() {
+        val pending = listOf(review(dec(7)))
+        val born = profile.copy(birthDate = LocalDate(1997, 1, 6))
+        val hard = morningReminderOn(dec(9), madrid, input(reviews = pending, profile = born))!!
+        assertThat(hard.title).isEqualTo("Semana 1.562 de 4.160. Esta no vuelve. Revisión y plan · 1 min.")
+        val normal = morningReminderOn(dec(9), madrid, input(reviews = pending, settings = ReminderSettings(hardMode = false)))!!
+        assertThat(normal.title).isEqualTo("Revisión de ayer y plan de hoy · 1 min.")
+        // Ánimo bajo las mañanas del 7 y del 8: el 9 sigue en modo sereno, que manda sobre el duro.
+        val low = listOf(moodReview(dec(6), 2), moodReview(dec(7), 1))
+        val serene = morningReminderOn(dec(9), madrid, input(reviews = low, profile = born))!!
+        assertThat(serene.title).isEqualTo("Cuando quieras: revisión y plan · 1 min.")
     }
 
     @Test
@@ -231,12 +247,27 @@ class ReminderRulesTest {
 
     @Test
     fun `la noche suena si hoy no hay nada cumplido con el texto del modo`() {
-        val hard = eveningReminderOn(dec(9), madrid, input(logs = listOf(logOf(read, dec(8)))))!!
-        assertThat(hard.title).isEqualTo("Hoy aún no cuenta.")
+        val streak2 = listOf(logOf(read, dec(7)), logOf(read, dec(8)))
+        val hard = eveningReminderOn(dec(9), madrid, input(logs = streak2))!!
+        assertThat(hard.title).isEqualTo("Hoy aún no cuenta. Un hábito salva la racha de 2.")
         assertThat(hard.at).isEqualTo(at(dec(9), 21))
         assertThat(hard.target).isEqualTo(ReminderTarget.TODAY)
-        val normal = eveningReminderOn(dec(9), madrid, input(settings = ReminderSettings(hardMode = false)))!!
+        val normal = eveningReminderOn(dec(9), madrid, input(logs = streak2, settings = ReminderSettings(hardMode = false)))!!
         assertThat(normal.title).isEqualTo(ONE_HABIT_IS_ENOUGH)
+    }
+
+    @Test
+    fun `la noche con racha 0 invita a empezar una racha nueva`() {
+        assertThat(eveningReminderOn(dec(9), madrid, input())!!.title).isEqualTo(NEW_STREAK_EVENING)
+        val normal = eveningReminderOn(dec(9), madrid, input(settings = ReminderSettings(hardMode = false)))!!
+        assertThat(normal.title).isEqualTo(NEW_STREAK_EVENING)
+    }
+
+    @Test
+    fun `la noche serena nombra el pendiente con menos minutos`() {
+        val low = (1..6).map { review(dec(it)) } + listOf(moodReview(dec(7), 2), moodReview(dec(8), 1))
+        val r = eveningReminderOn(dec(9), madrid, input(reviews = low, logs = listOf(logOf(read, dec(8)))))!!
+        assertThat(r.title).isEqualTo("Si te apetece, uno pequeño basta: «Hábito read».")
     }
 
     @Test
@@ -280,7 +311,5 @@ class ReminderRulesTest {
         assertThat(habitReminderTitle("Entrenar", LocalTime(7, 5))).isEqualTo("Entrenar · 07:05")
         assertThat(habitReminderText(90)).isEqualTo("1 h 30 min. Empieza ahora.")
         assertThat(habitDoneText(45)).isEqualTo("Hecho. +45 min")
-        assertThat(eveningReminderText(true)).isEqualTo(TODAY_NOT_COUNTING_YET)
-        assertThat(eveningReminderText(false)).isEqualTo(ONE_HABIT_IS_ENOUGH)
     }
 }

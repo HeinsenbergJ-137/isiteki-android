@@ -72,9 +72,6 @@ data class ReminderInput(
 /** Horizonte de los avisos programados: las próximas 36 h (D-029). */
 const val REMINDER_WINDOW_HOURS = 36
 
-/** Texto del aviso de la mañana. */
-const val MORNING_REMINDER_TEXT = "Revisión de ayer y plan de hoy · 1 min"
-
 fun habitReminderId(habitId: String, date: LocalDate): String = "habit|$habitId|$date"
 
 fun morningReminderId(date: LocalDate): String = "morning|$date"
@@ -156,7 +153,7 @@ fun habitAlarmCount(date: LocalDate, now: Instant, zone: TimeZone, input: Remind
 
 /**
  * Aviso de la mañana de [date], a la hora de revisión del perfil (D-029): solo si falta la revisión
- * de ayer o el plan de hoy. Abre la revisión si está pendiente (y de ahí pasa al plan) o, si no, el plan.
+ * de ayer o el plan de hoy. Texto con el tono del día ([morningReminderText], D-036). Abre la revisión si está pendiente (y de ahí pasa al plan) o, si no, el plan.
  */
 fun morningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Reminder? {
     val profile = input.profile ?: return null
@@ -172,7 +169,7 @@ fun morningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Re
         kind = ReminderKind.MORNING,
         date = date,
         time = profile.reviewTime,
-        title = MORNING_REMINDER_TEXT,
+        title = morningReminderText(toneOn(date, input), lifeWeekOf(profile, date)),
         target = if (reviewPending) ReminderTarget.REVIEW else ReminderTarget.PLAN,
     )
 }
@@ -180,7 +177,7 @@ fun morningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Re
 /**
  * Aviso de la noche de [date], a la hora nocturna (D-029): solo si aún no hay nada registrado ese día
  * y queda un compromiso pendiente ([hasPendingCommitment]). Un día sin compromisos es neutro (D-004):
- * no avisa, tampoco para invitar a un extra.
+ * no avisa, tampoco para invitar a un extra. Texto con el tono del día ([eveningReminderText], D-036).
  */
 fun eveningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Reminder? {
     if (input.profile == null || !input.settings.evening) return null
@@ -193,8 +190,19 @@ fun eveningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Re
         kind = ReminderKind.EVENING,
         date = date,
         time = time,
-        title = eveningReminderText(input.settings.hardMode),
+        title = eveningText(date, input),
     )
+}
+
+/** Tono de los avisos de [date] (D-036): sereno si lo está ese día (D-037); si no, el del modo duro. */
+fun toneOn(date: LocalDate, input: ReminderInput): Tone = toneFor(input.settings.hardMode, isSerene(input.reviews, date))
+
+/** Texto del aviso de la noche de [date] con su tono, la racha que salva y el pendiente más corto. */
+private fun eveningText(date: LocalDate, input: ReminderInput): String {
+    val tone = toneOn(date, input)
+    val streak = computeProgress(input.habits.toList(), input.logs.toList(), input.reviews.toList(), date).streak.current
+    val smallest = if (tone == Tone.SERENE) sereneStartHabit(input.habits, input.logs, input.plans, date)?.habit?.title else null
+    return eveningReminderText(tone, streak, smallest)
 }
 
 /**
@@ -203,13 +211,16 @@ fun eveningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Re
  * activo cuyo objetivo exigible de la semana ([weeklyTarget], D-020) aún no está cumplido.
  */
 fun hasPendingCommitment(date: LocalDate, habits: Collection<HabitWithSchedules>, logs: Collection<HabitLog>): Boolean =
-    dueOn(habits, date).any { item ->
-        if (isScheduled(item, date)) {
-            logs.none { it.habitId == item.habit.id && it.localDate == date }
-        } else {
-            weeklyProgress(item, logs, date)?.isMet == false
-        }
-    }
+    dueOn(habits, date).any { isPendingCommitment(it, logs, date) }
+
+/**
+ * Si [item], que toca en [date], es un compromiso pendiente ese día: de días fijos y sin registrar, o
+ * semanal con su objetivo exigible de la semana aún sin cumplir y sin registro ese día.
+ */
+fun isPendingCommitment(item: HabitWithSchedules, logs: Collection<HabitLog>, date: LocalDate): Boolean {
+    val loggedToday = logs.any { it.habitId == item.habit.id && it.localDate == date }
+    return if (isScheduled(item, date)) !loggedToday else !loggedToday && weeklyProgress(item, logs, date)?.isMet == false
+}
 
 /** Título del aviso de un hábito: `Entrenar · 07:00`. */
 fun habitReminderTitle(title: String, time: LocalTime): String = "$title · ${clockText(time)}"
@@ -228,9 +239,6 @@ const val ALREADY_LOGGED_TEXT = "Ya registrado."
  * si lo creó ([createdMinutes]), o [ALREADY_LOGGED_TEXT] si ya existía.
  */
 fun habitDoneConfirmation(createdMinutes: Int?): String = createdMinutes?.let(::habitDoneText) ?: ALREADY_LOGGED_TEXT
-
-/** Texto del aviso de la noche: el modo duro aprieta; el normal recuerda que basta uno. */
-fun eveningReminderText(hardMode: Boolean): String = if (hardMode) TODAY_NOT_COUNTING_YET else ONE_HABIT_IS_ENOUGH
 
 private fun instantOf(date: LocalDate, time: LocalTime, zone: TimeZone): Instant = LocalDateTime(date, time).toInstant(zone)
 
