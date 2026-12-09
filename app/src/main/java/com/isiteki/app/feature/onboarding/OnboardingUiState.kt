@@ -49,7 +49,7 @@ data class OnboardingUiState(
     val horizonYears: Int = 0,
     val futureSelf: List<FutureSelfUi> = emptyList(),
     val habits: List<DraftHabitUi> = emptyList(),
-    /** `4 hábitos · 2 h 25 min al día`, o el aviso de menos de 3 o más de 6. */
+    /** `4 hábitos · 1 h 34 min de media al día`, o el aviso de menos de 3 o más de 6. */
     val habitCounter: String = "",
     val reviewTime: LocalTime = LocalTime(8, 0),
     val eveningTime: LocalTime = LocalTime(21, 0),

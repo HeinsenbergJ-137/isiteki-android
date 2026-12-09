@@ -2,28 +2,34 @@ package com.isiteki.app.feature.month
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
-import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.ReviewDraft
-import com.isiteki.app.domain.rules.CellState
+import com.isiteki.app.domain.rules.MonthCell
+import com.isiteki.app.domain.rules.MonthHabitChoice
+import com.isiteki.app.domain.rules.MonthPrep
+import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
+import kotlinx.datetime.YearMonth
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
+// Mes al estilo del método y VIDA (D-031). Hábito de los tests: «Definir 3 prioridades», diario, 30 min.
 @OptIn(ExperimentalCoroutinesApi::class)
 class MonthViewModelTest {
 
@@ -31,6 +37,7 @@ class MonthViewModelTest {
     private val db = FakeDatabase()
     private val dates = FakeDateProvider(dec(1))
     private val repos = db.repositories(dates)
+    private val settings = FakeSettings()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -38,64 +45,149 @@ class MonthViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private suspend fun onboard(): String {
+    private suspend fun onboard(birthDate: LocalDate? = null): String {
         repos.profile.completeOnboarding(
-            onboardingInput(habit = "Definir 3 prioridades", area = Area.MIND),
+            onboardingInput(habit = "Definir 3 prioridades", area = Area.MIND, birthDate = birthDate),
         )
         return repos.habit.observeHabits().first().single().habit.id
     }
 
-    @Test
-    fun `mes muestra estados, porcentaje, sueno y momento del dia tocado`() = runTest(dispatcher) {
+    /** El 1 cumplido y revisado (7,5 h, «Primer día»); hoy el 4: el 2 cerrado y fallado, el 3 abierto. */
+    private suspend fun firstDays(): String {
         val id = onboard()
         repos.log.setDone(id, dec(1), done = true)
         dates.set(dec(2))
         repos.review.confirm(ReviewDraft(dec(1), setOf(id), setOf(id), 7.5f, "Primer día"))
-        dates.set(dec(4)) // el 2 queda cerrado y fallado; el 3 abierto
+        dates.set(dec(4))
+        return id
+    }
 
-        val vm = MonthViewModel(dates, repos.journal)
+    private fun TestScope.monthViewModel(): MonthViewModel {
+        val vm = MonthViewModel(dates, repos.journal, repos.plan, repos.monthPlan, repos.dayNote, repos.log, repos.habit, settings)
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
-
-        val s = vm.state.value
-        assertThat(s.title).isEqualTo("Diciembre 2026")
-        assertThat(s.days).hasSize(31)
-        assertThat(s.canGoNext).isFalse()
-        val cells = s.rows.single().cells
-        assertThat(cells.take(5)).containsExactly(
-            CellState.DONE,
-            CellState.MISSED,
-            CellState.PENDING,
-            CellState.PENDING,
-            CellState.FUTURE,
-        ).inOrder()
-        assertThat(s.rows.single().percentLabel).isEqualTo("50%")
-        assertThat(s.sleep[1]).isEqualTo(7.5f) // noche del 1 al 2
-        assertThat(s.selected!!.dayIndex).isEqualTo(3) // hoy por defecto
-
-        vm.selectDay(0)
-        assertThat(vm.state.value.selected!!.moment).isEqualTo("Primer día")
-        assertThat(vm.state.value.selected!!.doneCount).isEqualTo(1)
-
-        vm.previousMonth()
-        assertThat(vm.state.value.title).isEqualTo("Noviembre 2026")
-        assertThat(vm.state.value.rows).isEmpty()
-        assertThat(vm.state.value.canGoNext).isTrue()
+        return vm
     }
 
     @Test
-    fun `sin perfil ni habitos el mes sale vacio`() = runTest(dispatcher) {
-        val vm = MonthViewModel(dates, repos.journal)
-        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+    fun `la cuadricula pone los dias en filas con sus estados y el sueno en el dia en que se despierta`() = runTest(dispatcher) {
+        firstDays()
+        val s = monthViewModel().state.value
+
+        assertThat(s.title).isEqualTo("DICIEMBRE 2026")
+        assertThat(s.canGoNext).isFalse()
+        assertThat(s.groups.map { it.label }).containsExactly("CUMPLIR SIEMPRE")
+        assertThat(s.groups.single().columns.single().weekly).isNull()
+        assertThat(s.days).hasSize(31)
+        assertThat(s.days.take(5).map { it.cells.single() }).containsExactly(
+            MonthCell.DONE,
+            MonthCell.MISSED,
+            MonthCell.PENDING,
+            MonthCell.PENDING,
+            MonthCell.FUTURE,
+        ).inOrder()
+        assertThat(s.days[3].isToday).isTrue()
+        assertThat(s.todayIndex).isEqualTo(3)
+        assertThat(s.days[5].endsWeek).isTrue() // domingo 6
+        assertThat(s.days[8].let { "${it.number} ${it.letter}" }).isEqualTo("9 X")
+        assertThat(s.sleep[1]).isEqualTo(7.5f) // noche del 1 al 2
+        assertThat(s.daySheet).isNull()
+    }
+
+    @Test
+    fun `la hoja del dia cuenta, muestra lo mejor del dia y solo marca con la ventana abierta`() = runTest(dispatcher) {
+        val id = firstDays()
+        val vm = monthViewModel()
+
+        vm.openDay(0)
+        with(vm.state.value.daySheet!!) {
+            assertThat(tally).isEqualTo("1/1")
+            assertThat(bestOfDay).isEqualTo("Primer día")
+            assertThat(habits.single().markable).isFalse() // revisado: cerrado
+        }
+        vm.toggleDayHabit(id, done = false)
+        assertThat(vm.state.value.days[0].cells.single()).isEqualTo(MonthCell.DONE)
+
+        vm.openDay(2) // ayer, abierto
+        assertThat(vm.state.value.daySheet!!.habits.single().markable).isTrue()
+        vm.toggleDayHabit(id, done = true)
+        advanceUntilIdle()
+        assertThat(vm.state.value.days[2].cells.single()).isEqualTo(MonthCell.DONE)
+        assertThat(vm.state.value.daySheet!!.tally).isEqualTo("1/1")
+
+        vm.closeDay()
+        assertThat(vm.state.value.daySheet).isNull()
+    }
+
+    @Test
+    fun `lo mejor del dia solo se edita hoy y ayer abierto`() = runTest(dispatcher) {
+        val id = firstDays()
+        val vm = monthViewModel()
+        val editable = vm.state.value.bestOfDay.filter { it.editable }.map { it.date }
+        assertThat(editable).containsExactly(dec(3), dec(4))
+
+        vm.saveBestOfDay(dec(2), "Tarde")
+        vm.saveBestOfDay(dec(4), "  Terminé la API  ")
+        advanceUntilIdle()
+        assertThat(repos.dayNote.observeNotes().first().map { it.date to it.bestOfDay })
+            .containsExactly(dec(1) to "Primer día", dec(4) to "Terminé la API")
+        assertThat(vm.state.value.bestOfDay[3].text).isEqualTo("Terminé la API")
+
+        // Confirmar la revisión de ayer lo cierra también aquí.
+        repos.review.confirm(ReviewDraft(dec(3), emptySet(), setOf(id), null, null))
+        advanceUntilIdle()
+        assertThat(vm.state.value.bestOfDay.filter { it.editable }.map { it.date }).containsExactly(dec(4))
+    }
+
+    @Test
+    fun `la hoja del habito da el porcentaje, las veces y los minutos y archiva con dos toques`() = runTest(dispatcher) {
+        val id = firstDays()
+        val vm = monthViewModel()
+
+        vm.openHabitSheet(id)
+        with(vm.state.value.habitSheet!!) {
+            assertThat(title).isEqualTo("Definir 3 prioridades")
+            assertThat(percent).isEqualTo("50 %") // el 1 sí, el 2 no; el 3 y el 4 siguen abiertos
+            assertThat(times).isEqualTo("1")
+            assertThat(minutes).isEqualTo("30 min")
+            assertThat(canEdit).isTrue()
+        }
+
+        vm.archiveFromSheet()
+        assertThat(vm.state.value.habitSheet!!.confirmArchive).isTrue()
+        vm.archiveFromSheet()
+        advanceUntilIdle()
+        assertThat(vm.state.value.habitSheet).isNull()
+        assertThat(vm.state.value.habits).isEmpty()
+        assertThat(vm.state.value.archived.map { it.id }).containsExactly(id)
+    }
+
+    @Test
+    fun `mantra y objetivos solo se tocan en el mes en curso`() = runTest(dispatcher) {
+        val id = firstDays()
+        val item = repos.habit.observeHabits().first().single()
+        val prep = MonthPrep(YearMonth(2026, 12), null, listOf("Uno", "Dos"), listOf(MonthHabitChoice(id, true, draftOf(item, dec(4)))))
+        repos.monthPlan.prepare(prep)
+        val vm = monthViewModel()
+        assertThat(vm.state.value.mantraEditable).isTrue()
+
+        vm.saveMantra(YearMonth(2026, 12), "Una cosa a la vez.")
+        vm.toggleGoal(0)
         advanceUntilIdle()
         with(vm.state.value) {
-            assertThat(loading).isFalse()
-            assertThat(title).isEqualTo("Diciembre 2026")
-            assertThat(rows).isEmpty()
-            assertThat(sleep.all { it == null }).isTrue()
-            assertThat(selected!!.scheduledCount).isEqualTo(0)
-            assertThat(selected!!.moment).isNull()
+            assertThat(mantra).isEqualTo("Una cosa a la vez.")
+            assertThat(goals.map { it.done }).containsExactly(true, false).inOrder()
         }
+
+        vm.previousMonth()
+        with(vm.state.value) {
+            assertThat(title).isEqualTo("NOVIEMBRE 2026")
+            assertThat(mantraEditable).isFalse()
+            assertThat(goalsEditable).isFalse()
+        }
+        vm.saveMantra(YearMonth(2026, 11), "Otro")
+        advanceUntilIdle()
+        assertThat(repos.monthPlan.observePlans().first().map { it.month }).containsExactly(YearMonth(2026, 12))
     }
 
     @Test
@@ -104,20 +196,98 @@ class MonthViewModelTest {
         dates.set(LocalDate(2026, 12, 31))
         repos.log.setDone(id, LocalDate(2026, 12, 31), done = true)
         dates.set(LocalDate(2027, 1, 1))
-
-        val vm = MonthViewModel(dates, repos.journal)
-        backgroundScope.launch(dispatcher) { vm.state.collect {} }
-        advanceUntilIdle()
-        assertThat(vm.state.value.title).isEqualTo("Enero 2027")
+        val vm = monthViewModel()
+        assertThat(vm.state.value.title).isEqualTo("ENERO 2027")
         assertThat(vm.state.value.canGoNext).isFalse()
 
         vm.previousMonth()
         with(vm.state.value) {
-            assertThat(title).isEqualTo("Diciembre 2026")
+            assertThat(title).isEqualTo("DICIEMBRE 2026")
             assertThat(canGoNext).isTrue()
-            assertThat(rows.single().cells[30]).isEqualTo(CellState.DONE)
+            assertThat(days[30].cells.single()).isEqualTo(MonthCell.DONE)
         }
         vm.nextMonth()
-        assertThat(vm.state.value.title).isEqualTo("Enero 2027")
+        assertThat(vm.state.value.title).isEqualTo("ENERO 2027")
+    }
+
+    @Test
+    fun `habitos del mes crea desde la hoja y marca lo que cambia mas adelante`() = runTest(dispatcher) {
+        dates.set(dec(26))
+        val id = onboard()
+        val vm = monthViewModel()
+        assertThat(vm.state.value.prepareLabel).isEqualTo("PREPARA ENERO ›")
+
+        vm.openNewHabit()
+        vm.updateEditor(vm.state.value.editor!!.draft.copy(name = "Leer"))
+        vm.saveEditor()
+        advanceUntilIdle()
+        assertThat(vm.state.value.editor).isNull()
+        assertThat(vm.state.value.habits.map { it.title }).containsExactly("Definir 3 prioridades", "Leer").inOrder()
+
+        val item = repos.habit.observeHabits().first().single { it.habit.id == id }
+        val keep = MonthHabitChoice(id, true, draftOf(item, dec(26)).copy(minutes = 45))
+        val leer = repos.habit.observeHabits().first().single { it.habit.title == "Leer" }
+        val out = MonthHabitChoice(leer.habit.id, false, draftOf(leer, dec(26)))
+        repos.monthPlan.prepare(MonthPrep(YearMonth(2027, 1), null, emptyList(), listOf(keep, out)))
+        advanceUntilIdle()
+        with(vm.state.value) {
+            assertThat(prepareLabel).isNull()
+            assertThat(habits.map { it.upcoming }).containsExactly("desde el 1 ENE", "fuera desde el 1 ENE").inOrder()
+        }
+    }
+
+    @Test
+    fun `vida sin fecha de nacimiento, en modo duro y en modo normal`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(4))
+        val vm = monthViewModel()
+        vm.selectTab(MonthTab.LIFE)
+        assertThat(vm.state.value.tab).isEqualTo(MonthTab.LIFE)
+        assertThat(vm.state.value.life.hasBirth).isFalse()
+
+        repos.profile.updateBirthDate(LocalDate(1993, 6, 15))
+        advanceUntilIdle()
+        with(vm.state.value.life) {
+            assertThat(hasBirth).isTrue()
+            assertThat(total).isEqualTo(4160)
+            assertThat(lived).isEqualTo(1746)
+            assertThat(current).isEqualTo(1746)
+            assertThat(summary).isEqualTo("SEMANA 1.747 DE 4.160 · 41,9 %")
+            assertThat(line).isEqualTo("Esta semana no vuelve.")
+        }
+
+        settings.setHardMode(false)
+        advanceUntilIdle()
+        assertThat(vm.state.value.life.line).isEqualTo("Te quedan 2.413 semanas.")
+        assertThat(LocalSettings().hardMode).isTrue() // modo duro por defecto
+    }
+
+    @Test
+    fun `PREPARA sale del 25 al 7 y desaparece tras LISTO`() = runTest(dispatcher) {
+        dates.set(dec(24))
+        val id = onboard()
+        val vm = monthViewModel()
+        assertThat(vm.state.value.prepareLabel).isNull()
+
+        dates.set(dec(25))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepare).isEqualTo(YearMonth(2027, 1))
+        assertThat(vm.state.value.prepareLabel).isEqualTo("PREPARA ENERO ›")
+
+        dates.set(LocalDate(2027, 1, 7))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepareLabel).isEqualTo("PREPARA ENERO ›")
+        dates.set(LocalDate(2027, 1, 8))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepareLabel).isNull()
+
+        dates.set(LocalDate(2027, 1, 6))
+        advanceUntilIdle()
+        val item = repos.habit.observeHabits().first().single()
+        val keep = MonthHabitChoice(id, true, draftOf(item, LocalDate(2027, 1, 6)))
+        repos.monthPlan.prepare(MonthPrep(YearMonth(2027, 1), null, emptyList(), listOf(keep)))
+        advanceUntilIdle()
+        assertThat(vm.state.value.prepare).isNull()
+        assertThat(vm.state.value.prepareLabel).isNull()
     }
 }

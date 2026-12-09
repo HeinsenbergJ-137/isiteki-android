@@ -117,7 +117,8 @@ fun remindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): List<Rem
 fun isClosedByReview(date: LocalDate, input: ReminderInput): Boolean = input.reviews.any { it.reviewedDate == date }
 
 /**
- * Avisos de hábito de [date] (D-028, D-029): uno a la hora efectiva de cada hábito que toca ese día,
+ * Avisos de hábito de [date] (D-028, D-029): uno a la hora efectiva de cada hábito que toca ese día
+ * (con sus valores de ese día, también un pendiente que empieza entonces, D-031, y su plan encima),
  * no está quitado y aún no está registrado. Ninguno si `Avisos de hábitos` está apagado o si el día
  * ya está cerrado por una revisión ([isClosedByReview]). Son los
  * mismos que cuenta [habitAlarmCount] (los aún futuros).

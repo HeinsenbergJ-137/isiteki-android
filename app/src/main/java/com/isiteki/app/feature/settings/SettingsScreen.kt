@@ -17,9 +17,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -27,6 +29,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.isiteki.app.navigation.Routes
 import com.isiteki.app.ui.components.HabitEditorSheet
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SystemNotice
@@ -39,10 +42,15 @@ import com.isiteki.app.ui.theme.Spacing
  * Cada cambio guardado baja la ventana `[ SISTEMA ] Ajuste guardado.`. DEPURACIÓN al final, solo en debug.
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
+fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modifier: Modifier = Modifier, focus: String? = null) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Editing?>(null) }
-    var showArchived by remember { mutableStateOf(false) }
+    // Llegar con una fila pedida (VIDA → `PONER FECHA`) la abre una sola vez, con los datos ya cargados.
+    var focusHandled by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(state.loaded) {
+        if (state.loaded && !focusHandled && focus == Routes.SETTINGS_FOCUS_BIRTH) editing = Editing.BirthDate
+        if (state.loaded) focusHandled = true
+    }
     val context = LocalContext.current
     // Al volver de los ajustes del sistema, «Avisos puntuales» pudo cambiar.
     LifecycleResumeEffect(Unit) {
@@ -56,13 +64,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = Spacing.xl)) {
                 if (state.loaded) {
                     profileSections(state, onEdit = { editing = it })
-                    habitsSection(
-                        state,
-                        showArchived = showArchived,
-                        onToggleArchived = { showArchived = !showArchived },
-                        onOpen = viewModel::openHabit,
-                        onReorder = viewModel::reorder,
-                    )
+                    // Los hábitos se gestionan en Mes (D-031): aquí solo una fila que lleva allí.
+                    item { Label("HÁBITOS") }
+                    item { ValueRow("Hábitos", "Se gestionan en Mes ›", onClick = onOpenHabits) }
                     remindersSections(
                         state,
                         onEdit = { editing = it },
@@ -94,7 +98,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
     SettingsOverlays(state, viewModel, editing, onDismissEditing = { editing = null })
 }
 
-/** Lo que se abre encima de la lista: el editor de un valor, la hoja del hábito y el reinicio. */
+/** Lo que se abre encima de la lista: el editor de un valor y el reinicio. */
 @Composable
 private fun SettingsOverlays(state: SettingsUiState, viewModel: SettingsViewModel, editing: Editing?, onDismissEditing: () -> Unit) {
     editing?.let { e ->
@@ -113,17 +117,6 @@ private fun SettingsOverlays(state: SettingsUiState, viewModel: SettingsViewMode
         )
     }
 
-    state.editor?.let { editor ->
-        HabitEditorSheet(
-            editor = editor,
-            onChange = viewModel::updateEditor,
-            onSave = viewModel::saveEditor,
-            onDismiss = viewModel::dismissEditor,
-            onAskArchive = viewModel::askArchive,
-            onCancelArchive = viewModel::cancelArchive,
-            onConfirmArchive = viewModel::confirmArchive,
-        )
-    }
     state.debug?.takeIf { it.confirmReset }?.let {
         ResetDialog(onConfirm = viewModel::confirmReset, onDismiss = viewModel::cancelReset)
     }
@@ -152,39 +145,6 @@ private fun LazyListScope.profileSections(state: SettingsUiState, onEdit: (Editi
     item { Label("YO FUTURO") }
     items(state.futureSelf, key = { "future-${it.area}" }) { item ->
         FutureRow(item) { onEdit(Editing.Future(item.area)) }
-    }
-}
-
-private fun LazyListScope.habitsSection(
-    state: SettingsUiState,
-    showArchived: Boolean,
-    onToggleArchived: () -> Unit,
-    onOpen: (String) -> Unit,
-    onReorder: (List<String>) -> Unit,
-) {
-    item { Label("HÁBITOS") }
-    item {
-        ReorderableHabits(
-            state.habits,
-            failures = state.reorderFailures,
-            onOpen = onOpen,
-            onReorder = onReorder,
-        )
-    }
-    if (state.archived.isNotEmpty()) {
-        item {
-            ValueRow("Archivados", "${state.archived.size} ${if (showArchived) "▴" else "▾"}", onClick = onToggleArchived)
-        }
-        if (showArchived) {
-            items(state.archived, key = { "archived-${it.id}" }) { habit ->
-                HabitInfo(
-                    habit,
-                    Modifier.fillMaxWidth().padding(horizontal = SideMargin, vertical = Spacing.m),
-                    dimmed = true,
-                )
-                Divider()
-            }
-        }
     }
 }
 

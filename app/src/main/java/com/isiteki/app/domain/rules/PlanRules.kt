@@ -51,9 +51,9 @@ fun isPlannableDate(date: LocalDate, today: LocalDate): Boolean = date == today 
 /** Si [item] toca en [date]: programado ese día (días fijos) o semanal activo esa semana. */
 fun isDueOn(item: HabitWithSchedules, date: LocalDate): Boolean = isScheduled(item, date) || isWeeklyOn(item, date)
 
-/** Hábitos que tocan en [date] ([isDueOn]), en el orden del usuario. */
+/** Hábitos que tocan en [date] ([isDueOn]), en el orden del usuario y con sus valores de ese día ([on], D-031). */
 fun dueOn(items: Collection<HabitWithSchedules>, date: LocalDate): List<HabitWithSchedules> =
-    items.filter { isDueOn(it, date) }.sortedWith(habitOrder)
+    items.filter { isDueOn(it, date) }.map { it.on(date) }.sortedWith(habitOrder)
 
 /** Resultado de comprobar un plan antes de guardarlo. */
 enum class PlanCheck {
@@ -95,7 +95,8 @@ fun checkPlan(
     !isPlannableDate(plan.localDate, today) -> PlanCheck.TOO_FAR
     plan.localDate in reviewed -> PlanCheck.CLOSED
     !isDueOn(item, plan.localDate) -> PlanCheck.NOT_DUE
-    plan.minutes != null && !isValidDayMinutes(item.habit, plan.minutes) -> PlanCheck.MINUTES_OUT_OF_RANGE
+    // Límite con los minutos del hábito en el día planificado (un pendiente del día 1 ya cuenta, D-031).
+    plan.minutes != null && !isValidDayMinutes(habitOn(item.habit, plan.localDate), plan.minutes) -> PlanCheck.MINUTES_OUT_OF_RANGE
     plan.skipped && logged -> PlanCheck.LOGGED
     else -> PlanCheck.OK
 }

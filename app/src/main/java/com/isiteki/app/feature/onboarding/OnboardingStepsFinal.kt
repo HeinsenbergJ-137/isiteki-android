@@ -61,7 +61,7 @@ private val PartnerSees = listOf(
     "tu año en cuadritos",
     "tus horas por área",
 )
-private val OnlyYouSee = listOf("tu ánimo", "tus horas de sueño", "tu momento memorable", "tus frases del yo futuro")
+private val OnlyYouSee = listOf("tu ánimo", "tus horas de sueño", "lo mejor de tus días", "tus frases del yo futuro")
 
 @Composable
 internal fun ColumnScope.PartnerStep() {

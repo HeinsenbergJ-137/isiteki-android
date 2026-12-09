@@ -1,5 +1,7 @@
 package com.isiteki.app.data.repository
 
+import com.isiteki.app.data.local.DayNoteDao
+import com.isiteki.app.data.local.DayNoteEntity
 import com.isiteki.app.data.local.HabitDao
 import com.isiteki.app.data.local.HabitDayPlanDao
 import com.isiteki.app.data.local.HabitDayPlanEntity
@@ -20,7 +22,9 @@ import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.dayPlanId
 import com.isiteki.app.domain.rules.effectiveMinutes
+import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.logId
+import com.isiteki.app.domain.rules.normalizeBestOfDay
 import com.isiteki.app.domain.rules.normalizeTitle
 import com.isiteki.app.domain.rules.planAfterLog
 import com.isiteki.app.domain.rules.randomId
@@ -62,8 +66,9 @@ internal suspend fun lastReviewedDate(profileDao: ProfileDao, reviewDao: Morning
 /**
  * Escribe (o tumba) el registro de un hábito en un día reutilizando siempre la misma fila
  * (id determinista): marcar, desmarcar y volver a marcar nunca duplica tiempo. Los minutos y el
- * área se congelan al marcar: los minutos son los efectivos de ese día, los del plan si tiene
- * (`effectiveMinutes`, D-028). Si el hábito estaba quitado de ese día, su plan vuelve en la misma
+ * área se congelan al marcar con los valores del hábito **en [date]** (`habitOn`, D-031: un cambio
+ * del día 1 no toca un registro del 31, ni falta en uno del 1) y, encima, los minutos del plan de ese
+ * día si tiene (`effectiveMinutes`, D-028). Si el hábito estaba quitado de ese día, su plan vuelve en la misma
  * transacción (`planAfterLog`). Debe llamarse dentro de una transacción.
  *
  * @return los minutos congelados si esta llamada creó el registro; `null` si no lo creó (ya estaba
@@ -82,14 +87,15 @@ internal suspend fun writeLog(
     when {
         done && (existing == null || existing.sync.isDeleted) -> {
             val plan = planDao.find(item.habit.id, date)?.takeIf { !it.sync.isDeleted }?.toDomain()
-            val minutes = effectiveMinutes(item.habit, plan)
+            val habit = habitOn(item.habit, date)
+            val minutes = effectiveMinutes(habit, plan)
             logDao.upsert(
                 HabitLogEntity(
                     id = logId(item.habit.id, date),
                     habitId = item.habit.id,
                     localDate = date,
                     minutes = minutes,
-                    areaAtLog = item.habit.area,
+                    areaAtLog = habit.area,
                     loggedFromReview = fromReview,
                     sync = existing?.sync?.touched(now, deleted = false) ?: SyncColumns.new(now),
                 ),
@@ -153,8 +159,8 @@ internal suspend fun insertHabit(
     sortOrder: Int,
     today: LocalDate,
     now: Long,
+    habitId: String = randomId(),
 ): String {
-    val habitId = randomId()
     habitDao.upsert(
         HabitEntity(
             id = habitId,
@@ -173,4 +179,16 @@ internal suspend fun insertHabit(
     )
     upsertSchedule(scheduleDao, habitId, today, draft.cadence, now)
     return habitId
+}
+
+/**
+ * Escribe «lo mejor del día» de [date] normalizado (`normalizeBestOfDay`). Vacío o `null` deja la fila
+ * vacía si existía (nunca `DELETE`) y no crea ninguna si no. Debe llamarse dentro de una transacción.
+ */
+internal suspend fun writeDayNote(dayNoteDao: DayNoteDao, date: LocalDate, text: String?) {
+    val value = normalizeBestOfDay(text)
+    val existing = dayNoteDao.find(date)
+    if (value == null && existing == null) return
+    if (existing?.bestOfDay == (value ?: "")) return
+    dayNoteDao.upsert(DayNoteEntity(date, value ?: ""))
 }

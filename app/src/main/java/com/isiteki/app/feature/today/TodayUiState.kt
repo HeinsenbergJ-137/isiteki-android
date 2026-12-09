@@ -93,7 +93,7 @@ data class TodayUiState(
     val yesterdayEditable: Boolean = false,
     /** `Ayer ya está cerrado.` cuando su revisión ya se confirmó. */
     val yesterdayClosedLine: String? = null,
-    /** La revisión de la mañana (sueño y momento) de ayer se puede hacer. */
+    /** La revisión de la mañana (sueño y lo mejor del día) de ayer se puede hacer. */
     val reviewAvailable: Boolean = false,
     /** `HOY +1 h 25 min`. */
     val minutesToday: String = "HOY +0 min",
@@ -110,7 +110,10 @@ data class TodayUiState(
     val celebrationNotice: SystemNoticeUi? = null,
     /** Aviso puntual (toque rechazado). */
     val notice: String? = null,
-)
+) {
+    /** Hoy no hay nada que hacer ni quitado: `Hoy no tienes hábitos.` con `IR A MES` (D-031). */
+    val noHabitsToday: Boolean get() = !loading && habits.isEmpty() && weekly.isEmpty() && skipped.isEmpty()
+}
 
 /** Estado efímero de la pantalla (hojas abiertas, celebraciones, avisos). */
 internal data class Transient(

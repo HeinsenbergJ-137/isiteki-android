@@ -13,7 +13,7 @@ import com.isiteki.app.domain.rules.finishOnboardingErrors
 import com.isiteki.app.domain.rules.habitCount
 import com.isiteki.app.domain.rules.habitCounterText
 import com.isiteki.app.domain.rules.habitDetailText
-import com.isiteki.app.domain.rules.habitsAndMinutes
+import com.isiteki.app.domain.rules.habitLoadText
 import com.isiteki.app.domain.rules.habitsDueOn
 import com.isiteki.app.domain.rules.hardModeExample
 import com.isiteki.app.domain.rules.isValidBirthDate
@@ -125,7 +125,7 @@ private fun summary(
         ).joinToString(" · "),
     ),
     SummaryBlock(OnboardingStep.FUTURE_SELF, "Yo futuro: ${d.futureSelf.count { it.phrase.isNotBlank() }} de 4 áreas definidas"),
-    SummaryBlock(OnboardingStep.HABITS, "${habitsAndMinutes(selected)} al día"),
+    SummaryBlock(OnboardingStep.HABITS, habitLoadText(selected)),
     SummaryBlock(
         OnboardingStep.SCHEDULE,
         "Mañana ${formatTime(d.reviewTime)} · Noche ${formatTime(d.eveningTime)} · " +

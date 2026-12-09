@@ -1,5 +1,7 @@
 package com.isiteki.app.testing
 
+import com.isiteki.app.data.local.DayNoteDao
+import com.isiteki.app.data.local.DayNoteEntity
 import com.isiteki.app.data.local.FutureSelfDao
 import com.isiteki.app.data.local.FutureSelfEntity
 import com.isiteki.app.data.local.HabitDao
@@ -11,15 +13,19 @@ import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.HabitScheduleEntity
 import com.isiteki.app.data.local.HabitWithScheduleRows
+import com.isiteki.app.data.local.MonthPlanDao
+import com.isiteki.app.data.local.MonthPlanEntity
 import com.isiteki.app.data.local.MorningReviewDao
 import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileDao
 import com.isiteki.app.data.local.ProfileEntity
 import com.isiteki.app.data.local.TransactionRunner
+import com.isiteki.app.data.repository.RoomDayNoteRepository
 import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.domain.model.Area
@@ -29,6 +35,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 
 /** Todas las tablas en un único valor: una transacción se publica entera o no se publica. */
 data class Tables(
@@ -39,6 +46,8 @@ data class Tables(
     val reviews: Map<String, MorningReviewEntity> = emptyMap(),
     val futureSelf: Map<Area, FutureSelfEntity> = emptyMap(),
     val plans: Map<String, HabitDayPlanEntity> = emptyMap(),
+    val monthPlans: Map<YearMonth, MonthPlanEntity> = emptyMap(),
+    val dayNotes: Map<LocalDate, DayNoteEntity> = emptyMap(),
 )
 
 /**
@@ -120,6 +129,29 @@ class FakeDatabase {
         }
     }
 
+    /** Plan del mes (v7): local, sin sync. */
+    val monthPlanDao = object : MonthPlanDao {
+        override fun observeAll(): Flow<List<MonthPlanEntity>> = published { t -> t.monthPlans.values.sortedBy { it.month } }
+        override suspend fun get(month: YearMonth): MonthPlanEntity? = current.monthPlans[month]
+        override suspend fun upsert(plan: MonthPlanEntity) {
+            current = current.copy(monthPlans = current.monthPlans + (plan.month to plan))
+        }
+    }
+
+    /** «Lo mejor del día» (v7): local, sin sync. Las filas vacías no se leen como nota. */
+    val dayNoteDao = object : DayNoteDao {
+        override fun observeAll(): Flow<List<DayNoteEntity>> =
+            published { t -> t.dayNotes.values.filter { it.bestOfDay != "" }.sortedBy { it.localDate } }
+        override suspend fun find(date: LocalDate): DayNoteEntity? = current.dayNotes[date]
+        override suspend fun upsert(note: DayNoteEntity) {
+            current = current.copy(dayNotes = current.dayNotes + (note.localDate to note))
+        }
+    }
+
+    fun dayNotes(): Map<LocalDate, DayNoteEntity> = current.dayNotes
+
+    fun monthPlans(): Map<YearMonth, MonthPlanEntity> = current.monthPlans
+
     val habitDao = object : HabitDao {
         private fun active(t: Tables) = t.habits.values.filter { !it.sync.isDeleted }.sortedWith(compareBy({ it.sortOrder }, { it.title }))
 
@@ -200,9 +232,11 @@ class FakeDatabase {
         profile = RoomProfileRepository(profileDao, habitDao, scheduleDao, futureSelfDao, tx, dates),
         habit = RoomHabitRepository(profileDao, habitDao, scheduleDao, reviewDao, tx, dates),
         log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
-        review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
-        journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao),
+        review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, dayNoteDao, tx, dates),
+        journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao, dayNoteDao),
         plan = RoomDayPlanRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
+        monthPlan = RoomMonthPlanRepository(profileDao, habitDao, scheduleDao, reviewDao, monthPlanDao, tx, dates),
+        dayNote = RoomDayNoteRepository(profileDao, reviewDao, dayNoteDao, tx, dates),
     )
 
     data class Repos(
@@ -212,5 +246,7 @@ class FakeDatabase {
         val review: RoomMorningReviewRepository,
         val journal: RoomJournalRepository,
         val plan: RoomDayPlanRepository,
+        val monthPlan: RoomMonthPlanRepository,
+        val dayNote: RoomDayNoteRepository,
     )
 }

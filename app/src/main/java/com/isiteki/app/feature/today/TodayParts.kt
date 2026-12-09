@@ -99,41 +99,31 @@ internal fun StreakBlock(state: TodayUiState, fx: StreakFx, onHelp: () -> Unit) 
 }
 
 @Composable
-internal fun SectionTitle(title: String, action: String? = null, onAction: () -> Unit = {}) {
-    Row(
-        Modifier.fillMaxWidth().padding(start = SideMargin, end = Spacing.s, top = Spacing.l),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(title, style = mono(12), color = IsitekiColors.Muted, modifier = Modifier.weight(1f))
-        if (action != null) {
-            Box(
-                Modifier
-                    .height(48.dp)
-                    .clickable(role = Role.Button, onClick = onAction)
-                    .padding(horizontal = Spacing.m),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(action, style = mono(12), color = IsitekiColors.White)
-            }
-        }
-    }
+internal fun SectionTitle(title: String) {
+    Text(
+        title,
+        style = mono(12),
+        color = IsitekiColors.Muted,
+        modifier = Modifier.fillMaxWidth().padding(start = SideMargin, end = Spacing.s, top = Spacing.l, bottom = Spacing.m),
+    )
     HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
 }
 
 @Composable
-internal fun EmptyToday(onAdd: () -> Unit) {
+internal fun EmptyToday(onOpenMonth: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().padding(horizontal = SideMargin, vertical = Spacing.xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            "Hoy no tienes hábitos programados.",
+            "Hoy no tienes hábitos.",
             style = MaterialTheme.typography.bodyLarge,
             color = IsitekiColors.Secondary,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(Spacing.l))
-        PrimaryButton("AÑADIR HÁBITO", onClick = onAdd)
+        // Los hábitos se crean en Mes (D-031).
+        PrimaryButton("IR A MES", onClick = onOpenMonth)
     }
 }
 

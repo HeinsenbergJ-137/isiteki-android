@@ -1,5 +1,6 @@
 package com.isiteki.app.data.repository
 
+import com.isiteki.app.data.local.DayNoteDao
 import com.isiteki.app.data.local.HabitDao
 import com.isiteki.app.data.local.HabitDayPlanDao
 import com.isiteki.app.data.local.HabitLogDao
@@ -15,7 +16,6 @@ import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.rules.ReviewAvailability
-import com.isiteki.app.domain.rules.normalizeMoment
 import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.planReviewWrites
 import com.isiteki.app.domain.rules.reviewAvailability
@@ -35,6 +35,7 @@ class RoomMorningReviewRepository(
     private val logDao: HabitLogDao,
     private val reviewDao: MorningReviewDao,
     private val planDao: HabitDayPlanDao,
+    private val dayNoteDao: DayNoteDao,
     private val tx: TransactionRunner,
     private val dates: DateProvider,
 ) : MorningReviewRepository {
@@ -75,10 +76,13 @@ class RoomMorningReviewRepository(
                 profileId = profile.id,
                 localDate = draft.target,
                 sleepHours = normalizeSleepHours(draft.sleepHours),
-                memorableMoment = normalizeMoment(draft.memorableMoment),
+                // Columna sin uso desde la v7 (D-031): se conserva lo que hubiera, no se escribe nada nuevo.
+                memorableMoment = existing?.memorableMoment,
                 sync = existing?.sync?.touched(now, deleted = false) ?: SyncColumns.new(now),
             ),
         )
+        // «Lo mejor del día» vive en `day_notes` (D-031), en la misma transacción.
+        writeDayNote(dayNoteDao, draft.target, draft.bestOfDay)
         ReviewResult.Ok
     }
 }

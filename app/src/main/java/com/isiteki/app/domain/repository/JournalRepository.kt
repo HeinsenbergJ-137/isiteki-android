@@ -1,5 +1,6 @@
 package com.isiteki.app.domain.repository
 
+import com.isiteki.app.domain.model.DayNote
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
@@ -19,6 +20,7 @@ import kotlinx.datetime.LocalDate
  * @property habits todos los hábitos, archivados incluidos, con su programación.
  * @property logs registros activos (sin tombstones).
  * @property reviews revisiones matutinas confirmadas.
+ * @property notes «lo mejor del día» no vacío, por fecha (D-031).
  */
 data class Journal(
     val today: LocalDate,
@@ -26,6 +28,7 @@ data class Journal(
     val habits: List<HabitWithSchedules>,
     val logs: List<HabitLog>,
     val reviews: List<MorningReview>,
+    val notes: List<DayNote> = emptyList(),
 )
 
 /** Lectura común de solo lectura; las escrituras siguen en su repositorio. */

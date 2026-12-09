@@ -38,8 +38,21 @@ class OnboardingRulesTest {
     @Test
     fun `contador del paso 3 con las 4 plantillas por defecto`() {
         val selected = defaultDraftHabits().filter { it.selected }.map { it.draft }
-        // 10 + 45 + 60 + 30 = 145 min: la suma del valor de cada hábito.
-        assertThat(habitCounterText(selected)).isEqualTo("4 hábitos · 2 h 25 min al día")
+        // Carga semanal / 7: 10 × 7 + 45 × 5 + 60 × 5 + 30 × 2 = 655 min → 94 min al día (D-031).
+        assertThat(habitCounterText(selected)).isEqualTo("4 hábitos · 1 h 34 min de media al día")
+    }
+
+    @Test
+    fun `segunda pasada 3 - la carga diaria sale de la cadencia y no suma un semanal como diario`() {
+        val base = HabitDraft("H", Area.MIND, HabitType.ASPIRATIONAL, 30, Cadence.TimesPerWeek(2))
+        assertThat(weeklyMinutes(base)).isEqualTo(60)
+        assertThat(weeklyMinutes(base.copy(minutes = 45, cadence = Cadence.Days(setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY))))).isEqualTo(90)
+        // 2 × 30 min a la semana = 8,57 min al día → 9 min, no 30.
+        assertThat(habitLoadText(listOf(base))).isEqualTo("1 hábito · 9 min de media al día")
+        // Diario 60 + semanal 2 × 30: 480 / 7 = 68,6 → 1 h 9 min.
+        assertThat(habitLoadText(listOf(base, base.copy(minutes = 60, cadence = Cadence.Days(DayOfWeek.entries.toSet())))))
+            .isEqualTo("2 hábitos · 1 h 9 min de media al día")
+        assertThat(habitLoadText(emptyList())).isEqualTo("0 hábitos · 0 min de media al día")
     }
 
     @Test
@@ -51,7 +64,7 @@ class OnboardingRulesTest {
         assertThat(habitCount(6)).isEqualTo(HabitCount.OK)
         assertThat(habitCount(7)).isEqualTo(HabitCount.MANY)
         assertThat(habitCounterText(all.take(7))).isEqualTo("Más de 6 al principio suele acabar en abandono.")
-        assertThat(habitsAndMinutes(all.take(1))).isEqualTo("1 hábito · 10 min")
+        assertThat(habitLoadText(all.take(1))).isEqualTo("1 hábito · 10 min de media al día")
     }
 
     @Test

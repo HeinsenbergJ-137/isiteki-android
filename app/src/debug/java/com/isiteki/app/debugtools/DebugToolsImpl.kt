@@ -2,9 +2,12 @@ package com.isiteki.app.debugtools
 
 import android.content.Context
 import com.isiteki.app.AppContainer
+import com.isiteki.app.data.local.DayNoteEntity
+import com.isiteki.app.data.local.HabitDayPlanEntity
 import com.isiteki.app.data.local.HabitEntity
 import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.IsitekiDatabase
+import com.isiteki.app.data.local.MonthPlanEntity
 import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileEntity
 import com.isiteki.app.data.local.RoomTransactionRunner
@@ -15,6 +18,7 @@ import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.ScenarioInfo
 import com.isiteki.app.domain.rules.Reminder
+import com.isiteki.app.domain.rules.dayPlanId
 import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.domain.rules.nextDay
 import com.isiteki.app.domain.rules.randomId
@@ -97,7 +101,10 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
     check(database.openHelper.databaseName == IsitekiDatabase.TEST_NAME) { "Escenarios solo en la base de prueba" }
     RoomTransactionRunner(database).inTransaction {
         // Hijas antes que padres, por las claves foráneas.
-        listOf("habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self")
+        listOf(
+            "habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self",
+            "month_plans", "day_notes",
+        )
             .forEach { database.openHelper.writableDatabase.execSQL("DELETE FROM `$it`") }
         val profile = data.profile ?: return@inTransaction
         val profileId = randomId()
@@ -149,6 +156,7 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
                 ),
             )
         }
+        writeMonthData(database, data)
         data.reviews.forEach {
             database.morningReviewDao().upsert(
                 MorningReviewEntity(
@@ -156,12 +164,31 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
                     profileId = profileId,
                     localDate = it.reviewedDate,
                     sleepHours = it.sleepHours,
-                    memorableMoment = it.memorableMoment,
                     sync = SyncColumns.new(millisAtNoon(it.reviewedDate.nextDay())),
                 ),
             )
         }
     }
+}
+
+/** Planes del día, «lo mejor del día» y planes del mes del escenario (Fase 6). */
+private suspend fun writeMonthData(database: IsitekiDatabase, data: ScenarioData) {
+    data.dayPlans.forEach {
+        database.habitDayPlanDao().upsert(
+            HabitDayPlanEntity(
+                id = dayPlanId(it.habitId, it.localDate),
+                habitId = it.habitId,
+                localDate = it.localDate,
+                startTime = it.startTime,
+                clearTime = it.clearTime,
+                minutes = it.minutes,
+                skipped = it.skipped,
+                sync = SyncColumns.new(millisAtNoon(it.localDate)),
+            ),
+        )
+    }
+    data.dayNotes.forEach { database.dayNoteDao().upsert(DayNoteEntity(it.date, it.bestOfDay)) }
+    data.monthPlans.forEach { database.monthPlanDao().upsert(MonthPlanEntity.of(it)) }
 }
 
 private fun millisAtNoon(date: LocalDate): Long =

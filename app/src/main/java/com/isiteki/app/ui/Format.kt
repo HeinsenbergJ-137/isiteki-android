@@ -19,6 +19,16 @@ private val DayShort = mapOf(
     DayOfWeek.SUNDAY to "DOM",
 )
 
+private val DayLetters = mapOf(
+    DayOfWeek.MONDAY to "L",
+    DayOfWeek.TUESDAY to "M",
+    DayOfWeek.WEDNESDAY to "X",
+    DayOfWeek.THURSDAY to "J",
+    DayOfWeek.FRIDAY to "V",
+    DayOfWeek.SATURDAY to "S",
+    DayOfWeek.SUNDAY to "D",
+)
+
 private val MonthShort = listOf("ENE", "FEB", "MAR", "ABR", "MAY", "JUN", "JUL", "AGO", "SEP", "OCT", "NOV", "DIC")
 private val MonthLong = listOf(
     "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
@@ -37,6 +47,18 @@ fun formatShortDay(date: LocalDate): String =
 
 /** `Diciembre 2026`. */
 fun formatMonth(year: Int, month: Month): String = "${MonthLong[month.ordinal]} $year"
+
+/** `Enero`. */
+fun monthName(month: Month): String = MonthLong[month.ordinal]
+
+/** Letra del día de la semana del cuaderno: `L M X J V S D`. */
+fun dayLetter(day: DayOfWeek): String = DayLetters.getValue(day)
+
+/** `desde el 1 ENE`: cuándo vale un cambio pendiente (D-031). */
+fun formatPendingFrom(date: LocalDate): String = "desde el ${date.day} ${MonthShort[date.month.ordinal]}"
+
+/** Décimas como número con coma decimal: `338` → `33,8`. */
+fun formatTenths(tenths: Int): String = "${tenths / 10},${tenths % 10}"
 
 fun formatTime(time: LocalTime): String = "${twoDigits(time.hour)}:${twoDigits(time.minute)}"
 

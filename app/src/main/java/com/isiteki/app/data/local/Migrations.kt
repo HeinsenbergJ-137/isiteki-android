@@ -89,5 +89,59 @@ val MIGRATION_5_6: Migration = object : Migration(5, 6) {
     }
 }
 
+/**
+ * v6 → v7 (Fase 6, D-031):
+ * 1. Cambio pendiente de «Prepara el mes» en `habits` (`pending_*`, nulas y `pending_clear_time` a 0:
+ *    ningún hábito tiene uno). Solo los campos cambiados; se resuelve por fecha, nunca se aplica.
+ * 2. Tablas **locales** `month_plans` y `day_notes`, sin columnas de sync (D-023).
+ * 3. Copia a `day_notes` cada `memorable_moment` de una revisión viva, en su mismo día (`local_date` =
+ *    día revisado), normalizado como lo escribe la app (espacios, tabuladores y saltos colapsados a
+ *    un espacio y sin bordes); si queda vacío no se copia. La columna antigua se conserva, pero deja
+ *    de usarse.
+ * Ninguna fila existente cambia.
+ */
+val MIGRATION_6_7: Migration = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        val pending = listOf(
+            "`pending_from` TEXT",
+            "`pending_title` TEXT",
+            "`pending_area` TEXT",
+            "`pending_type` TEXT",
+            "`pending_minutes` INTEGER",
+            "`pending_start_time` TEXT",
+            "`pending_clear_time` INTEGER NOT NULL DEFAULT 0",
+        )
+        pending.forEach { db.execSQL("ALTER TABLE `habits` ADD COLUMN $it") }
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `month_plans` (`month` TEXT NOT NULL, `mantra` TEXT, `goal_1` TEXT, `goal_2` TEXT, `goal_3` TEXT, `goal_1_done` INTEGER NOT NULL, `goal_2_done` INTEGER NOT NULL, `goal_3_done` INTEGER NOT NULL, `prepared_at` INTEGER, PRIMARY KEY(`month`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `day_notes` (`local_date` TEXT NOT NULL, `best_of_day` TEXT NOT NULL, PRIMARY KEY(`local_date`))",
+        )
+        copyBestOfDay(db)
+    }
+
+    /**
+     * Una revisión por perfil y día: con un solo perfil no hay choques; si los hubiera, gana la más
+     * reciente por `updated_at` (la primera que se inserta). La normalización está congelada aquí: no
+     * depende de cómo normalice la app en el futuro.
+     */
+    private fun copyBestOfDay(db: SupportSQLiteDatabase) {
+        val sql = "SELECT `local_date`, `memorable_moment` FROM `morning_reviews` " +
+            "WHERE `is_deleted` = 0 AND `memorable_moment` IS NOT NULL ORDER BY `updated_at` DESC"
+        db.query(sql).use { rows ->
+            while (rows.moveToNext()) {
+                val text = rows.getString(1).replace(Regex("\\s+"), " ").trim()
+                if (text.isNotEmpty()) {
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `day_notes` (`local_date`, `best_of_day`) VALUES (?, ?)",
+                        arrayOf<Any?>(rows.getString(0), text),
+                    )
+                }
+            }
+        }
+    }
+}
+
 /** Todas las migraciones manuales, en orden de versión. */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)

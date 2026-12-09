@@ -112,10 +112,10 @@ class ScheduleAndReviewRulesTest {
 
     @Test
     fun `momento memorable en una linea`() {
-        assertThat(normalizeMoment("  Cena con\n  amigos  ")).isEqualTo("Cena con amigos")
-        assertThat(normalizeMoment("   ")).isNull()
-        assertThat(normalizeMoment(null)).isNull()
-        assertThat(normalizeMoment("x".repeat(200))).hasLength(MEMORABLE_MOMENT_MAX)
+        assertThat(normalizeBestOfDay("  Cena con\n  amigos  ")).isEqualTo("Cena con amigos")
+        assertThat(normalizeBestOfDay("   ")).isNull()
+        assertThat(normalizeBestOfDay(null)).isNull()
+        assertThat(normalizeBestOfDay("x".repeat(200))).hasLength(BEST_OF_DAY_MAX)
     }
 
     @Test

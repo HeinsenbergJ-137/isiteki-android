@@ -11,7 +11,7 @@ Estados: PROPUESTA · EN EVALUACIÓN · APROBADA · DESCARTADA
 
 ### 1. Directiva Mensual bajo el personaje
 
-- **Estado**: PROPUESTA
+- **Estado**: APROBADA (2026-12-09, aprobada por Jesús) como **«Mantra»** del mes → [D-031](DECISIONS.md). Lo escribe el usuario (≤ 40), se edita solo en el mes en curso y se ve en Mes, no bajo el personaje.
 - **Idea**: mostrar debajo del personaje la directiva (el objetivo principal) del mes en curso, como la frase guía que se escribe en la cabecera de un tracker en papel.
 - **Preguntas abiertas**: ¿la escribe el usuario o sale de sus metas? ¿Se puede editar durante el mes?
 
@@ -24,7 +24,7 @@ Estados: PROPUESTA · EN EVALUACIÓN · APROBADA · DESCARTADA
 
 ### 3. Tope de 3 metas mensuales
 
-- **Estado**: PROPUESTA
+- **Estado**: APROBADA (2026-12-09, aprobada por Jesús) como **«Tres objetivos del mes»** → [D-031](DECISIONS.md). Solo texto (≤ 60), se marcan al lograrlos y **no tienen relación con las horas**: no dan tiempo ni tocan la racha ni la semana.
 - **Idea**: limitar a 3 las metas activas por mes, para forzar el foco y evitar sobrecargarse.
 - **Preguntas abiertas**: ¿qué relación tienen las metas mensuales con las misiones diarias y con el XP?
 

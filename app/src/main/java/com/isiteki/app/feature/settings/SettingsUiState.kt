@@ -2,10 +2,8 @@ package com.isiteki.app.feature.settings
 
 import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.model.FutureSelf
-import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.repository.ScenarioInfo
 import com.isiteki.app.domain.rules.emptyFutureSelf
-import com.isiteki.app.ui.components.EditorUi
 import com.isiteki.app.ui.components.SystemNoticeUi
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -28,14 +26,6 @@ data class DebugUi(
     val firedReminder: String? = null,
 )
 
-/** Hábito de la lista de Ajustes: `Mente · 10 min · todos los días`. */
-data class SettingsHabitUi(
-    val id: String,
-    val title: String,
-    val detail: String,
-    val type: HabitType,
-)
-
 data class SettingsUiState(
     val loaded: Boolean = false,
     val today: LocalDate = LocalDate(2000, 1, 1),
@@ -46,10 +36,6 @@ data class SettingsUiState(
     val horizonYears: Int = DEFAULT_LIFE_HORIZON_YEARS,
     /** Las 4 áreas, en su orden; frase vacía si aún no se definió. */
     val futureSelf: List<FutureSelf> = emptyFutureSelf(),
-    val habits: List<SettingsHabitUi> = emptyList(),
-    val archived: List<SettingsHabitUi> = emptyList(),
-    /** Sube si no se pudo guardar un orden nuevo: la lista vuelve al último orden guardado. */
-    val reorderFailures: Int = 0,
     val reviewTime: LocalTime = LocalTime(8, 0),
     val morningReminder: Boolean = true,
     val eveningTime: LocalTime = LocalTime(21, 0),
@@ -62,7 +48,6 @@ data class SettingsUiState(
     /** `Sonidos` al marcar (D-030). */
     val sounds: Boolean = true,
     val version: String = "",
-    val editor: EditorUi? = null,
     /** `[ SISTEMA ] Ajuste guardado.` tras cada cambio guardado. */
     val notice: SystemNoticeUi? = null,
     val debug: DebugUi? = null,

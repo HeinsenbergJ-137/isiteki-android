@@ -5,27 +5,16 @@ import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.model.FutureSelf
-import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.DebugTools
-import com.isiteki.app.domain.repository.HabitRepository
-import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ProfileWriteResult
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
-import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.SETTING_SAVED
-import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.domain.rules.emptyFutureSelf
-import com.isiteki.app.domain.rules.habitDetailText
-import com.isiteki.app.domain.rules.habitNameInput
-import com.isiteki.app.domain.rules.isArchivedBy
-import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.domain.time.DateProvider
-import com.isiteki.app.ui.components.EditorUi
 import com.isiteki.app.ui.components.SystemNoticeUi
-import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.twoDigits
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
@@ -33,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -41,7 +29,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.number
 
-private data class Transient(val editor: EditorUi? = null, val notice: SystemNoticeUi? = null, val reorderFailures: Int = 0)
+private data class Transient(val notice: SystemNoticeUi? = null)
 
 /**
  * Ajustes (Fase 4, §8): cada fila abre el mismo control del onboarding y, al guardar, baja la
@@ -49,7 +37,6 @@ private data class Transient(val editor: EditorUi? = null, val notice: SystemNot
  */
 class SettingsViewModel(
     private val profiles: ProfileRepository,
-    private val habits: HabitRepository,
     private val settings: SettingsRepository,
     dates: DateProvider,
     private val debug: DebugTools?,
@@ -73,20 +60,9 @@ class SettingsViewModel(
     private val main: Flow<SettingsUiState> = combine(
         profiles.observeProfile(),
         profiles.observeFutureSelf(),
-        habits.observeHabits(),
         settings.observe(),
         dates.today,
-    ) { profile, future, items, local, today ->
-        // Archivado = con efecto hoy o antes (D-002), la misma regla que Mes.
-        val (archived, active) = items.partition { isArchivedBy(it, today) }
-        fun ui(item: HabitWithSchedules): SettingsHabitUi {
-            val pending = item.habit.archivedOn?.takeIf { it > today }
-            // `Cuerpo · 45 min · L M X J V · 07:00` (D-028): la hora por defecto, si la tiene.
-            val detail = habitDetailText(draftOf(item, today)) +
-                (item.habit.startTime?.let { " · ${formatTime(it)}" } ?: "") +
-                (pending?.let { " · se archiva el ${twoDigits(it.day)}/${twoDigits(it.month.number)}" } ?: "")
-            return SettingsHabitUi(item.habit.id, item.habit.title, detail, item.habit.type)
-        }
+    ) { profile, future, local, today ->
         SettingsUiState(
             loaded = profile != null,
             today = today,
@@ -95,8 +71,6 @@ class SettingsViewModel(
             birthLabel = profile?.birthDate?.let { "${twoDigits(it.day)}/${twoDigits(it.month.number)}/${it.year}" } ?: "—",
             horizonYears = profile?.lifeHorizonYears ?: DEFAULT_LIFE_HORIZON_YEARS,
             futureSelf = emptyFutureSelf().map { empty -> future.firstOrNull { it.area == empty.area } ?: empty },
-            habits = active.map(::ui),
-            archived = archived.map(::ui),
             reviewTime = profile?.reviewTime ?: LocalTime(8, 0),
             morningReminder = local.morningReminder,
             eveningTime = local.eveningTime,
@@ -109,7 +83,7 @@ class SettingsViewModel(
     }
 
     val state: StateFlow<SettingsUiState> = combine(main, transient, debugState, exactAlarms) { m, t, d, exact ->
-        m.copy(editor = t.editor, notice = t.notice, reorderFailures = t.reorderFailures, debug = d, exactAlarms = exact)
+        m.copy(notice = t.notice, debug = d, exactAlarms = exact)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(debug = debug?.let { DebugUi(it.isTestMode) }))
 
     // ---- Tú ----
@@ -146,51 +120,6 @@ class SettingsViewModel(
     fun setHardMode(enabled: Boolean) = saveLocal { settings.setHardMode(enabled) }
 
     fun setSounds(enabled: Boolean) = saveLocal { settings.setSoundsEnabled(enabled) }
-
-    // ---- Hábitos ----
-
-    /** Nuevo orden tras arrastrar el asa ≡ (de arriba abajo, solo los activos). */
-    fun reorder(habitIds: List<String>) = save(onDone = { ok ->
-        if (!ok) transient.update { it.copy(reorderFailures = it.reorderFailures + 1) }
-    }) { habits.reorder(habitIds) == HabitWriteResult.Ok }
-
-    fun openHabit(habitId: String) {
-        val s = state.value
-        if (s.habits.none { it.id == habitId }) return
-        viewModelScope.launch {
-            val item = habitsSnapshot().firstOrNull { it.habit.id == habitId } ?: return@launch
-            val draft = draftOf(item, s.today)
-            transient.update { it.copy(editor = EditorUi(habitId, draft, validateHabitDraft(draft))) }
-        }
-    }
-
-    fun updateEditor(value: HabitDraft) {
-        val editor = transient.value.editor ?: return
-        val cleaned = value.copy(name = habitNameInput(value.name))
-        transient.update { it.copy(editor = editor.copy(draft = cleaned, errors = validateHabitDraft(cleaned))) }
-    }
-
-    fun dismissEditor() = transient.update { it.copy(editor = null) }
-
-    fun saveEditor() {
-        val editor = transient.value.editor ?: return
-        val id = editor.habitId ?: return
-        if (!editor.canSave) return
-        transient.update { it.copy(editor = editor.copy(saving = true)) }
-        save(onDone = { ok -> transient.update { t -> t.copy(editor = if (ok) null else t.editor?.copy(saving = false)) } }) {
-            habits.update(id, editor.draft) == HabitWriteResult.Ok
-        }
-    }
-
-    fun askArchive() = transient.update { t -> t.copy(editor = t.editor?.copy(confirmArchive = true)) }
-
-    fun cancelArchive() = transient.update { t -> t.copy(editor = t.editor?.copy(confirmArchive = false)) }
-
-    fun confirmArchive() {
-        val id = transient.value.editor?.habitId ?: return
-        transient.update { it.copy(editor = null) }
-        save { habits.archive(id) == HabitWriteResult.Ok }
-    }
 
     fun onNoticeShown(id: Long) = transient.update { if (it.notice?.id == id) it.copy(notice = null) else it }
 
@@ -239,8 +168,6 @@ class SettingsViewModel(
     }
 
     // ---- Guardado ----
-
-    private suspend fun habitsSnapshot() = habits.observeHabits().first()
 
     private fun saveProfile(write: suspend () -> ProfileWriteResult) = save { write() == ProfileWriteResult.OK }
 

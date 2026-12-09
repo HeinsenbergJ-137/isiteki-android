@@ -16,7 +16,6 @@ import com.isiteki.app.domain.repository.PlanResult
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
 import com.isiteki.app.domain.rules.HabitDraft
-import com.isiteki.app.domain.rules.NEW_HABIT_DEFAULTS
 import com.isiteki.app.domain.rules.celebrationFor
 import com.isiteki.app.domain.rules.celebrationLine
 import com.isiteki.app.domain.rules.dayCompletion
@@ -167,10 +166,6 @@ class TodayViewModel(
         transient.value = transient.value.copy(streakHelpOpen = false)
     }
 
-    fun openNewHabit() {
-        transient.value = transient.value.copy(editor = EditorUi(null, NEW_HABIT_DEFAULTS, validateHabitDraft(NEW_HABIT_DEFAULTS)))
-    }
-
     fun openEditHabit(habitId: String) {
         val today = state.value.date ?: return
         val item = latestHabits.firstOrNull { it.habit.id == habitId } ?: return
@@ -190,12 +185,14 @@ class TodayViewModel(
 
     fun saveEditor() {
         val editor = transient.value.editor ?: return
+        // Hoy solo edita («Editar hábito ›» de «Solo hoy»): los hábitos se crean en Mes (D-031).
+        val habitId = editor.habitId ?: return
         if (!editor.canSave) return
-        // En curso desde ya: un segundo toque en GUARDAR no crea otro hábito.
+        // En curso desde ya: un segundo toque en GUARDAR no guarda dos veces.
         transient.value = transient.value.copy(editor = editor.copy(saving = true))
         viewModelScope.launch {
             val result = try {
-                editor.habitId?.let { habits.update(it, editor.draft) } ?: habits.create(editor.draft)
+                habits.update(habitId, editor.draft)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

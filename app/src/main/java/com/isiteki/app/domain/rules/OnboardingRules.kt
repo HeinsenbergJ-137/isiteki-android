@@ -139,19 +139,30 @@ fun habitCount(count: Int): HabitCount = when {
 }
 
 /**
- * Contador fijo del paso 3: `4 hábitos · 2 h 25 min al día` (suma del valor de cada hábito), o el
- * aviso cuando hay menos de 3 o más de 6.
+ * Contador fijo del paso 3: `4 hábitos · 1 h 34 min de media al día` ([habitLoadText]), o el aviso
+ * cuando hay menos de 3 o más de 6.
  */
 fun habitCounterText(drafts: List<HabitDraft>): String = when (habitCount(drafts.size)) {
     HabitCount.TOO_FEW -> "Elige al menos 3."
     HabitCount.MANY -> "Más de 6 al principio suele acabar en abandono."
-    HabitCount.OK -> "${habitsAndMinutes(drafts)} al día"
+    HabitCount.OK -> habitLoadText(drafts)
 }
 
-/** `4 hábitos · 2 h 25 min`: número de hábitos y suma de sus minutos. */
-fun habitsAndMinutes(drafts: List<HabitDraft>): String {
+/** Minutos por semana de [draft] según su cadencia: días fijos × minutos, o veces por semana × minutos. */
+fun weeklyMinutes(draft: HabitDraft): Int = when (val c = draft.cadence) {
+    is Cadence.Days -> c.days.size * draft.minutes
+    is Cadence.TimesPerWeek -> c.times * draft.minutes
+}
+
+/**
+ * `4 hábitos · 1 h 34 min de media al día`: número de hábitos y su carga semanal
+ * ([weeklyMinutes]) entre 7, redondeada al minuto (D-031). Un semanal o uno de 5 días no cuenta
+ * como diario. La usan el onboarding (contador y resumen) y «Prepara el mes».
+ */
+fun habitLoadText(drafts: List<HabitDraft>): String {
     val n = drafts.size
-    return "$n ${if (n == 1) "hábito" else "hábitos"} · ${formatDuration(drafts.sumOf { it.minutes }.toLong())}"
+    val perDay = (drafts.sumOf { weeklyMinutes(it).toLong() } * 2 + 7) / 14
+    return "$n ${if (n == 1) "hábito" else "hábitos"} · ${formatDuration(perDay)} de media al día"
 }
 
 /**

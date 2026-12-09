@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.YearMonth
 import kotlinx.datetime.isoDayNumber
 
 /** Conversores de Room. Fechas y horas en ISO-8601; días de la semana como "1,3,5" (lunes = 1). */
@@ -19,6 +20,13 @@ class Converters {
 
     @TypeConverter
     fun stringToLocalTime(value: String?): LocalTime? = value?.let { LocalTime.parse(it) }
+
+    /** Mes como `YYYY-MM` (v7, `month_plans`). */
+    @TypeConverter
+    fun yearMonthToString(value: YearMonth?): String? = value?.toString()
+
+    @TypeConverter
+    fun stringToYearMonth(value: String?): YearMonth? = value?.let { YearMonth.parse(it) }
 
     @TypeConverter
     fun daysToString(value: Set<DayOfWeek>): String =

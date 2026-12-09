@@ -48,11 +48,24 @@ class MorningReviewViewModelTest {
     }
 
     private fun review(handle: SavedStateHandle = SavedStateHandle()) =
-        MorningReviewViewModel(handle, dates, repos.profile, repos.habit, repos.log, repos.review, settings)
+        MorningReviewViewModel(handle, dates, repos.profile, repos.habit, repos.log, repos.review, settings, repos.dayNote)
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */
     private fun TestScope.collect(flow: kotlinx.coroutines.flow.Flow<*>) {
         backgroundScope.launch(dispatcher) { flow.collect {} }
+    }
+
+    @Test
+    fun `lo mejor del dia escrito en Mes la noche anterior ya sale escrito en la revision`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(6))
+        repos.dayNote.setBestOfDay(dec(6), "Terminé la API")
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+
+        assertThat(vm.state.value.moment).isEqualTo("Terminé la API")
     }
 
     @Test
@@ -79,7 +92,7 @@ class MorningReviewViewModelTest {
         assertThat(db.activeLogs()).isEmpty()
         val saved = repos.review.observeReviews().first().single()
         assertThat(saved.sleepHours).isEqualTo(7.5f)
-        assertThat(saved.memorableMoment).isEqualTo("Cena con amigos")
+        assertThat(repos.dayNote.observeNotes().first().single().bestOfDay).isEqualTo("Cena con amigos")
     }
 
     @Test
@@ -153,7 +166,7 @@ class MorningReviewViewModelTest {
         assertThat(vm.state.value.moment).isEqualTo("Cena con ")
         vm.confirm()
         advanceUntilIdle()
-        assertThat(repos.review.observeReviews().first().single().memorableMoment).isEqualTo("Cena con")
+        assertThat(repos.dayNote.observeNotes().first().single().bestOfDay).isEqualTo("Cena con")
     }
 
     @Test

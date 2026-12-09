@@ -125,28 +125,28 @@ class ReviewRulesTest {
 
     @Test
     fun `el momento no parte un emoji en el limite`() {
-        val text = "x".repeat(MEMORABLE_MOMENT_MAX - 1) + smile + "zzz"
-        assertThat(normalizeMoment(text)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1) + smile)
-        assertThat(limitMoment(text)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1) + smile)
-        val zwj = "x".repeat(MEMORABLE_MOMENT_MAX - 1) + family + "zzz"
-        assertThat(normalizeMoment(zwj)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1) + family)
+        val text = "x".repeat(BEST_OF_DAY_MAX - 1) + smile + "zzz"
+        assertThat(normalizeBestOfDay(text)).isEqualTo("x".repeat(BEST_OF_DAY_MAX - 1) + smile)
+        assertThat(limitBestOfDay(text)).isEqualTo("x".repeat(BEST_OF_DAY_MAX - 1) + smile)
+        val zwj = "x".repeat(BEST_OF_DAY_MAX - 1) + family + "zzz"
+        assertThat(normalizeBestOfDay(zwj)).isEqualTo("x".repeat(BEST_OF_DAY_MAX - 1) + family)
     }
 
     @Test
     fun `el momento recorta despues de cortar y nunca acaba en espacio`() {
-        val text = "x".repeat(MEMORABLE_MOMENT_MAX - 1) + " siguiente"
-        assertThat(normalizeMoment(text)).isEqualTo("x".repeat(MEMORABLE_MOMENT_MAX - 1))
+        val text = "x".repeat(BEST_OF_DAY_MAX - 1) + " siguiente"
+        assertThat(normalizeBestOfDay(text)).isEqualTo("x".repeat(BEST_OF_DAY_MAX - 1))
         // Los espacios iniciales no gastan el límite.
-        assertThat(normalizeMoment("   " + "y".repeat(MEMORABLE_MOMENT_MAX))).hasLength(MEMORABLE_MOMENT_MAX)
-        assertThat(normalizeMoment(" \n ")).isNull()
-        assertThat(normalizeMoment("")).isNull()
+        assertThat(normalizeBestOfDay("   " + "y".repeat(BEST_OF_DAY_MAX))).hasLength(BEST_OF_DAY_MAX)
+        assertThat(normalizeBestOfDay(" \n ")).isNull()
+        assertThat(normalizeBestOfDay("")).isNull()
     }
 
     @Test
     fun `mientras se escribe el momento queda en una linea y conserva el espacio final`() {
-        assertThat(limitMoment("Cena\ncon\r\namigos ")).isEqualTo("Cena con  amigos ")
-        assertThat(limitMoment("x".repeat(200))).hasLength(MEMORABLE_MOMENT_MAX)
-        assertThat(limitMoment("")).isEmpty()
+        assertThat(limitBestOfDay("Cena\ncon\r\namigos ")).isEqualTo("Cena con  amigos ")
+        assertThat(limitBestOfDay("x".repeat(200))).hasLength(BEST_OF_DAY_MAX)
+        assertThat(limitBestOfDay("")).isEmpty()
     }
 
     // ---- planReviewWrites ----

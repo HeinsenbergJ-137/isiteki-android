@@ -2,110 +2,75 @@ package com.isiteki.app.feature.month
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.DayNoteRepository
+import com.isiteki.app.domain.repository.DayNoteResult
+import com.isiteki.app.domain.repository.DayPlanRepository
+import com.isiteki.app.domain.repository.HabitLogRepository
+import com.isiteki.app.domain.repository.HabitRepository
+import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
-import com.isiteki.app.domain.rules.CellState
-import com.isiteki.app.domain.rules.buildMonthGrid
+import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.MonthPlanRepository
+import com.isiteki.app.domain.repository.MonthPlanResult
+import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.NEW_HABIT_DEFAULTS
+import com.isiteki.app.domain.rules.draftOf
+import com.isiteki.app.domain.rules.habitNameInput
+import com.isiteki.app.domain.rules.isMonthPlanEditable
+import com.isiteki.app.domain.rules.limitBestOfDay
+import com.isiteki.app.domain.rules.mantraInput
+import com.isiteki.app.domain.rules.normalizeBestOfDay
+import com.isiteki.app.domain.rules.normalizeLine
+import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.domain.time.DateProvider
-import com.isiteki.app.ui.formatDay
-import com.isiteki.app.ui.formatMonth
-import com.isiteki.app.ui.formatSleep
+import com.isiteki.app.ui.components.EditorUi
+import com.isiteki.app.ui.components.SystemNoticeUi
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
-import kotlinx.datetime.DateTimeUnit
+import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.minus
-import kotlinx.datetime.plus
+import kotlinx.datetime.YearMonth
+import kotlinx.datetime.minusMonth
+import kotlinx.datetime.plusMonth
+import kotlinx.datetime.yearMonth
 
-data class MonthRowUi(
-    val id: String,
-    val title: String,
-    val type: HabitType,
-    val archived: Boolean,
-    val cells: List<CellState>,
-    val percentLabel: String,
-)
-
-/** Pie HUD del día seleccionado. */
-data class DayDetail(
-    val dayIndex: Int,
-    val dateLabel: String,
-    val sleepLabel: String,
-    val moment: String?,
-    val doneCount: Int,
-    val scheduledCount: Int,
-)
-
-data class MonthUiState(
-    val loading: Boolean = true,
-    val title: String = "",
-    val canGoNext: Boolean = false,
-    val days: List<Int> = emptyList(),
-    val todayIndex: Int? = null,
-    val rows: List<MonthRowUi> = emptyList(),
-    val sleep: List<Float?> = emptyList(),
-    val selected: DayDetail? = null,
-)
-
-/** Pestaña Mes: cuadrícula hábitos × días, sueño en el mismo eje y momento memorable. */
+/**
+ * Mes al estilo del método (D-031): cuadrícula días × hábitos, sueño, lo mejor del día, mantra y
+ * objetivos, «Hábitos del mes» (el sitio donde se crean, editan, archivan y reordenan) y VIDA.
+ */
 class MonthViewModel(
-    dates: DateProvider,
+    private val dates: DateProvider,
     journal: JournalRepository,
+    dayPlans: DayPlanRepository,
+    private val monthPlans: MonthPlanRepository,
+    private val dayNotes: DayNoteRepository,
+    private val logs: HabitLogRepository,
+    private val habits: HabitRepository,
+    settings: SettingsRepository,
 ) : ViewModel() {
 
-    /** Primer día del mes mostrado; `null` = mes en curso. */
-    private val shownMonth = MutableStateFlow<LocalDate?>(null)
-    private val selectedDate = MutableStateFlow<LocalDate?>(null)
-    private val today = dates.today
+    private val transient = MutableStateFlow(MonthTransient())
+    private var noticeId = 0L
+    private val inFlight = mutableSetOf<String>()
 
-    val state: StateFlow<MonthUiState> = combine(
-        journal.observe(),
-        shownMonth,
-        selectedDate,
-    ) { j, shown, selected ->
-        val (today, _, allHabits, allLogs, allReviews) = j
-        val currentMonth = LocalDate(today.year, today.month, 1)
-        val monthStart = shown ?: currentMonth
-        val grid = buildMonthGrid(monthStart.year, monthStart.month, allHabits, allLogs, allReviews, today)
-        val day = selected?.takeIf { it in grid.days } ?: today.takeIf { it in grid.days }
-        val dayIndex = day?.let { grid.days.indexOf(it) }
-        MonthUiState(
-            loading = false,
-            title = formatMonth(grid.year, grid.month),
-            canGoNext = monthStart < currentMonth,
-            days = grid.days.map { it.day },
-            todayIndex = grid.days.indexOf(today).takeIf { it >= 0 },
-            rows = grid.rows.map { row ->
-                MonthRowUi(
-                    id = row.habit.habit.id,
-                    title = row.habit.habit.title,
-                    type = row.habit.habit.type,
-                    archived = row.archived,
-                    cells = row.cells,
-                    percentLabel = row.percent?.let { "$it%" } ?: "--%",
-                )
-            },
-            sleep = grid.sleep,
-            selected = if (day == null || dayIndex == null) {
-                null
-            } else {
-                DayDetail(
-                    dayIndex = dayIndex,
-                    dateLabel = formatDay(day),
-                    sleepLabel = formatSleep(grid.sleep[dayIndex]),
-                    moment = grid.moments[day],
-                    doneCount = grid.rows.count { it.cells[dayIndex] == CellState.DONE },
-                    scheduledCount = grid.rows.count {
-                        it.cells[dayIndex] != CellState.NOT_SCHEDULED && it.cells[dayIndex] != CellState.FUTURE
-                    },
-                )
-            },
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUiState())
+    private val sources = combine(journal.observe(), dayPlans.observePlans(), monthPlans.observePlans(), settings.observe()) { j, p, m, s ->
+        MonthSources(j, p, m, s)
+    }
+
+    val state: StateFlow<MonthUiState> = combine(sources, transient, ::monthUiState)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUiState())
+
+    // ---- Navegación ----
+
+    fun selectTab(tab: MonthTab) = transient.update { it.copy(tab = tab) }
 
     fun previousMonth() = moveMonth(-1)
 
@@ -113,19 +78,177 @@ class MonthViewModel(
         if (state.value.canGoNext) moveMonth(1)
     }
 
-    fun selectDay(index: Int) {
-        val shown = shownMonth.value ?: LocalDate(today.value.year, today.value.month, 1)
-        val days = state.value.days
-        if (index !in days.indices) return
-        selectedDate.value = LocalDate(shown.year, shown.month, days[index])
+    private fun moveMonth(delta: Int) {
+        val current = state.value.month ?: dates.today.value.yearMonth
+        val target = if (delta > 0) current.plusMonth() else current.minusMonth()
+        transient.update { it.copy(shown = target, selectedDay = null, selectedHabit = null, confirmArchive = false) }
     }
 
-    private fun moveMonth(delta: Int) {
-        val t = today.value
-        shownMonth.update { current ->
-            val base = current ?: LocalDate(t.year, t.month, 1)
-            if (delta > 0) base.plus(delta, DateTimeUnit.MONTH) else base.minus(-delta, DateTimeUnit.MONTH)
-        }
-        selectedDate.value = null
+    // ---- Hoja del día ----
+
+    fun openDay(index: Int) {
+        val day = state.value.days.getOrNull(index) ?: return
+        transient.update { it.copy(selectedDay = day.date) }
     }
+
+    fun closeDay() = transient.update { it.copy(selectedDay = null) }
+
+    /** Marca o desmarca un hábito de la hoja del día; el repositorio revalida la ventana (`checkLog`). */
+    fun toggleDayHabit(habitId: String, done: Boolean) {
+        val sheet = state.value.daySheet ?: return
+        if (sheet.habits.none { it.id == habitId && it.markable }) return
+        if (!inFlight.add(habitId)) return
+        viewModelScope.launch {
+            try {
+                val result = logs.setDone(habitId, sheet.date, done)
+                if (result is LogResult.Rejected) notice(logCheckText(result.reason))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice(SAVE_FAILED)
+            } finally {
+                inFlight.remove(habitId)
+            }
+        }
+    }
+
+    // ---- Hoja del hábito ----
+
+    fun openHabitSheet(habitId: String) = transient.update { it.copy(selectedHabit = habitId, confirmArchive = false) }
+
+    fun closeHabitSheet() = transient.update { it.copy(selectedHabit = null, confirmArchive = false) }
+
+    /** `EDITAR` en la hoja del hábito: la cierra y abre la hoja de edición de siempre. */
+    fun editFromSheet() {
+        val id = state.value.habitSheet?.takeIf { it.canEdit }?.id ?: return
+        closeHabitSheet()
+        openHabit(id)
+    }
+
+    /** `ARCHIVAR` en la hoja del hábito: el primer toque pide confirmación, el segundo archiva. */
+    fun archiveFromSheet() {
+        val sheet = state.value.habitSheet?.takeIf { it.canEdit } ?: return
+        if (!sheet.confirmArchive) {
+            transient.update { it.copy(confirmArchive = true) }
+            return
+        }
+        closeHabitSheet()
+        write { habits.archive(sheet.id) == HabitWriteResult.Ok }
+    }
+
+    // ---- Mantra, objetivos y lo mejor del día ----
+
+    /**
+     * Guarda el mantra de [month] al salir del campo: solo el mes en curso (`isMonthPlanEditable`).
+     * El mes viaja con el texto: si se cambia de mes con el campo abierto, se guarda en el suyo.
+     */
+    fun saveMantra(month: YearMonth, text: String) {
+        if (!isMonthPlanEditable(month, dates.currentDate())) return
+        val value = normalizeLine(mantraInput(text))
+        val s = state.value
+        if (s.month == month && value == s.mantra) return
+        write { monthPlans.setMantra(month, value) == MonthPlanResult.Ok }
+    }
+
+    /** Marca o desmarca el objetivo [slot]. No da horas ni toca la racha. Solo el mes en curso. */
+    fun toggleGoal(slot: Int) {
+        val s = state.value
+        val month = s.month ?: return
+        val goal = s.goals.firstOrNull { it.slot == slot } ?: return
+        if (!s.goalsEditable) return
+        write { monthPlans.setGoalDone(month, slot, !goal.done) == MonthPlanResult.Ok }
+    }
+
+    /** Guarda «lo mejor del día» de [date] al salir de la línea: hoy, o ayer mientras siga abierto. */
+    fun saveBestOfDay(date: LocalDate, text: String) {
+        // Fuera del mes mostrado (se cambió de mes con la línea abierta) decide el repositorio (`checkDayNote`).
+        val line = state.value.bestOfDay.firstOrNull { it.date == date }
+        if (line != null && !line.editable) return
+        val value = normalizeBestOfDay(limitBestOfDay(text))
+        if (line != null && value.orEmpty() == line.text) return
+        viewModelScope.launch {
+            try {
+                if (dayNotes.setBestOfDay(date, value) is DayNoteResult.Rejected) notice("Ese día ya está cerrado.")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice(SAVE_FAILED)
+            }
+        }
+    }
+
+    // ---- Hábitos del mes ----
+
+    fun reorder(habitIds: List<String>) = write(onDone = { ok ->
+        if (!ok) transient.update { it.copy(reorderFailures = it.reorderFailures + 1) }
+    }) { habits.reorder(habitIds) == HabitWriteResult.Ok }
+
+    fun openNewHabit() = transient.update { it.copy(editor = EditorUi(null, NEW_HABIT_DEFAULTS, validateHabitDraft(NEW_HABIT_DEFAULTS))) }
+
+    fun openHabit(habitId: String) {
+        viewModelScope.launch {
+            val item = habits.observeHabits().first().firstOrNull { it.habit.id == habitId } ?: return@launch
+            val draft = draftOf(item, dates.currentDate())
+            transient.update { it.copy(editor = EditorUi(habitId, draft, validateHabitDraft(draft))) }
+        }
+    }
+
+    fun updateEditor(value: HabitDraft) {
+        val cleaned = value.copy(name = habitNameInput(value.name))
+        transient.update { t -> t.copy(editor = t.editor?.copy(draft = cleaned, errors = validateHabitDraft(cleaned))) }
+    }
+
+    fun dismissEditor() = transient.update { it.copy(editor = null) }
+
+    fun saveEditor() {
+        val editor = transient.value.editor ?: return
+        if (!editor.canSave) return
+        transient.update { it.copy(editor = editor.copy(saving = true)) }
+        write(onDone = { ok -> transient.update { t -> t.copy(editor = if (ok) null else t.editor?.copy(saving = false)) } }) {
+            val result = editor.habitId?.let { habits.update(it, editor.draft) } ?: habits.create(editor.draft)
+            result == HabitWriteResult.Ok
+        }
+    }
+
+    fun askArchive() = transient.update { t -> t.copy(editor = t.editor?.copy(confirmArchive = true)) }
+
+    fun cancelArchive() = transient.update { t -> t.copy(editor = t.editor?.copy(confirmArchive = false)) }
+
+    fun confirmArchive() {
+        val id = transient.value.editor?.habitId ?: return
+        transient.update { it.copy(editor = null) }
+        write { habits.archive(id) == HabitWriteResult.Ok }
+    }
+
+    fun onNoticeShown(id: Long) = transient.update { if (it.notice?.id == id) it.copy(notice = null) else it }
+
+    // ---- Guardado ----
+
+    /** Escribe y, si no salió bien, baja `No se pudo guardar.`. La pantalla queda reintentable. */
+    private fun write(onDone: (Boolean) -> Unit = {}, block: suspend () -> Boolean) {
+        viewModelScope.launch {
+            val ok = try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                false
+            }
+            onDone(ok)
+            if (!ok) notice(SAVE_FAILED)
+        }
+    }
+
+    private fun notice(text: String) = transient.update { it.copy(notice = SystemNoticeUi(++noticeId, text)) }
+}
+
+private const val SAVE_FAILED = "No se pudo guardar."
+
+/** Por qué no se pudo marcar desde la hoja del día. */
+internal fun logCheckText(check: LogCheck): String = when (check) {
+    LogCheck.OK -> SAVE_FAILED
+    LogCheck.FUTURE -> "Ese día aún no ha llegado."
+    LogCheck.OUT_OF_WINDOW -> "Ese día ya está cerrado."
+    LogCheck.DAY_CLOSED_BY_REVIEW -> "Ese día ya está cerrado."
+    LogCheck.NOT_SCHEDULED -> "Ese día no tocaba."
 }

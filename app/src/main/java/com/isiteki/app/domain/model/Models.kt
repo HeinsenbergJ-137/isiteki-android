@@ -3,6 +3,7 @@ package com.isiteki.app.domain.model
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.YearMonth
 
 /** Áreas de vida: son los 4 atributos del personaje (D-015). */
 enum class Area(val displayName: String) {
@@ -37,6 +38,9 @@ enum class HabitType(val displayName: String) {
  * Los días anteriores conservan su historia y sus horas.
  * @param startTime hora por defecto del hábito, o `null` si no tiene (D-028). No está versionada: no
  * cambia horas ni semana, así que cambiarla vale desde ya. Un [DayPlan] puede cambiarla para un día.
+ * @param pending cambio preparado en «Prepara el mes» con fecha efectiva (D-031). No se aplica
+ * reescribiendo la fila: los valores de cada fecha los resuelve `habitOn` (los de arriba antes de
+ * [PendingHabitChange.from], con el pendiente encima desde ese día).
  */
 data class Habit(
     val id: String,
@@ -49,7 +53,31 @@ data class Habit(
     val sortOrder: Int = 0,
     val templateKey: String? = null,
     val startTime: LocalTime? = null,
+    val pending: PendingHabitChange? = null,
 )
+
+/**
+ * Cambio de un hábito preparado en «Prepara el mes» (D-031): **solo los campos que se cambiaron**
+ * al prepararlo (`null` = sin cambio). Vale desde [from] (el día 1, o el primer día editable si se
+ * prepara el mes en curso con hoy ya cerrado). Antes de [from] mandan los valores del hábito. Una
+ * edición normal posterior de un mismo campo gana: borra ese campo de aquí.
+ *
+ * @param clearTime desde [from] el hábito va sin hora («quitar la hora»). Distingue «sin cambio»
+ * (`startTime = null`, `clearTime = false`) de «quitar la hora». Manda sobre [startTime].
+ */
+data class PendingHabitChange(
+    val from: LocalDate,
+    val title: String? = null,
+    val area: Area? = null,
+    val type: HabitType? = null,
+    val minutes: Int? = null,
+    val startTime: LocalTime? = null,
+    val clearTime: Boolean = false,
+) {
+    /** Si no cambia ningún campo. */
+    val isEmpty: Boolean
+        get() = title == null && area == null && type == null && minutes == null && startTime == null && !clearTime
+}
 
 /**
  * Plan de un hábito para un día concreto (D-028): lo que cambia «solo ese día» sin tocar el hábito.
@@ -106,16 +134,45 @@ data class HabitLog(
 
 /**
  * Revisión matutina confirmada de [reviewedDate] (el día anterior al de la revisión).
- * No suma tiempo. Al confirmarse, [reviewedDate] queda cerrado.
+ * No suma tiempo. Al confirmarse, [reviewedDate] queda cerrado. «Lo mejor del día» ya no vive aquí
+ * sino en [DayNote] (D-031).
  *
  * @param sleepHours horas dormidas la noche que siguió a [reviewedDate] (la que acaba
  * la mañana de la revisión). En el mes se dibujan en el día en que uno se despierta.
- * @param memorableMoment momento memorable de [reviewedDate], 1 línea.
  */
 data class MorningReview(
     val reviewedDate: LocalDate,
     val sleepHours: Float?,
-    val memorableMoment: String?,
+)
+
+/**
+ * «Lo mejor del día» de [date] (D-031): 1 línea, como mucho 80 grafemas. Privado y local (D-023):
+ * nunca se sube. Se escribe en Mes (hoy y ayer abierto) o en la revisión de la mañana.
+ */
+data class DayNote(
+    val date: LocalDate,
+    val bestOfDay: String,
+)
+
+/**
+ * Plan de un mes (D-031): mantra y hasta 3 objetivos. Privado y local, como [FutureSelf]. Los
+ * objetivos son solo texto: no dan horas ni tocan la racha ni la semana.
+ *
+ * @param preparedAtMillis cuándo se pulsó `LISTO` en «Prepara el mes» (epoch ms, solo auditoría);
+ * `null` si el mes no se ha preparado (el mantra se puede escribir sin prepararlo).
+ */
+data class MonthPlan(
+    val month: YearMonth,
+    val mantra: String? = null,
+    val goals: List<MonthGoal> = emptyList(),
+    val preparedAtMillis: Long? = null,
+)
+
+/** Objetivo [slot] (0 a 2) de un mes. */
+data class MonthGoal(
+    val slot: Int,
+    val text: String,
+    val done: Boolean = false,
 )
 
 /**

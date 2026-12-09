@@ -108,8 +108,8 @@ fun reviewAvailability(
     else -> ReviewAvailability.AVAILABLE
 }
 
-/** Máximo de caracteres visibles (grafemas) del momento memorable (1 línea). */
-const val MEMORABLE_MOMENT_MAX = 80
+/** Máximo de caracteres visibles (grafemas) de «lo mejor del día» (1 línea, D-031). */
+const val BEST_OF_DAY_MAX = 80
 
 /** Horas de sueño admitidas: de 0 a 16, en pasos de media hora. */
 const val SLEEP_HOURS_MAX = 16f
@@ -131,21 +131,21 @@ fun takeGraphemes(text: String, max: Int): String {
 }
 
 /**
- * Momento memorable mientras se escribe: 1 línea (los saltos pasan a espacio) y como mucho
- * [MEMORABLE_MOMENT_MAX] grafemas. No recorta espacios, para no impedir escribir la palabra siguiente;
- * eso lo hace [normalizeMoment] al guardar.
+ * «Lo mejor del día» mientras se escribe: 1 línea (los saltos pasan a espacio) y como mucho
+ * [BEST_OF_DAY_MAX] grafemas. No recorta espacios, para no impedir escribir la palabra siguiente;
+ * eso lo hace [normalizeBestOfDay] al guardar.
  */
-fun limitMoment(text: String): String = takeGraphemes(text.replace(Regex("[\\r\\n]"), " "), MEMORABLE_MOMENT_MAX)
+fun limitBestOfDay(text: String): String = takeGraphemes(text.replace(Regex("[\\r\\n]"), " "), BEST_OF_DAY_MAX)
 
 /**
- * Momento memorable al guardar: espacios colapsados, como mucho [MEMORABLE_MOMENT_MAX] grafemas
+ * «Lo mejor del día» al guardar: espacios colapsados, como mucho [BEST_OF_DAY_MAX] grafemas
  * (sin partir emojis), recortado **después** de cortar para que nunca acabe en espacio, y `null`
  * si queda vacío.
  */
-fun normalizeMoment(text: String?): String? {
+fun normalizeBestOfDay(text: String?): String? {
     if (text == null) return null
     val oneLine = text.replace(Regex("\\s+"), " ").trimStart()
-    return takeGraphemes(oneLine, MEMORABLE_MOMENT_MAX).trim().ifEmpty { null }
+    return takeGraphemes(oneLine, BEST_OF_DAY_MAX).trim().ifEmpty { null }
 }
 
 /** Horas de sueño redondeadas a la media hora y acotadas a [0, 16]; `null` si no se indican. */
@@ -200,6 +200,7 @@ fun reviewItems(
     val loggedIds = logs.filter { it.localDate == target }.map { it.habitId }.toSet()
     val shown = habits
         .filter { isScheduled(it, target) || isWeeklyOn(it, target) || it.habit.id in loggedIds }
+        .map { it.on(target) } // con sus valores de ese día (D-031)
         .sortedWith(habitOrder)
     return ReviewItems(habits = shown, done = loggedIds intersect shown.map { it.habit.id }.toSet())
 }

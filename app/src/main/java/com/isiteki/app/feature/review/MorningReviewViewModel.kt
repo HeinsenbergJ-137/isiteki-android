@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
@@ -13,7 +14,7 @@ import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.rules.dueOn
-import com.isiteki.app.domain.rules.limitMoment
+import com.isiteki.app.domain.rules.limitBestOfDay
 import com.isiteki.app.domain.rules.needsPlan
 import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.previousDay
@@ -95,6 +96,7 @@ class MorningReviewViewModel(
     logs: HabitLogRepository,
     private val reviews: MorningReviewRepository,
     private val settings: SettingsRepository,
+    notes: DayNoteRepository,
 ) : ViewModel() {
 
     /** Día revisado, fijado al abrir la pantalla. */
@@ -117,6 +119,8 @@ class MorningReviewViewModel(
                 },
                 initialDone = shown.done,
                 done = shown.done,
+                // Lo mejor del día que ya se escribiera en Mes (D-031): sale escrito.
+                moment = notes.observeNotes().first().firstOrNull { it.date == target }?.bestOfDay.orEmpty(),
             )
         }
     }
@@ -164,7 +168,7 @@ class MorningReviewViewModel(
 
     fun adjustSleep(delta: Float) = editDraft { d -> d.copy(sleep = normalizeSleepHours((d.sleep ?: DEFAULT_SLEEP) + delta)) }
 
-    fun setMoment(text: String) = editDraft { d -> d.copy(moment = limitMoment(text)) }
+    fun setMoment(text: String) = editDraft { d -> d.copy(moment = limitBestOfDay(text)) }
 
     fun confirm() {
         // Guarda síncrona: `outcome` cambia antes de lanzar la corrutina, así un doble toque

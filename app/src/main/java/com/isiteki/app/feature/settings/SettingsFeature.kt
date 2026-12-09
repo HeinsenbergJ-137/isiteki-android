@@ -9,7 +9,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
+import androidx.navigation.NavType
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.isiteki.app.BuildConfig
 import com.isiteki.app.IsitekiApp
 import com.isiteki.app.container
@@ -24,7 +26,6 @@ object SettingsFeature : Feature {
             val c = container()
             SettingsViewModel(
                 profiles = c.profileRepository,
-                habits = c.habitRepository,
                 settings = c.settingsRepository,
                 dates = c.dateProvider,
                 debug = c.debugTools,
@@ -36,7 +37,16 @@ object SettingsFeature : Feature {
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
-        graph.composable(Routes.SETTINGS) {
+        graph.composable(
+            Routes.SETTINGS_PATTERN,
+            arguments = listOf(
+                navArgument(Routes.SETTINGS_FOCUS_ARG) {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+        ) { entry ->
             val viewModel: SettingsViewModel = viewModel(factory = Factory)
             val effect by viewModel.effect.collectAsStateWithLifecycle()
             val activity = requireNotNull(LocalActivity.current) { "Ajustes necesita una Activity" }
@@ -49,7 +59,11 @@ object SettingsFeature : Feature {
                 }
                 viewModel.onEffectHandled()
             }
-            SettingsScreen(viewModel)
+            SettingsScreen(
+                viewModel,
+                onOpenHabits = { nav.openTab(Routes.month(Routes.MONTH_FOCUS_HABITS)) },
+                focus = entry.arguments?.getString(Routes.SETTINGS_FOCUS_ARG),
+            )
         }
     }
 }
