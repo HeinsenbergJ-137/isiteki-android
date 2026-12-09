@@ -110,7 +110,9 @@ class RoomContractTest {
         // UNIQUE(habit_id, effective_from) en la programación.
         assertThrows(SQLiteConstraintException::class.java) {
             sql.execSQL(
-                "INSERT INTO habit_schedules VALUES ('s-otro', '$habitId', '2026-12-06', '1', 1, 1, NULL, 'PENDING', 0)",
+                "INSERT INTO habit_schedules (id, habit_id, effective_from, days_of_week, times_per_week, created_at, " +
+                    "updated_at, server_revision, sync_status, is_deleted) " +
+                    "VALUES ('s-otro', '$habitId', '2026-12-06', 'MONDAY', NULL, 1, 1, NULL, 'PENDING', 0)",
             )
         }
     }
