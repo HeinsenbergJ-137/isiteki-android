@@ -9,6 +9,7 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Color
 import android.media.AudioAttributes
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -63,6 +64,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
         val habit = reminder.kind == ReminderKind.HABIT
         val builder = NotificationCompat.Builder(appContext, if (habit) CHANNEL_HABITS else CHANNEL_ROUTINE)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(NOTIFICATION_COLOR)
             .setContentTitle(reminder.title)
             .setContentText(if (snoozeRefused) SNOOZE_TOO_LATE_TEXT else reminder.text)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
@@ -86,6 +88,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
     fun showDone(id: String, title: String, text: String, date: LocalDate) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_HABITS)
             .setSmallIcon(R.drawable.ic_notification)
+            .setColor(NOTIFICATION_COLOR)
             .setContentTitle(title)
             .setContentText(text)
             .setSilent(true)
@@ -130,5 +133,8 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
         const val CHANNEL_HABITS = "habitos"
         const val CHANNEL_ROUTINE = "rutina"
         const val DONE_TIMEOUT_MS = 4_000L
+
+        /** Acento de la notificación en negro: sin él, algunas capas (HONOR) pintan el icono sobre su azul. */
+        const val NOTIFICATION_COLOR = Color.BLACK
     }
 }
