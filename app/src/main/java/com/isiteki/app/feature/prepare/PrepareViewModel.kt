@@ -141,8 +141,14 @@ class PrepareViewModel(
             when (outcome) {
                 MonthPlanResult.Ok -> model.update { it.copy(finished = "${monthName(month.month)} preparado.") }
                 is MonthPlanResult.Invalid -> model.update {
-                    val first = outcome.errors.minByOrNull { e -> e.ordinal }
-                    it.copy(stale = MonthPrepError.STALE in outcome.errors, writeError = first?.let(::prepErrorText) ?: SAVE_FAILED)
+                    if (MonthPrepError.MONTH_NOT_PREPARABLE in outcome.errors) {
+                        // Ya no toca preparar el mes: el formulario deja de estar disponible y la
+                        // acción pasa a `VOLVER A MES`, como al abrirlo fuera de plazo (Codex, segunda pasada 4).
+                        it.copy(form = null, editor = null, writeError = null)
+                    } else {
+                        val first = outcome.errors.minByOrNull { e -> e.ordinal }
+                        it.copy(stale = MonthPrepError.STALE in outcome.errors, writeError = first?.let(::prepErrorText) ?: SAVE_FAILED)
+                    }
                 }
                 else -> model.update { it.copy(writeError = SAVE_FAILED) }
             }

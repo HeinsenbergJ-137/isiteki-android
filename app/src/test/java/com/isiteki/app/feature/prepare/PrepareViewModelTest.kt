@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import org.junit.After
 import org.junit.Before
@@ -199,5 +200,25 @@ class PrepareViewModelTest {
             assertThat(unavailable).isTrue()
             assertThat(canFinish).isFalse()
         }
+    }
+
+    @Test
+    fun `segunda pasada 4 - si al guardar ya no toca preparar el mes, el formulario pasa a VOLVER A MES`() = runTest(dispatcher) {
+        onboard()
+        dates.set(LocalDate(2027, 1, 7))
+        val vm = prepare()
+        assertThat(vm.state.value.canFinish).isTrue()
+        // Abierto el 7 y guardado el 8: el dominio responde MONTH_NOT_PREPARABLE.
+        dates.set(LocalDate(2027, 1, 8))
+        vm.done()
+        advanceUntilIdle()
+
+        with(vm.state.value) {
+            assertThat(unavailable).isTrue()
+            assertThat(stale).isFalse()
+            assertThat(canFinish).isFalse()
+            assertThat(finished).isNull()
+        }
+        assertThat(repos.monthPlan.observePlans().first()).isEmpty()
     }
 }
