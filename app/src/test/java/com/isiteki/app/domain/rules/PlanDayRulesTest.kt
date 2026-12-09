@@ -2,16 +2,22 @@ package com.isiteki.app.domain.rules
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.DayPlan
+import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.habit
 import com.isiteki.app.testing.logOf
 import kotlinx.datetime.DayOfWeek
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.Test
 
 // D-028: editar el plan de un día, contar sus avisos y ofrecer el plan de mañana. Hoy = miércoles 2026-12-09.
 class PlanDayRulesTest {
+
+    private val madrid = TimeZone.of("Europe/Madrid")
 
     private val today = dec(9)
     private val tomorrow = dec(10)
@@ -20,6 +26,18 @@ class PlanDayRulesTest {
     private val evening = LocalTime(21, 0)
 
     private fun HabitWithSchedules.at(time: LocalTime?) = copy(habit = habit.copy(startTime = time))
+
+    /** Avisos de hábito de hoy que aún sonarán a las [now] (Madrid). */
+    private fun count(
+        items: List<HabitWithSchedules>,
+        plans: List<DayPlan>,
+        logs: List<HabitLog>,
+        enabled: Boolean,
+        now: LocalTime = LocalTime(6, 0),
+    ): Int {
+        val input = ReminderInput(null, items, plans, logs, emptyList(), ReminderSettings(habitAlarms = enabled))
+        return habitAlarmCount(today, LocalDateTime(today, now).toInstant(madrid), madrid, input)
+    }
 
     // ---- Editar el plan ----
 
@@ -80,22 +98,32 @@ class PlanDayRulesTest {
             // El plan de otro día no cuenta.
             DayPlan("b", tomorrow, startTime = nine),
         )
-        assertThat(habitAlarmCount(items, plans, listOf(logOf(logged, today)), today, alarmsEnabled = true)).isEqualTo(2)
+        assertThat(count(items, plans, listOf(logOf(logged, today)), enabled = true)).isEqualTo(2)
     }
 
     @Test
     fun `sin hora quitada no suena y con avisos apagados no suena nada`() {
         val items = listOf(habit("a").at(seven))
-        assertThat(habitAlarmCount(items, listOf(DayPlan("a", today, clearTime = true)), emptyList(), today, true)).isEqualTo(0)
-        assertThat(habitAlarmCount(items, emptyList(), emptyList(), today, alarmsEnabled = false)).isEqualTo(0)
-        assertThat(habitAlarmCount(items, emptyList(), emptyList(), today, alarmsEnabled = true)).isEqualTo(1)
+        assertThat(count(items, listOf(DayPlan("a", today, clearTime = true)), emptyList(), enabled = true)).isEqualTo(0)
+        assertThat(count(items, emptyList(), emptyList(), enabled = false)).isEqualTo(0)
+        assertThat(count(items, emptyList(), emptyList(), enabled = true)).isEqualTo(1)
     }
 
     @Test
     fun `un semanal con hora ese dia tambien suena`() {
         val weekly = habit("w", timesPerWeek = 3)
-        assertThat(habitAlarmCount(listOf(weekly), emptyList(), emptyList(), today, true)).isEqualTo(0)
-        assertThat(habitAlarmCount(listOf(weekly), listOf(DayPlan("w", today, startTime = nine)), emptyList(), today, true)).isEqualTo(1)
+        assertThat(count(listOf(weekly), emptyList(), emptyList(), enabled = true)).isEqualTo(0)
+        assertThat(count(listOf(weekly), listOf(DayPlan("w", today, startTime = nine)), emptyList(), enabled = true)).isEqualTo(1)
+    }
+
+    @Test
+    fun `el contador no promete avisos que ya pasaron`() {
+        // Codex F11: a las 18:00 se confirma el plan de hoy con un único hábito a las 07:00.
+        val items = listOf(habit("a").at(seven))
+        assertThat(count(items, emptyList(), emptyList(), enabled = true, now = LocalTime(18, 0))).isEqualTo(0)
+        assertThat(count(items, emptyList(), emptyList(), enabled = true, now = LocalTime(6, 59))).isEqualTo(1)
+        // Las 07:00 en punto ya no suenan: el programador solo programa instantes posteriores a ahora.
+        assertThat(count(items, emptyList(), emptyList(), enabled = true, now = seven)).isEqualTo(0)
     }
 
     // ---- Planifica mañana ----

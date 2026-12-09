@@ -25,7 +25,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -39,6 +42,7 @@ class PlanViewModelTest {
     private val dates = FakeDateProvider(dec(9))
     private val repos = db.repositories(dates)
     private val settings = FakeSettings()
+    private val madrid = TimeZone.of("Europe/Madrid")
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -60,7 +64,7 @@ class PlanViewModelTest {
         repos.journal,
         repos.plan,
         settings,
-    )
+    ) { madrid }
 
     private fun TestScope.collect(flow: Flow<*>) {
         backgroundScope.launch(dispatcher) { flow.collect {} }
@@ -193,5 +197,17 @@ class PlanViewModelTest {
         vm.done()
         assertThat(vm.state.value.finished).isEqualTo("Día planificado.")
         assertThat(repos.plan.observePlans().first()).isEmpty()
+    }
+
+    @Test
+    fun `LISTO no cuenta los avisos que ya pasaron hoy`() = runTest(dispatcher) {
+        // Codex F11: a las 18:00 se confirma el plan con un único hábito a las 07:00.
+        val (train, _) = seed()
+        dates.millis = LocalDateTime(dec(9), LocalTime(18, 0)).toInstant(madrid).toEpochMilliseconds()
+        val vm = plan()
+        collect(vm.state)
+        vm.setTime(train, LocalTime(7, 0))
+        vm.done()
+        assertThat(vm.state.value.finished).isEqualTo("Día planificado.")
     }
 }

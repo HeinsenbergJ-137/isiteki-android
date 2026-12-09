@@ -126,7 +126,7 @@ fun isClosedByReview(date: LocalDate, input: ReminderInput): Boolean = input.rev
  * Avisos de hábito de [date] (D-028, D-029): uno a la hora efectiva de cada hábito que toca ese día,
  * no está quitado y aún no está registrado. Ninguno si `Avisos de hábitos` está apagado o si el día
  * ya está cerrado por una revisión ([isClosedByReview]). Son los
- * mismos que cuenta [habitAlarmCount].
+ * mismos que cuenta [habitAlarmCount] (los aún futuros).
  */
 fun habitRemindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): List<Reminder> {
     if (!input.settings.habitAlarms || isClosedByReview(date, input)) return emptyList()
@@ -150,6 +150,14 @@ fun habitRemindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Lis
         )
     }
 }
+
+/**
+ * Avisos de hábito de [date] que aún sonarán vistos desde [now] (D-028, D-029): el `N avisos` de
+ * `LISTO`. Mismo criterio que el programador: [habitRemindersOn] con instante en la zona vigente y
+ * posterior a [now]. Un hábito de las 07:00 planificado a las 18:00 ya no cuenta.
+ */
+fun habitAlarmCount(date: LocalDate, now: Instant, zone: TimeZone, input: ReminderInput): Int =
+    habitRemindersOn(date, zone, input).count { it.at > now }
 
 /**
  * Aviso de la mañana de [date], a la hora de revisión del perfil (D-029): solo si falta la revisión

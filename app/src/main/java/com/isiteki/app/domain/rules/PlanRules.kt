@@ -161,26 +161,6 @@ fun planWithTime(plan: DayPlan, habit: Habit, time: LocalTime?): DayPlan = when 
 fun planWithMinutes(plan: DayPlan, habit: Habit, minutes: Int): DayPlan = plan.copy(minutes = minutes.takeIf { it != habit.minutes })
 
 /**
- * Avisos de hábito que sonarán en [date] (D-028, D-029): hábitos que tocan ese día, con hora
- * efectiva, no quitados y aún sin registrar. 0 si los avisos de hábitos están apagados.
- */
-fun habitAlarmCount(
-    items: Collection<HabitWithSchedules>,
-    plans: Collection<DayPlan>,
-    logs: Collection<HabitLog>,
-    date: LocalDate,
-    alarmsEnabled: Boolean,
-): Int {
-    if (!alarmsEnabled) return 0
-    val byHabit = plans.filter { it.localDate == date }.associateBy { it.habitId }
-    val logged = logs.filter { it.localDate == date }.map { it.habitId }.toSet()
-    return dueOn(items, date).count { item ->
-        val plan = byHabit[item.habit.id]
-        effectiveTime(item.habit, plan) != null && !isSkipped(plan) && item.habit.id !in logged
-    }
-}
-
-/**
  * Si Hoy ofrece `Planifica mañana ›` (D-028): desde la hora del aviso de la noche ([eveningTime]),
  * si mañana ([tomorrow]) tiene hábitos y aún no está planificado.
  */

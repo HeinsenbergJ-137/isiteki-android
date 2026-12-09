@@ -115,7 +115,7 @@ class ReminderRulesTest {
         val off = input(settings = ReminderSettings(habitAlarms = false))
         assertThat(habitRemindersOn(dec(9), madrid, off)).isEmpty()
         val on = input()
-        assertThat(habitRemindersOn(dec(9), madrid, on)).hasSize(habitAlarmCount(on.habits, on.plans, on.logs, dec(9), true))
+        assertThat(habitRemindersOn(dec(9), madrid, on)).hasSize(habitAlarmCount(dec(9), at(dec(9), 0), madrid, on))
     }
 
     @Test

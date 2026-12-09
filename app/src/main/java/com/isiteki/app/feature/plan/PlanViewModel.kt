@@ -12,6 +12,7 @@ import com.isiteki.app.domain.repository.PlanResult
 import com.isiteki.app.domain.rules.PlanCheck
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.DaySetting
+import com.isiteki.app.domain.rules.ReminderInput
 import com.isiteki.app.domain.rules.agendaOrder
 import com.isiteki.app.domain.rules.daySetting
 import com.isiteki.app.domain.rules.habitAlarmCount
@@ -22,7 +23,9 @@ import com.isiteki.app.domain.rules.scheduledOn
 import com.isiteki.app.domain.rules.weeklyOn
 import com.isiteki.app.domain.rules.weeklyProgress
 import com.isiteki.app.domain.time.DateProvider
+import com.isiteki.app.domain.usecase.toReminderSettings
 import com.isiteki.app.navigation.Routes
+import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -34,6 +37,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 
 /** Fila del plan: un hábito que toca ese día. */
 data class PlanRowUi(
@@ -73,6 +77,7 @@ class PlanViewModel(
     journal: JournalRepository,
     private val plans: DayPlanRepository,
     private val settings: SettingsRepository,
+    private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
 ) : ViewModel() {
 
     val target: LocalDate = savedState.get<String>(Routes.PLAN_DATE_ARG)?.let(LocalDate::parse) ?: dates.currentDate()
@@ -159,7 +164,9 @@ class PlanViewModel(
                 }
                 val prefs = settings.observe().first()
                 settings.markDayPlanned(target, dates.currentDate())
-                val alarms = habitAlarmCount(j.habits, d.values, j.logs, target, prefs.habitAlarmsEnabled)
+                // Mismo criterio que el programador: solo los avisos que aún sonarán (zona e instante de ahora).
+                val input = ReminderInput(j.profile, j.habits, d.values, j.logs, j.reviews, prefs.toReminderSettings())
+                val alarms = habitAlarmCount(target, Instant.fromEpochMilliseconds(dates.nowMillis()), zone(), input)
                 status.value = Status(finished = plannedNotice(alarms))
             } catch (e: CancellationException) {
                 throw e
