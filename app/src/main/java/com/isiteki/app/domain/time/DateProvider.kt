@@ -23,4 +23,11 @@ interface DateProvider {
      * Con fecha simulada se desplaza igual que [currentDate].
      */
     fun nowMillis(): Long
+
+    /**
+     * Epoch ms del reloj real, sin fecha simulada (D-019): el enfoque (D-032) guarda su inicio y sus
+     * pausas en este reloj, así que cambiar la fecha simulada no consume ni alarga una sesión. Sin
+     * fecha simulada coincide con [nowMillis].
+     */
+    fun realNowMillis(): Long = nowMillis()
 }

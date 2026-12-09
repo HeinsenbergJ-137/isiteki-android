@@ -15,7 +15,6 @@ import com.isiteki.app.domain.rules.focusNotificationView
 import com.isiteki.app.domain.rules.habitDoneConfirmation
 import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.isCurrentFocusEnd
-import com.isiteki.app.domain.rules.realMillis
 import com.isiteki.app.domain.rules.shouldSoundFocusEnd
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.first
@@ -27,8 +26,9 @@ import kotlinx.datetime.TimeZone
  * alarma entran por sus funciones. Sin servicio en primer plano: la cuenta atrás la lleva el sistema
  * (cronómetro) y una alarma exacta (D-029) avisa del final.
  *
- * Usa los datos y la fecha simulada del modo activo (D-019): la alarma se programa en el reloj real a
- * la misma hora local ([realMillis]) y lleva el [mode] para descartarse si suena en otros datos.
+ * Usa los datos del modo activo (D-019). La sesión vive en el reloj real (la fecha simulada solo da
+ * el día del registro), así que la alarma se programa en su fin tal cual y lleva el [mode] para
+ * descartarse si suena en otros datos.
  */
 class FocusSync(
     private val focus: FocusRepository,
@@ -38,12 +38,11 @@ class FocusSync(
     private val alarm: FocusEndAlarm,
     private val dates: DateProvider,
     private val zone: () -> TimeZone,
-    private val offsetDays: () -> Int = { 0 },
     val mode: String = RescheduleReminders.DEFAULT_MODE,
 ) : FocusNotifier {
 
     override fun onFocus(event: FocusEvent, session: FocusSession, habitTitle: String) {
-        val now = dates.nowMillis()
+        val now = dates.realNowMillis()
         when (event) {
             FocusEvent.STARTED, FocusEvent.RESUMED, FocusEvent.EXTENDED, FocusEvent.PAUSED -> {
                 poster.cancelEnd()
@@ -60,7 +59,7 @@ class FocusSync(
      */
     suspend fun republish() {
         val session = focus.observe().first() ?: return clear()
-        val now = dates.nowMillis()
+        val now = dates.realNowMillis()
         val title = title(session)
         if (session.isFinished(now)) showEnd(session, title, sound = false) else publish(session, title, now)
     }
@@ -72,7 +71,7 @@ class FocusSync(
     suspend fun onAlarm(habitId: String, endsAt: Long, mode: String) {
         if (mode != this.mode) return
         val session = focus.observe().first()
-        val now = dates.nowMillis()
+        val now = dates.realNowMillis()
         if (isCurrentFocusEnd(session, habitId, endsAt, now) && session != null) {
             poster.cancelOngoing()
             poster.showEnd(session.habitId, title(session), sound = true)
@@ -84,14 +83,14 @@ class FocusSync(
 
     /** `PAUSAR` / `SEGUIR` desde la notificación. */
     suspend fun togglePause(habitId: String) {
-        val now = dates.nowMillis()
+        val now = dates.realNowMillis()
         val changed = focus.update(habitId) { if (it.isPaused) it.resume(now) else it.pause(now) } ?: return clear()
         onFocus(if (changed.isPaused) FocusEvent.PAUSED else FocusEvent.RESUMED, changed, title(changed))
     }
 
     /** `+5 MIN` desde el aviso de fin. */
     suspend fun extend(habitId: String) {
-        val now = dates.nowMillis()
+        val now = dates.realNowMillis()
         val changed = focus.update(habitId) { it.extend(now) } ?: return clear()
         onFocus(FocusEvent.EXTENDED, changed, title(changed))
     }
@@ -120,7 +119,7 @@ class FocusSync(
 
     private fun publish(session: FocusSession, title: String, now: Long) {
         if (session.isFinished(now)) return showEnd(session, title, sound = false)
-        val view = focusNotificationView(session, title, now, zone(), offsetDays())
+        val view = focusNotificationView(session, title, now, zone())
         poster.showOngoing(session.habitId, view)
         if (session.isPaused) alarm.cancel() else alarm.schedule(view.realEndsAtMillis, session.habitId, session.endsAt(now))
     }

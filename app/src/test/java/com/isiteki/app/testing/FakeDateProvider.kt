@@ -56,5 +56,11 @@ class FakeDateProvider(start: LocalDate) : DateProvider {
             }
         }
     }
-    override fun nowMillis(): Long = ++millis
+
+    /** Fecha simulada en ms (D-019): [nowMillis] se desplaza; [realNowMillis] no. */
+    var simulatedShiftMillis = 0L
+
+    override fun nowMillis(): Long = ++millis + simulatedShiftMillis
+
+    override fun realNowMillis(): Long = ++millis
 }

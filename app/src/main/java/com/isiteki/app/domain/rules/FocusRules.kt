@@ -5,9 +5,10 @@ import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import kotlinx.datetime.LocalDate
 
-// Temporizador de enfoque (D-032). Funciones puras: el ahora (epoch ms del reloj de pared) y el hoy
-// los da quien llama. Se cuenta el reloj de pared, no el tiempo de proceso: si Android cierra la app,
-// al volver la sesión sigue donde debe. El temporizador nunca registra nada solo: `HECHO` usa la
+// Temporizador de enfoque (D-032). Funciones puras: el ahora (epoch ms del reloj de pared real, sin
+// fecha simulada) y el hoy los da quien llama. Se cuenta el reloj de pared, no el tiempo de proceso:
+// si Android cierra la app, al volver la sesión sigue donde debe. La fecha simulada (D-019) solo
+// decide [FocusSession.date], el día del registro. El temporizador nunca registra nada solo: `HECHO` usa la
 // ruta de siempre (`checkLog` y minutos efectivos congelados, D-015), y las horas siguen siendo los
 // minutos del hábito, no los minutos reales del temporizador.
 
@@ -25,7 +26,7 @@ private const val MINUTE_MS = 60_000L
  * @property date día al que pertenece: se registra en él aunque la sesión cruce la medianoche,
  *   mientras su ventana siga abierta (D-016, `checkLog`).
  * @property plannedMinutes minutos de la cuenta atrás: los efectivos del día al empezar (D-028).
- * @property startedAtMillis inicio, en epoch ms del reloj de pared.
+ * @property startedAtMillis inicio, en epoch ms del reloj de pared real (nunca el simulado).
  * @property pausedAtMillis inicio de la pausa en curso; `null` si corre.
  * @property pausedTotalMillis suma de las pausas ya terminadas.
  */
@@ -55,8 +56,12 @@ data class FocusSession(
         return (until - startedAtMillis - pausedTotalMillis).coerceIn(0, plannedMillis)
     }
 
-    /** Milisegundos que faltan en [now] (0 si ya se cumplió). En pausa no bajan. */
-    fun remaining(now: Long): Long = plannedMillis - elapsed(now)
+    /**
+     * Milisegundos que faltan en [now] (0 si ya se cumplió). En pausa no bajan. Salen del mismo plazo
+     * que [endsAt]: si el reloj retrocede, quedan más que los previstos, como dicen la notificación y
+     * la alarma.
+     */
+    fun remaining(now: Long): Long = (startedAtMillis + pausedTotalMillis + plannedMillis - (pausedAtMillis ?: now)).coerceAtLeast(0)
 
     /**
      * Instante (epoch ms) en que termina, visto en [now]: corriendo, inicio + pausas + previstos; en

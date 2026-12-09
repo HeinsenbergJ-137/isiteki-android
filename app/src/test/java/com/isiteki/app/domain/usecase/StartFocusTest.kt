@@ -38,6 +38,18 @@ class StartFocusTest {
     }
 
     @Test
+    fun `con fecha simulada la sesion vive en el reloj real y se registra en el dia simulado`() = runTest {
+        val id = seed()
+        dates.set(dec(12))
+        dates.simulatedShiftMillis = 3 * 24 * 60 * 60_000L
+        dates.millis = 5_000L
+        assertThat(start.start(id)).isEqualTo(FocusCheck.OK)
+        val session = focus.session.value!!
+        assertThat(session.date).isEqualTo(dec(12))
+        assertThat(session.startedAtMillis).isLessThan(6_000L)
+    }
+
+    @Test
     fun `con otra sesion no empieza nada y abre la que corre`() = runTest {
         val id = seed()
         val running = FocusSession("otro", dec(9), 10, 1_000L)

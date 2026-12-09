@@ -107,7 +107,9 @@ class FocusRulesTest {
     fun `si el reloj retrocede antes del inicio no hay tiempo corrido`() {
         val s = session()
         assertThat(s.elapsed(t0 - 5 * min)).isEqualTo(0)
-        assertThat(s.remaining(t0 - 5 * min)).isEqualTo(45 * min)
+        // Lo que falta sale del mismo fin que la notificación y la alarma: 5 min más.
+        assertThat(s.remaining(t0 - 5 * min)).isEqualTo(50 * min)
+        assertThat(s.endsAt(t0 - 5 * min) - (t0 - 5 * min)).isEqualTo(50 * min)
         assertThat(s.pause(t0 + min).resume(t0).pausedTotalMillis).isEqualTo(0)
     }
 

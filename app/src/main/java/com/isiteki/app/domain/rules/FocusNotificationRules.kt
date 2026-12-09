@@ -20,8 +20,8 @@ private const val SECOND_MS = 1_000L
  * Lo que muestra la notificación fijada.
  *
  * @property text `Enfoque · termina a las 07:45` o `En pausa · quedan 24 min`.
- * @property realEndsAtMillis fin en el reloj real (sin fecha simulada, D-019): el cronómetro del
- *   sistema y la alarma de fin lo usan.
+ * @property realEndsAtMillis fin en el reloj real (la sesión ya vive en él, sin fecha simulada,
+ *   D-019): el cronómetro del sistema, la alarma de fin y la cuenta atrás de la app salen de él.
  * @property progress segundos ya corridos, de 0 a [progressMax] (barra de la actualización en vivo).
  * @property shortText texto del chip de la barra de estado (Android 16+): solo en pausa (`24 min`);
  *   corriendo, el chip muestra el cronómetro del sistema, que nunca se queda viejo.
@@ -40,11 +40,8 @@ data class FocusNotificationView(
 fun focusRemainingMinutes(session: FocusSession, now: Long): Int =
     ((session.remaining(now) + MINUTE_MS - 1) / MINUTE_MS).toInt().coerceAtLeast(1)
 
-/**
- * Notificación fijada de [session] (hábito [title]) en [now], con la zona [zone] para la hora de fin
- * y [offsetDays] días de fecha simulada (0 con los datos reales) para pasar el fin al reloj real.
- */
-fun focusNotificationView(session: FocusSession, title: String, now: Long, zone: TimeZone, offsetDays: Int = 0): FocusNotificationView {
+/** Notificación fijada de [session] (hábito [title]) en [now] (reloj real), con la zona [zone] para la hora de fin. */
+fun focusNotificationView(session: FocusSession, title: String, now: Long, zone: TimeZone): FocusNotificationView {
     val endsAt = session.endsAt(now)
     val minutes = focusRemainingMinutes(session, now)
     val text = if (session.isPaused) "En pausa · quedan $minutes min" else "Enfoque · termina a las ${clockOf(endsAt, zone)}"
@@ -52,16 +49,12 @@ fun focusNotificationView(session: FocusSession, title: String, now: Long, zone:
         title = title,
         text = text,
         paused = session.isPaused,
-        realEndsAtMillis = realMillis(endsAt, zone, offsetDays),
+        realEndsAtMillis = endsAt,
         progress = (session.elapsed(now) / SECOND_MS).toInt(),
         progressMax = (session.plannedMinutes * MINUTE_MS / SECOND_MS).toInt(),
         shortText = if (session.isPaused) "$minutes min" else null,
     )
 }
-
-/** Instante [millis] de la línea de tiempo del modo pasado al reloj real: [offsetDays] días atrás, misma hora local. */
-fun realMillis(millis: Long, zone: TimeZone, offsetDays: Int): Long =
-    shiftDays(Instant.fromEpochMilliseconds(millis), -offsetDays, zone).toEpochMilliseconds()
 
 /**
  * Si el aviso de fin de [session] debe sonar al mostrarse en [now]: solo si el tiempo se acaba de

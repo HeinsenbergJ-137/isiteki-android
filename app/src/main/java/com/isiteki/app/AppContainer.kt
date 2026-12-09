@@ -80,8 +80,8 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     val focusRepository: FocusRepository get() = focusStore
 
     /**
-     * Notificación fijada y alarma de fin del enfoque (D-032), con los datos y la fecha simulada de
-     * este modo (D-019).
+     * Notificación fijada y alarma de fin del enfoque (D-032), con los datos de este modo (D-019): la
+     * sesión vive en el reloj real y la fecha simulada solo da el día del registro.
      */
     val focusSync: FocusSync by lazy {
         FocusSync(
@@ -92,7 +92,6 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             AlarmFocusEndAlarm(appContext, FocusReceiver::class.java, mode.name),
             dateProvider,
             zone = { TimeZone.currentSystemDefault() },
-            offsetDays = { dateProvider.simulatedOffsetDays },
             mode = mode.name,
         )
     }

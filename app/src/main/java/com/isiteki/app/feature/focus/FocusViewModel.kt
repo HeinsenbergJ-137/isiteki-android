@@ -80,7 +80,7 @@ class FocusViewModel(
         // Se lee la sesión guardada: desde la notificación, la pantalla aún puede estar cargando.
         viewModelScope.launch {
             val session = focus.observe().first() ?: return@launch
-            transient.update { it.copy(confirm = confirmText(session.elapsedMinutes(dates.nowMillis()))) }
+            transient.update { it.copy(confirm = confirmText(session.elapsedMinutes(dates.realNowMillis()))) }
         }
     }
 
@@ -147,7 +147,7 @@ class FocusViewModel(
     private fun change(session: FocusSession, event: FocusEvent, update: (FocusSession, Long) -> FocusSession) {
         viewModelScope.launch {
             guarded {
-                val now = dates.nowMillis()
+                val now = dates.realNowMillis()
                 val changed = focus.update(session.habitId) { update(it, now) } ?: return@guarded
                 notifier.onFocus(event, changed, title(changed))
             }

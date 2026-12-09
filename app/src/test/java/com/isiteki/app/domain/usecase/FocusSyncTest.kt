@@ -25,8 +25,7 @@ class FocusSyncTest {
     private val focus = FakeFocusRepository()
     private val poster = FakeFocusPoster()
     private val alarm = FakeFocusEndAlarm()
-    private var offset = 0
-    private val sync = FocusSync(focus, repos.journal, repos.log, poster, alarm, dates, { TimeZone.UTC }, { offset }, mode = "REAL")
+    private val sync = FocusSync(focus, repos.journal, repos.log, poster, alarm, dates, { TimeZone.UTC }, mode = "REAL")
     private val min = 60_000L
     private val t0 = 1_800_000_000_000L
     private val end = t0 + 30 * min
@@ -53,12 +52,18 @@ class FocusSyncTest {
     }
 
     @Test
-    fun `con fecha simulada la alarma va al reloj real`() = runTest {
+    fun `con fecha simulada la alarma va al fin real de la sesion`() = runTest {
         val s = seed()
-        offset = 3
+        dates.simulatedShiftMillis = 3 * 24 * 60 * min
         at(t0)
         sync.onFocus(FocusEvent.STARTED, s, "Entrenar")
-        assertThat(alarm.scheduled).isEqualTo(Triple(end - 3 * 24 * 60 * min, s.habitId, end))
+        assertThat(alarm.scheduled).isEqualTo(Triple(end, s.habitId, end))
+        // Cambiar la fecha simulada no da la sesión por cumplida.
+        dates.simulatedShiftMillis = 30 * 24 * 60 * min
+        at(t0 + min)
+        sync.republish()
+        assertThat(poster.end).isNull()
+        assertThat(poster.ongoing?.text).isEqualTo("Enfoque · termina a las 08:30")
     }
 
     @Test

@@ -7,12 +7,13 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformWhile
 
 /**
- * El ahora ([DateProvider.nowMillis]) cada [periodMs] mientras se recoge (la cuenta atrás del
- * enfoque, D-032). Solo marca el ritmo: el valor que se pinta sale siempre de `remaining(now)`.
+ * El ahora del reloj real ([DateProvider.realNowMillis]) cada [periodMs] mientras se recoge (la
+ * cuenta atrás del enfoque, D-032). Solo marca el ritmo: el valor que se pinta sale siempre de
+ * `remaining(now)`.
  */
 fun DateProvider.ticks(periodMs: Long = 1_000L): Flow<Long> = flow {
     while (true) {
-        emit(nowMillis())
+        emit(realNowMillis())
         delay(periodMs)
     }
 }
@@ -23,7 +24,7 @@ fun DateProvider.ticks(periodMs: Long = 1_000L): Flow<Long> = flow {
  */
 fun DateProvider.focusClock(session: FocusSession?): Flow<Long> =
     if (session == null || session.isPaused) {
-        flow { emit(nowMillis()) }
+        flow { emit(realNowMillis()) }
     } else {
         ticks().transformWhile { now ->
             emit(now)

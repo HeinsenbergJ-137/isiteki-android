@@ -44,10 +44,13 @@ class FocusNotificationRulesTest {
     }
 
     @Test
-    fun `con fecha simulada el fin real es los mismos dias atras a la misma hora`() {
-        val view = focusNotificationView(session, "Entrenar", t0, TimeZone.UTC, offsetDays = 2)
-        assertThat(view.realEndsAtMillis).isEqualTo(t0 + 30 * min - 2 * 24 * 60 * min)
-        assertThat(view.text).isEqualTo("Enfoque · termina a las 08:30")
+    fun `la cuenta atras, la notificacion y la alarma salen del mismo plazo aunque el reloj retroceda`() {
+        // El reloj vuelve 10 min antes del inicio: quedan 40 min, y así lo dicen todos.
+        val now = t0 - 10 * min
+        val view = focusNotificationView(session, "Entrenar", now, TimeZone.UTC)
+        assertThat(view.realEndsAtMillis).isEqualTo(t0 + 30 * min)
+        assertThat(session.remaining(now)).isEqualTo(view.realEndsAtMillis - now)
+        assertThat(view.progress).isEqualTo(0)
     }
 
     @Test

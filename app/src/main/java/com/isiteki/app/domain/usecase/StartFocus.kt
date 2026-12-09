@@ -37,7 +37,7 @@ class StartFocus(
         val check = checkFocusStart(item, date ?: today, today, j.logs, focus.observe().first())
         if (item == null || check != FocusCheck.OK) return check
         val plan = plans.observePlans().first().firstOrNull { it.habitId == habitId && it.localDate == today }
-        val session = newFocusSession(item, plan, today, dates.nowMillis(), focus.observeOneMinute().first())
+        val session = newFocusSession(item, plan, today, dates.realNowMillis(), focus.observeOneMinute().first())
         return when (val result = focus.start(session)) {
             is FocusStartResult.Started -> {
                 notifier.onFocus(FocusEvent.STARTED, result.session, habitOn(item.habit, today).title)
