@@ -255,6 +255,28 @@ class ReminderRulesTest {
     }
 
     @Test
+    fun `la noche calla si el objetivo semanal exigible ya se cumplio`() {
+        // Codex F9: 3 por semana creado el sábado 12 (exige 1); hecho el sábado; domingo 13 sin nada.
+        val weekly = habit("call", createdOn = dec(12), timesPerWeek = 3)
+        val done = input(habits = listOf(weekly), logs = listOf(logOf(weekly, dec(12))))
+        assertThat(eveningReminderOn(dec(13), madrid, done)).isNull()
+        // Sin cumplir el objetivo exigible, sí suena.
+        assertThat(eveningReminderOn(dec(13), madrid, input(habits = listOf(weekly)))).isNotNull()
+    }
+
+    @Test
+    fun `la noche suena por un fijo de hoy sin marcar aunque el semanal este cumplido`() {
+        val weekly = habit("call", createdOn = dec(12), timesPerWeek = 3)
+        val fixed = habit("work", days = setOf(kotlinx.datetime.DayOfWeek.SUNDAY))
+        val logs = listOf(logOf(weekly, dec(12)))
+        assertThat(eveningReminderOn(dec(13), madrid, input(habits = listOf(weekly, fixed), logs = logs))).isNotNull()
+        assertThat(hasPendingCommitment(dec(13), listOf(weekly, fixed), logs)).isTrue()
+        assertThat(hasPendingCommitment(dec(13), listOf(weekly), logs)).isFalse()
+        // Quitado de hoy sigue exigido: el plan no cambia el compromiso.
+        assertThat(hasPendingCommitment(dec(13), listOf(fixed), emptyList())).isTrue()
+    }
+
+    @Test
     fun `con todo apagado no hay ningun aviso`() {
         val off = ReminderSettings(habitAlarms = false, morning = false, evening = false)
         assertThat(upcomingReminders(at(dec(9), 0), madrid, input(reviews = emptyList(), settings = off))).isEmpty()

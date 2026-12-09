@@ -175,13 +175,14 @@ fun morningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Re
 }
 
 /**
- * Aviso de la noche de [date], a la hora nocturna (D-029): solo si ese día toca algún hábito y aún no
- * hay ninguno registrado. Un día sin hábitos es neutro (D-004): no avisa.
+ * Aviso de la noche de [date], a la hora nocturna (D-029): solo si aún no hay nada registrado ese día
+ * y queda un compromiso pendiente ([hasPendingCommitment]). Un día sin compromisos es neutro (D-004):
+ * no avisa, tampoco para invitar a un extra.
  */
 fun eveningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Reminder? {
     if (input.profile == null || !input.settings.evening) return null
-    if (dueOn(input.habits, date).isEmpty()) return null
     if (input.logs.any { it.localDate == date }) return null
+    if (!hasPendingCommitment(date, input.habits, input.logs)) return null
     val time = input.settings.eveningTime
     return Reminder(
         id = eveningReminderId(date),
@@ -192,6 +193,20 @@ fun eveningReminderOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Re
         title = eveningReminderText(input.settings.hardMode),
     )
 }
+
+/**
+ * Si [date] tiene un compromiso pendiente (D-029, decisión de Jesús del 2026-12-09): un hábito de días
+ * fijos que toca ese día y no está registrado (quitado de hoy también: sigue exigido), o un semanal
+ * activo cuyo objetivo exigible de la semana ([weeklyTarget], D-020) aún no está cumplido.
+ */
+fun hasPendingCommitment(date: LocalDate, habits: Collection<HabitWithSchedules>, logs: Collection<HabitLog>): Boolean =
+    dueOn(habits, date).any { item ->
+        if (isScheduled(item, date)) {
+            logs.none { it.habitId == item.habit.id && it.localDate == date }
+        } else {
+            weeklyProgress(item, logs, date)?.isMet == false
+        }
+    }
 
 /** Título del aviso de un hábito: `Entrenar · 07:00`. */
 fun habitReminderTitle(title: String, time: LocalTime): String = "$title · ${clockText(time)}"
