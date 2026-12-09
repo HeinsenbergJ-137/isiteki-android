@@ -44,7 +44,7 @@ com.isiteki.app/
 │   │                        PlanRules, ReminderRules, CelebrationRules, FocusRules, ToneRules, HabitRules,
 │   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids
 │   ├── repository/          contratos y resultados tipados (un archivo por repositorio o sistema
-│   │                        externo: ReminderScheduler, SoundPlayer, FocusNotifier, DebugTools)
+│   │                        externo: ReminderScheduler, SoundPlayer, FocusNotificationPoster, DebugTools)
 │   ├── usecase/             las excepciones de §3.3 (RescheduleReminders, ReminderActions)
 │   └── time/                DateProvider.kt, Ticker.kt (cuenta atrás del enfoque)
 │
