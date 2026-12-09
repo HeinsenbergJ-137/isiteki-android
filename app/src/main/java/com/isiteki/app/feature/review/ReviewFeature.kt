@@ -11,7 +11,7 @@ import com.isiteki.app.navigation.Feature
 import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 
-/** Revisión matutina de ayer (D-003, D-007). Al cerrar vuelve a Hoy. */
+/** Revisión matutina de ayer (D-003, D-007). Al cerrar vuelve a Hoy, o pasa al plan de hoy (D-028). */
 object ReviewFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
@@ -23,13 +23,18 @@ object ReviewFeature : Feature {
                 c.habitRepository,
                 c.habitLogRepository,
                 c.morningReviewRepository,
+                c.settingsRepository,
             )
         }
     }
 
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
         graph.composable(Routes.REVIEW) {
-            MorningReviewScreen(onClose = { nav.backTo(Routes.TODAY) })
+            MorningReviewScreen(
+                onClose = { nav.backTo(Routes.TODAY) },
+                // Revisión de ayer → plan de hoy: el plan sustituye a la revisión en la pila.
+                onPlan = { date -> nav.replace(Routes.REVIEW, Routes.plan(date)) },
+            )
         }
     }
 }

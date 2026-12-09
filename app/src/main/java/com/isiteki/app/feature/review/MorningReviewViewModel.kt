@@ -10,8 +10,11 @@ import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
+import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.ReviewAvailability
+import com.isiteki.app.domain.rules.dueOn
 import com.isiteki.app.domain.rules.limitMoment
+import com.isiteki.app.domain.rules.needsPlan
 import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
@@ -62,6 +65,8 @@ data class ReviewUiState(
     val sleepLabel: String = formatSleep(null),
     val moment: String = "",
     val error: String? = null,
+    /** Confirmada y hoy sin planificar: se pasa al plan de este día (revisión → plan, D-028). */
+    val planNext: LocalDate? = null,
 ) {
     val canConfirm: Boolean get() = phase == ReviewPhase.EDITING
 }
@@ -84,11 +89,12 @@ private data class Draft(
  */
 class MorningReviewViewModel(
     savedState: SavedStateHandle,
-    dates: DateProvider,
+    private val dates: DateProvider,
     profiles: ProfileRepository,
-    habits: HabitRepository,
+    private val habits: HabitRepository,
     logs: HabitLogRepository,
     private val reviews: MorningReviewRepository,
+    private val settings: SettingsRepository,
 ) : ViewModel() {
 
     /** Día revisado, fijado al abrir la pantalla. */
@@ -98,6 +104,7 @@ class MorningReviewViewModel(
     private val draft = MutableStateFlow(Draft())
     private val outcome = MutableStateFlow<ReviewPhase?>(null)
     private val error = MutableStateFlow<String?>(null)
+    private val planNext = MutableStateFlow<LocalDate?>(null)
 
     init {
         viewModelScope.launch {
@@ -119,8 +126,8 @@ class MorningReviewViewModel(
         profiles.observeProfile(),
         reviews.observeReviews(),
         draft,
-        combine(outcome, error) { o, e -> o to e },
-    ) { today, profile, allReviews, d, (finalPhase, currentError) ->
+        combine(outcome, error, planNext) { o, e, p -> Triple(o, e, p) },
+    ) { today, profile, allReviews, d, (finalPhase, currentError, next) ->
         val availability = profile?.let {
             reviewAvailability(
                 target = target,
@@ -144,6 +151,7 @@ class MorningReviewViewModel(
             sleepLabel = formatSleep(d.sleep),
             moment = d.moment,
             error = currentError,
+            planNext = next,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState(targetLabel = formatDay(target)))
 
@@ -176,6 +184,7 @@ class MorningReviewViewModel(
                 error.value = "// NO SE PUDO GUARDAR. NO SE CAMBIÓ NADA. REINTENTA."
                 return@launch
             }
+            if (result == ReviewResult.Ok) planNext.value = todayToPlan()
             outcome.value = when (result) {
                 ReviewResult.Ok -> ReviewPhase.CONFIRMED
                 is ReviewResult.Rejected -> when (result.reason) {
@@ -186,6 +195,13 @@ class MorningReviewViewModel(
                 ReviewResult.NoProfile -> ReviewPhase.NOT_APPLICABLE
             }
         }
+    }
+
+    /** Hoy, si aún pide plan ([needsPlan]); `null` si ya está planificado o no tiene hábitos. */
+    private suspend fun todayToPlan(): LocalDate? {
+        val today = dates.currentDate()
+        val due = dueOn(habits.observeHabits().first(), today)
+        return today.takeIf { needsPlan(it, due, settings.observe().first().plannedDates) }
     }
 
     private fun editDraft(change: (Draft) -> Draft) {

@@ -39,6 +39,7 @@ import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import kotlinx.coroutines.delay
+import kotlinx.datetime.LocalDate
 
 private val QuickSleep = listOf(5f, 6f, 7f, 8f, 9f)
 
@@ -46,6 +47,7 @@ private val QuickSleep = listOf(5f, 6f, 7f, 8f, 9f)
 @Composable
 fun MorningReviewScreen(
     onClose: () -> Unit,
+    onPlan: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: MorningReviewViewModel = viewModel(factory = ReviewFeature.Factory),
 ) {
@@ -56,7 +58,7 @@ fun MorningReviewScreen(
         if (state.phase == ReviewPhase.CONFIRMED) {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             delay(700)
-            onClose()
+            state.planNext?.let(onPlan) ?: onClose()
         }
     }
     MorningReviewContent(
