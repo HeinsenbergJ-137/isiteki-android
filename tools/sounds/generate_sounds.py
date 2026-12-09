@@ -77,6 +77,8 @@ SOUNDS = {
     ),
     # 1,2 s: dos pulsos claros (aviso de hábito con hora).
     "aviso_habito": ([tone(A5, 0.00, 0.40, release=0.35), tone(A5, 0.55, 0.60, release=0.45)], 1.200),
+    # 1 s: tres notas que bajan y suben (fin del enfoque, Fase 7).
+    "fin_enfoque": ([tone(G5, 0.00, 0.30), tone(C5, 0.30, 0.30), tone(C6, 0.60, 0.40, release=0.35)], 1.000),
 }
 
 
