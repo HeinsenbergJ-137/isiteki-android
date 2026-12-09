@@ -127,7 +127,7 @@ class RoomContractTest {
         val failing = object : MorningReviewDao by db.morningReviewDao() {
             override suspend fun upsert(review: MorningReviewEntity) = error("Fallo simulado de disco")
         }
-        val draft = ReviewDraft(LocalDate(2026, 12, 6), emptySet(), ids, 7f, "Hito")
+        val draft = ReviewDraft(LocalDate(2026, 12, 6), emptySet(), ids, 7f, "Hito", mood = 3)
 
         assertThrows(IllegalStateException::class.java) { runBlocking { reviews(failing).confirm(draft) } }
 
@@ -142,7 +142,7 @@ class RoomContractTest {
         val profileId = db.profileDao().get()!!.id
         assertThat(db.morningReviewDao().latestConfirmedDate(profileId)).isNull()
         dates.date = LocalDate(2026, 12, 7)
-        assertThat(reviews().confirm(ReviewDraft(LocalDate(2026, 12, 6), emptySet(), emptySet(), null, null)))
+        assertThat(reviews().confirm(ReviewDraft(LocalDate(2026, 12, 6), emptySet(), emptySet(), null, null, mood = 3)))
             .isEqualTo(ReviewResult.Ok)
         assertThat(db.morningReviewDao().latestConfirmedDate(profileId)).isEqualTo(LocalDate(2026, 12, 6))
     }
@@ -161,7 +161,7 @@ class RoomContractTest {
     fun dos_confirmaciones_simultaneas_dan_un_Ok_y_un_Rejected() = runBlocking<Unit> {
         profiles.completeOnboarding(input)
         dates.date = LocalDate(2026, 12, 7)
-        val draft = ReviewDraft(LocalDate(2026, 12, 6), emptySet(), emptySet(), 7f, null)
+        val draft = ReviewDraft(LocalDate(2026, 12, 6), emptySet(), emptySet(), 7f, null, mood = 3)
         val repo = reviews()
         val results = withContext(Dispatchers.Default) {
             List(2) { async { repo.confirm(draft) } }.awaitAll()

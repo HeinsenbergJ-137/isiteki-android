@@ -17,6 +17,7 @@ import kotlinx.datetime.LocalDate
  * @param doneHabitIds hábitos que el usuario deja marcados. Solo se aplican las diferencias con
  * [initiallyDoneHabitIds]: una marca llegada después de abrir y que el usuario no tocó se conserva.
  * @param bestOfDay «lo mejor del día» de [target] (D-031). Se guarda en `day_notes`; vacío lo borra.
+ * @param mood ánimo de hoy (`¿Cómo estás hoy?`, 1 a 5). **Obligatorio** (D-035): sin él no se confirma.
  */
 data class ReviewDraft(
     val target: LocalDate,
@@ -24,6 +25,7 @@ data class ReviewDraft(
     val doneHabitIds: Set<String>,
     val sleepHours: Float?,
     val bestOfDay: String?,
+    val mood: Int?,
 )
 
 sealed interface ReviewResult {
@@ -32,14 +34,18 @@ sealed interface ReviewResult {
     /** No se escribió nada: expirada, ya hecha o no aplicable. */
     data class Rejected(val reason: ReviewAvailability) : ReviewResult
     data object NoProfile : ReviewResult
+
+    /** Sin ánimo válido (1 a 5, D-035): no se escribió nada. */
+    data object MissingMood : ReviewResult
 }
 
 interface MorningReviewRepository {
     fun observeReviews(): Flow<List<MorningReview>>
 
     /**
-     * Aplica correcciones + sueño + lo mejor del día + confirmación en **una transacción**, tras
-     * revalidar ventana y estado con el hoy vigente (D-003). Si algo falla no escribe nada.
+     * Aplica correcciones + sueño + ánimo + lo mejor del día + confirmación en **una transacción**,
+     * tras revalidar ventana y estado con el hoy vigente (D-003). Sin ánimo válido devuelve
+     * [ReviewResult.MissingMood] (D-035). Si algo falla no escribe nada.
      */
     suspend fun confirm(draft: ReviewDraft): ReviewResult
 }

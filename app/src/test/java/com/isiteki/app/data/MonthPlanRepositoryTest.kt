@@ -189,7 +189,7 @@ class MonthPlanRepositoryTest {
         setUp()
         dates.set(dec(9))
         repos.dayNote.setBestOfDay(dec(8), "Escrito por la noche")
-        val draft = ReviewDraft(dec(8), emptySet(), emptySet(), sleepHours = 7f, bestOfDay = "Cena con amigos")
+        val draft = ReviewDraft(dec(8), emptySet(), emptySet(), sleepHours = 7f, bestOfDay = "Cena con amigos", mood = 3)
 
         assertThat(repos.review.confirm(draft)).isEqualTo(ReviewResult.Ok)
 

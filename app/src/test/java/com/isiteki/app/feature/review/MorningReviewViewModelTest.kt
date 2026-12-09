@@ -85,6 +85,7 @@ class MorningReviewViewModelTest {
         vm.setSleep(7f)
         vm.adjustSleep(0.5f)
         vm.setMoment("Cena\ncon amigos")
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
 
@@ -92,6 +93,7 @@ class MorningReviewViewModelTest {
         assertThat(db.activeLogs()).isEmpty()
         val saved = repos.review.observeReviews().first().single()
         assertThat(saved.sleepHours).isEqualTo(7.5f)
+        assertThat(saved.mood).isEqualTo(3)
         assertThat(repos.dayNote.observeNotes().first().single().bestOfDay).isEqualTo("Cena con amigos")
     }
 
@@ -132,6 +134,7 @@ class MorningReviewViewModelTest {
         val vm = review()
         collect(vm.state)
         advanceUntilIdle()
+        vm.setMood(3)
         vm.confirm()
         vm.confirm()
         advanceUntilIdle()
@@ -164,6 +167,7 @@ class MorningReviewViewModelTest {
         assertThat(vm.state.value.moment).isEqualTo("x".repeat(79) + emoji)
         vm.setMoment("Cena con ") // escribir un espacio al final sigue siendo posible
         assertThat(vm.state.value.moment).isEqualTo("Cena con ")
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
         assertThat(repos.dayNote.observeNotes().first().single().bestOfDay).isEqualTo("Cena con")
@@ -177,6 +181,7 @@ class MorningReviewViewModelTest {
         collect(vm.state)
         advanceUntilIdle()
         assertThat(vm.state.value.planNext).isNull()
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
         assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
@@ -191,9 +196,39 @@ class MorningReviewViewModelTest {
         val vm = review()
         collect(vm.state)
         advanceUntilIdle()
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
         assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
         assertThat(vm.state.value.planNext).isNull()
+    }
+
+    @Test
+    fun `sin animo no se confirma`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EDITING)
+        assertThat(vm.state.value.mood).isNull()
+        assertThat(vm.state.value.canConfirm).isFalse()
+
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EDITING)
+        assertThat(db.reviews.value).isEmpty()
+
+        // Un ánimo fuera de 1 a 5 no se acepta; uno válido sí, y otro lo cambia.
+        vm.setMood(0)
+        assertThat(vm.state.value.canConfirm).isFalse()
+        vm.setMood(2)
+        vm.setMood(1)
+        assertThat(vm.state.value.mood).isEqualTo(1)
+        assertThat(vm.state.value.canConfirm).isTrue()
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
+        assertThat(repos.review.observeReviews().first().single().mood).isEqualTo(1)
     }
 }

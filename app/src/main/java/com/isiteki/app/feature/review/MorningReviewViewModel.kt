@@ -14,6 +14,7 @@ import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.ReviewAvailability
 import com.isiteki.app.domain.rules.dueOn
+import com.isiteki.app.domain.rules.isValidMood
 import com.isiteki.app.domain.rules.limitBestOfDay
 import com.isiteki.app.domain.rules.needsPlan
 import com.isiteki.app.domain.rules.normalizeSleepHours
@@ -65,11 +66,13 @@ data class ReviewUiState(
     val sleepHours: Float? = null,
     val sleepLabel: String = formatSleep(null),
     val moment: String = "",
+    /** Ánimo elegido (1 a 5) o `null`: sin él no se confirma (D-035). */
+    val mood: Int? = null,
     val error: String? = null,
     /** Confirmada y hoy sin planificar: se pasa al plan de este día (revisión → plan, D-028). */
     val planNext: LocalDate? = null,
 ) {
-    val canConfirm: Boolean get() = phase == ReviewPhase.EDITING
+    val canConfirm: Boolean get() = phase == ReviewPhase.EDITING && isValidMood(mood)
 }
 
 /** Lo que el usuario está editando. Nada se escribe hasta confirmar. */
@@ -81,6 +84,7 @@ private data class Draft(
     val done: Set<String> = emptySet(),
     val sleep: Float? = null,
     val moment: String = "",
+    val mood: Int? = null,
 )
 
 /**
@@ -154,6 +158,7 @@ class MorningReviewViewModel(
             sleepHours = d.sleep,
             sleepLabel = formatSleep(d.sleep),
             moment = d.moment,
+            mood = d.mood,
             error = currentError,
             planNext = next,
         )
@@ -170,6 +175,9 @@ class MorningReviewViewModel(
 
     fun setMoment(text: String) = editDraft { d -> d.copy(moment = limitBestOfDay(text)) }
 
+    /** `¿Cómo estás hoy?`: un toque elige el ánimo (1 a 5, D-035); otro distinto lo cambia. */
+    fun setMood(mood: Int) = editDraft { d -> if (isValidMood(mood)) d.copy(mood = mood) else d }
+
     fun confirm() {
         // Guarda síncrona: `outcome` cambia antes de lanzar la corrutina, así un doble toque
         // no lanza dos confirmaciones aunque la UI aún no haya publicado SAVING.
@@ -179,7 +187,7 @@ class MorningReviewViewModel(
         error.value = null
         viewModelScope.launch {
             val result = try {
-                reviews.confirm(ReviewDraft(target, d.initialDone, d.done, d.sleep, d.moment))
+                reviews.confirm(ReviewDraft(target, d.initialDone, d.done, d.sleep, d.moment, d.mood))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -197,6 +205,8 @@ class MorningReviewViewModel(
                     ReviewAvailability.NOT_APPLICABLE, ReviewAvailability.AVAILABLE -> ReviewPhase.NOT_APPLICABLE
                 }
                 ReviewResult.NoProfile -> ReviewPhase.NOT_APPLICABLE
+                // No debería llegar (sin ánimo el botón no se activa): se vuelve a editar.
+                ReviewResult.MissingMood -> null
             }
         }
     }

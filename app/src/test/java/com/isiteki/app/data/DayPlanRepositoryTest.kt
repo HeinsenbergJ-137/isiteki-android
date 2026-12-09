@@ -103,7 +103,7 @@ class DayPlanRepositoryTest {
         // Codex F3: el miércoles se confirma la revisión del martes; el reloj vuelve al martes.
         val h = setUp()
         dates.set(dec(10))
-        val review = ReviewDraft(dec(9), emptySet(), emptySet(), sleepHours = null, bestOfDay = null)
+        val review = ReviewDraft(dec(9), emptySet(), emptySet(), sleepHours = null, bestOfDay = null, mood = 3)
         assertThat(repos.review.confirm(review)).isEqualTo(ReviewResult.Ok)
         dates.set(dec(9))
         assertThat(repos.plan.save(DayPlan(h, dec(9), minutes = 45))).isEqualTo(PlanResult.Rejected(h, PlanCheck.CLOSED))
@@ -173,7 +173,7 @@ class DayPlanRepositoryTest {
         val h = setUp()
         repos.plan.save(DayPlan(h, dec(9), minutes = 50, skipped = true))
         dates.set(dec(10))
-        val result = repos.review.confirm(ReviewDraft(dec(9), emptySet(), setOf(h), sleepHours = null, bestOfDay = null))
+        val result = repos.review.confirm(ReviewDraft(dec(9), emptySet(), setOf(h), sleepHours = null, bestOfDay = null, mood = 3))
         assertThat(result).isEqualTo(ReviewResult.Ok)
         assertThat(db.logs.value.getValue(logId(h, dec(9))).minutes).isEqualTo(50)
         assertThat(db.plans.value.values.single().skipped).isFalse()

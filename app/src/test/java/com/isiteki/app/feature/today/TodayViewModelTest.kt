@@ -266,7 +266,7 @@ class TodayViewModelTest {
     fun `ayer cerrado por la revision queda en solo lectura`() = runTest(dispatcher) {
         onboard()
         dates.set(dec(7))
-        assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), emptySet(), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         val vm = today()
         collect(vm.state)
         with(vm.state.value) {

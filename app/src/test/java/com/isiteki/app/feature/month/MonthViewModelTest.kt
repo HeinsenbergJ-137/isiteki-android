@@ -57,7 +57,7 @@ class MonthViewModelTest {
         val id = onboard()
         repos.log.setDone(id, dec(1), done = true)
         dates.set(dec(2))
-        repos.review.confirm(ReviewDraft(dec(1), setOf(id), setOf(id), 7.5f, "Primer día"))
+        repos.review.confirm(ReviewDraft(dec(1), setOf(id), setOf(id), 7.5f, "Primer día", mood = 3))
         dates.set(dec(4))
         return id
     }
@@ -134,7 +134,7 @@ class MonthViewModelTest {
         assertThat(vm.state.value.bestOfDay[3].text).isEqualTo("Terminé la API")
 
         // Confirmar la revisión de ayer lo cierra también aquí.
-        repos.review.confirm(ReviewDraft(dec(3), emptySet(), setOf(id), null, null))
+        repos.review.confirm(ReviewDraft(dec(3), emptySet(), setOf(id), null, null, mood = 3))
         advanceUntilIdle()
         assertThat(vm.state.value.bestOfDay.filter { it.editable }.map { it.date }).containsExactly(dec(4))
     }

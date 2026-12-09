@@ -16,6 +16,7 @@ import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.rules.ReviewAvailability
+import com.isiteki.app.domain.rules.isValidMood
 import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.planReviewWrites
 import com.isiteki.app.domain.rules.reviewAvailability
@@ -45,6 +46,8 @@ class RoomMorningReviewRepository(
 
     override suspend fun confirm(draft: ReviewDraft): ReviewResult = tx.inTransaction {
         val profile = profileDao.get() ?: return@inTransaction ReviewResult.NoProfile
+        // El ánimo es obligatorio (D-035): la pantalla no deja confirmar sin él, y aquí se revalida.
+        if (!isValidMood(draft.mood)) return@inTransaction ReviewResult.MissingMood
         // Revalidación con el hoy vigente AHORA, no con el de cuando se abrió la pantalla.
         val today = dates.currentDate()
         val existing = reviewDao.find(profile.id, draft.target)
@@ -76,6 +79,7 @@ class RoomMorningReviewRepository(
                 profileId = profile.id,
                 localDate = draft.target,
                 sleepHours = normalizeSleepHours(draft.sleepHours),
+                mood = draft.mood,
                 // Columna sin uso desde la v7 (D-031): se conserva lo que hubiera, no se escribe nada nuevo.
                 memorableMoment = existing?.memorableMoment,
                 sync = existing?.sync?.touched(now, deleted = false) ?: SyncColumns.new(now),

@@ -27,6 +27,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.isiteki.app.domain.rules.MOOD_MAX
+import com.isiteki.app.domain.rules.MOOD_MIN
 import com.isiteki.app.ui.components.DoneBox
 import com.isiteki.app.ui.components.HabitTypeGlyph
 import com.isiteki.app.ui.components.IsitekiTextField
@@ -67,6 +69,7 @@ fun MorningReviewScreen(
         onSetSleep = viewModel::setSleep,
         onAdjustSleep = viewModel::adjustSleep,
         onMomentChange = viewModel::setMoment,
+        onSetMood = viewModel::setMood,
         onConfirm = viewModel::confirm,
         onClose = onClose,
         modifier = modifier,
@@ -79,6 +82,7 @@ private class EditorActions(
     val onSetSleep: (Float) -> Unit,
     val onAdjustSleep: (Float) -> Unit,
     val onMomentChange: (String) -> Unit,
+    val onSetMood: (Int) -> Unit,
 )
 
 @Composable
@@ -88,6 +92,7 @@ private fun MorningReviewContent(
     onSetSleep: (Float) -> Unit,
     onAdjustSleep: (Float) -> Unit,
     onMomentChange: (String) -> Unit,
+    onSetMood: (Int) -> Unit,
     onConfirm: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
@@ -101,6 +106,7 @@ private fun MorningReviewContent(
         onSetSleep = onSetSleep,
         onAdjustSleep = onAdjustSleep,
         onMomentChange = onMomentChange,
+        onSetMood = onSetMood,
     )
     Column(
         modifier
@@ -157,6 +163,7 @@ private fun ConfirmBar(state: ReviewUiState, onConfirm: () -> Unit) {
 
 @Composable
 private fun Editor(state: ReviewUiState, actions: EditorActions) {
+    MoodRow(state.mood, actions.onSetMood)
     Spacer(Modifier.height(Spacing.xl))
     SectionLabel("// 01 MISIONES DE AYER")
     Spacer(Modifier.height(Spacing.s))
@@ -213,6 +220,23 @@ private fun Editor(state: ReviewUiState, actions: EditorActions) {
     IsitekiTextField(value = state.moment, onValueChange = actions.onMomentChange, placeholder = "Lo mejor de ayer")
 
     Spacer(Modifier.height(Spacing.xl))
+}
+
+/**
+ * `¿Cómo estás hoy?` (D-035), obligatorio para confirmar. **Provisional** (Fase 8, etapa 1): fila mínima
+ * con los chips de siempre para que la revisión se pueda confirmar; la etapa 2 la sustituye por los
+ * 5 cuadrados de 44 dp con `fatal` / `genial`.
+ */
+@Composable
+private fun MoodRow(mood: Int?, onSetMood: (Int) -> Unit) {
+    Spacer(Modifier.height(Spacing.xl))
+    SectionLabel("// 00 ¿CÓMO ESTÁS HOY?")
+    Spacer(Modifier.height(Spacing.s))
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        (MOOD_MIN..MOOD_MAX).forEach { value ->
+            SelectChip("$value", selected = mood == value, onClick = { onSetMood(value) })
+        }
+    }
 }
 
 @Composable
