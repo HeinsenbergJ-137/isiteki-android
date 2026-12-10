@@ -9,6 +9,8 @@ import com.isiteki.app.domain.rules.celebrationQueue
 import com.isiteki.app.domain.rules.computeProgress
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 
 /**
  * Hitos de la celebración grande (D-034). Es un caso de uso (ARCHITECTURE.md §3.3): junta el progreso
@@ -25,8 +27,12 @@ class CheckMilestones(
     private val journal: JournalRepository,
     private val milestones: MilestoneRepository,
 ) {
-    /** El progreso que se vigila: [check] con cada emisión (solo como aviso de que algo cambió). */
-    fun inputs(): Flow<Journal> = journal.observe()
+    /**
+     * El progreso que se vigila: [check] con cada emisión (solo como aviso de que algo cambió). Solo
+     * emite si cambia algo que decide un hito (día, perfil, hábitos, registros o revisiones): editar
+     * «Lo mejor del día» no relee el historial.
+     */
+    fun inputs(): Flow<Journal> = journal.observe().map { it.copy(notes = emptyList()) }.distinctUntilChanged()
 
     /** Evalúa y guarda los hitos con los datos de este momento, en una transacción (siembra incluida). */
     suspend fun check() = milestones.evaluate()

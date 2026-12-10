@@ -5,7 +5,9 @@ import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.Milestone
 import com.isiteki.app.domain.model.MilestoneType
+import com.isiteki.app.domain.repository.DayNoteResult
 import com.isiteki.app.domain.repository.DoneResult
+import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.rules.EVERY_DAY
@@ -16,7 +18,11 @@ import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.NOV30
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
@@ -25,6 +31,7 @@ import org.junit.Test
 
 // Hitos guardados y cola de celebraciones (D-034) con la base falsa. Perfil creado el lunes 30 de
 // noviembre con «Entrenar» (Cuerpo, 30 min, diario). Cada registro evalúa los hitos en su transacción.
+@OptIn(ExperimentalCoroutinesApi::class)
 class CheckMilestonesTest {
     private val db = FakeDatabase()
     private val dates = FakeDateProvider(NOV30)
@@ -210,6 +217,21 @@ class CheckMilestonesTest {
         assertThat(row.achievedOn).isEqualTo(dec(1))
         assertThat(row.celebrated).isTrue()
         assertThat(queueIds()).isEmpty()
+    }
+
+    @Test
+    fun `editar lo mejor del dia no vuelve a evaluar los hitos`() = runTest {
+        val id = train()
+        val seen = mutableListOf<Journal>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { check.inputs().toList(seen) }
+        val start = seen.size
+
+        assertThat(repos.dayNote.setBestOfDay(NOV30, "Buen entreno")).isEqualTo(DayNoteResult.Ok)
+        assertThat(seen).hasSize(start)
+        repos.log.setDone(id, NOV30, done = true)
+        assertThat(seen).hasSize(start + 1)
+        dates.set(dec(1))
+        assertThat(seen).hasSize(start + 2)
     }
 
     @Test
