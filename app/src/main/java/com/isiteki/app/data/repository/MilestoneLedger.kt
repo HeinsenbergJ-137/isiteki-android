@@ -13,6 +13,7 @@ import com.isiteki.app.domain.rules.achievedMilestones
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.milestonesToStore
 import com.isiteki.app.domain.time.DateProvider
+import kotlinx.datetime.LocalDate
 
 // Hitos calculados y guardados con una sola generación de datos (D-034). Las reglas las decide
 // `domain` (`achievedMilestones`, `milestonesToStore`); aquí solo se leen y se escriben filas.
@@ -25,6 +26,9 @@ import com.isiteki.app.domain.time.DateProvider
  * - la siembra (hitos celebrados + `milestone_seeds`) se escribe entera o no se escribe, y siempre
  *   antes del primer registro que la transacción aplique: un hito real nunca queda silenciado;
  * - lo que sale nuevo después de escribir es lo que cruzó esa operación (dos niveles de golpe).
+ *
+ * Quien escribe pasa **su** fecha ([today]) a las dos evaluaciones, la misma con la que valida y escribe:
+ * una medianoche a mitad de la transacción no mezcla dos días (la ventana se revalida al final).
  */
 class MilestoneLedger(
     private val profileDao: ProfileDao,
@@ -35,15 +39,22 @@ class MilestoneLedger(
     private val milestoneDao: MilestoneDao,
     private val dates: DateProvider,
 ) {
-    suspend fun update() {
+    /** Reevaluación por fecha (abrir la app, D-011): con el reloj de ahora y todos los cruces. */
+    suspend fun updateNow() = update(dates.currentDate(), afterWrite = false)
+
+    /**
+     * Evalúa con [today]. [afterWrite] solo en la evaluación posterior a un registro o una revisión:
+     * entonces dos niveles nuevos del mismo tipo y área son de golpe y solo se celebra el mayor.
+     */
+    suspend fun update(today: LocalDate, afterWrite: Boolean) {
         val profile = profileDao.get() ?: return
-        val today = dates.currentDate()
         val habits = combineHabits(habitDao.getAll(), scheduleDao.getAll())
         val logs = logDao.getActive().map { it.toDomain() }
         val reviews = reviewDao.getAll().map { it.toDomain() }
         val achieved = achievedMilestones(logs, computeProgress(habits, logs, reviews, today).streak, today)
         val seeded = milestoneDao.isSeeded(profile.id)
-        val rows = milestonesToStore(achieved, milestoneDao.getAll().map { it.toDomain() }, firstTime = !seeded)
+        val stored = milestoneDao.getAll().map { it.toDomain() }
+        val rows = milestonesToStore(achieved, stored, firstTime = !seeded, collapseLevels = afterWrite)
         if (rows.isNotEmpty()) milestoneDao.upsert(rows.map(MilestoneEntity::of))
         if (!seeded) milestoneDao.markSeeded(MilestoneSeedEntity(profile.id))
     }

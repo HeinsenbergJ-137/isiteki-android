@@ -19,7 +19,7 @@ class RoomMilestoneRepository(
 
     override suspend fun getMilestones(): List<Milestone> = milestoneDao.getAll().map { it.toDomain() }
 
-    override suspend fun evaluate() = tx.inTransaction { ledger.update() }
+    override suspend fun evaluate() = tx.inTransaction { ledger.updateNow() }
 
     override suspend fun markCelebrated(id: String) = milestoneDao.markCelebrated(id)
 }

@@ -131,8 +131,21 @@ class MilestoneRulesTest {
             Milestone(MilestoneType.AREA_LEVEL, 3, Area.BODY, dec(1)),
             Milestone(MilestoneType.AREA_LEVEL, 2, Area.MIND, dec(1)),
         )
-        val stored = milestonesToStore(now, emptyList(), firstTime = false)
+        val stored = milestonesToStore(now, emptyList(), firstTime = false, collapseLevels = true)
         assertThat(stored.filter { !it.celebrated }.map { it.id }).containsExactly("AREA_LEVEL|3|BODY", "AREA_LEVEL|2|MIND")
+    }
+
+    @Test
+    fun `una reevaluacion por fecha conserva los dos niveles aunque lleguen juntos`() {
+        // Registros futuros que pasan a contar (D-011): el 2 cruzado el martes y el 3 el jueves.
+        val now = listOf(
+            Milestone(MilestoneType.AREA_LEVEL, 2, Area.BODY, dec(1)),
+            Milestone(MilestoneType.AREA_LEVEL, 3, Area.BODY, dec(3)),
+        )
+        val stored = milestonesToStore(now, emptyList(), firstTime = false)
+        assertThat(stored.none { it.celebrated }).isTrue()
+        assertThat(ids(celebrationQueue(stored, ids(now).toSet())))
+            .containsExactly("AREA_LEVEL|3|BODY", "AREA_LEVEL|2|BODY").inOrder()
     }
 
     @Test

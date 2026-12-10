@@ -88,18 +88,25 @@ private fun streakDates(streak: StreakInfo): List<Pair<Int, LocalDate>> {
  * Filas de hitos que hay que escribir al evaluar [achieved] contra los ya guardados ([stored]):
  * - **Nuevos** (no guardados). La **primera vez** ([firstTime]: la migración a la v8 o un perfil nuevo)
  *   todos como `celebrated = true`, sin mostrarse: nadie ve 6 celebraciones seguidas al instalar la
- *   versión. Después, `celebrated = false`, salvo si varios del mismo tipo y área son nuevos en esta
- *   evaluación (dos niveles de golpe): solo se celebra el mayor y los menores se guardan ya celebrados.
- *   Cada escritura de progreso evalúa antes y después de escribir **en su transacción** (D-034), así que
- *   «nuevos en esta evaluación» son exactamente los que cruzó esa operación.
+ *   versión. Después, `celebrated = false`, salvo con [collapseLevels] si varios del mismo tipo y área
+ *   son nuevos (dos niveles de golpe): solo se celebra el mayor y los menores se guardan ya celebrados.
+ *   [collapseLevels] solo vale `true` en la evaluación **posterior** a un registro o una revisión, en su
+ *   transacción (D-034): sus nuevos son exactamente los que cruzó esa operación. La reevaluación por
+ *   fecha (abrir la app, registros futuros que pasan a contar, D-011) conserva todos los cruces.
  * - **Adelantados**: uno guardado cuyo primer cruce recalculado es anterior (un registro tardío en
  *   AYER), con su `achievedOn` nuevo y su `celebrated` de siempre. Nunca se atrasa.
  */
-fun milestonesToStore(achieved: Collection<Milestone>, stored: Collection<Milestone>, firstTime: Boolean): List<Milestone> {
+fun milestonesToStore(
+    achieved: Collection<Milestone>,
+    stored: Collection<Milestone>,
+    firstTime: Boolean,
+    collapseLevels: Boolean = false,
+): List<Milestone> {
     val byId = stored.associateBy { it.id }
     val earlier = achieved.mapNotNull { a -> byId[a.id]?.takeIf { a.achievedOn < it.achievedOn }?.copy(achievedOn = a.achievedOn) }
     val fresh = achieved.filter { it.id !in byId }
     if (firstTime) return earlier + fresh.map { it.copy(celebrated = true) }
+    if (!collapseLevels) return earlier + fresh
     val top = fresh.groupBy { it.type to it.area }.mapValues { (_, same) -> same.maxOf { it.value } }
     return earlier + fresh.map { it.copy(celebrated = it.value != top.getValue(it.type to it.area)) }
 }

@@ -10,6 +10,7 @@ import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.rules.EVERY_DAY
 import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.logId
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.NOV30
@@ -161,6 +162,36 @@ class CheckMilestonesTest {
         markDays(long, NOV30, 2) // 8 h: nivel 2 de Cuerpo (5 h)
         markDays(long, dec(2), 2) // 16 h: nivel 3 (15 h), sin haber visto el 2 ni comprobado entre medias
 
+        assertThat(queueIds()).containsExactly("AREA_LEVEL|3|BODY", "AREA_LEVEL|2|BODY").inOrder()
+    }
+
+    /**
+     * Base con registros de fecha futura (un retroceso del reloj, D-011): «Ruta larga» (Cuerpo, 4 h) el
+     * 30 y, aún sin contar, el 1, el 2 y el 3. Hoy es el 30 y ya está sembrado.
+     */
+    private suspend fun futureLogs(): Pair<String, String> {
+        val entrenar = train()
+        val long = create("Ruta larga", 240)
+        markDays(long, NOV30, 1)
+        val row = db.activeLogs().single()
+        (1..3).forEach { db.logs.value += logId(long, dec(it)) to row.copy(id = logId(long, dec(it)), localDate = dec(it)) }
+        assertThat(db.milestones()).isEmpty()
+        return entrenar to long
+    }
+
+    @Test
+    fun `registros futuros que pasan a contar celebran los dos niveles que cruzaron`() = runTest {
+        futureLogs()
+        dates.set(dec(4)) // al abrir la app: 8 h el 1 (nivel 2) y 16 h el 3 (nivel 3)
+        check()
+        assertThat(queueIds()).containsExactly("AREA_LEVEL|3|BODY", "AREA_LEVEL|2|BODY").inOrder()
+    }
+
+    @Test
+    fun `un registro que descubre registros futuros ya contados conserva los dos niveles`() = runTest {
+        val (entrenar) = futureLogs()
+        dates.set(dec(4)) // sin abrir la app: el HECHO de un aviso los descubre antes de escribir
+        assertThat(repos.log.markDone(entrenar, dec(4))).isEqualTo(DoneResult.Created(30))
         assertThat(queueIds()).containsExactly("AREA_LEVEL|3|BODY", "AREA_LEVEL|2|BODY").inOrder()
     }
 

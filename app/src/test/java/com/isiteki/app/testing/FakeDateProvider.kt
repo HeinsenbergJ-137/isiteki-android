@@ -44,8 +44,13 @@ class FakeDateProvider(start: LocalDate) : DateProvider {
         advanceAfterReads = reads to date
     }
 
+    /** Lecturas del reloj ([currentDate]) hechas hasta ahora. */
+    var dateReads = 0
+        private set
+
     /** Como el real: lee el reloj y publica el resultado. */
     override fun currentDate(): LocalDate = clock.also {
+        dateReads++
         _today.value = it
         advanceAfterReads?.let { (left, next) ->
             if (left <= 1) {
