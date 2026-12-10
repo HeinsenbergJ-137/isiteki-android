@@ -3,6 +3,7 @@ package com.isiteki.app.testing
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.rules.LowMoodDismissal
 import com.isiteki.app.domain.rules.plannedDatesAfter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,8 +52,8 @@ class FakeSettings(initial: LocalSettings = LocalSettings()) : SettingsRepositor
         value.value = value.value.copy(plannedDates = plannedDatesAfter(value.value.plannedDates, date, today))
     }
 
-    override suspend fun dismissLowMoodCard(weekStart: LocalDate) {
-        value.value = value.value.copy(lowMoodDismissedWeek = weekStart)
+    override suspend fun dismissLowMoodCard(profileId: String, weekStart: LocalDate) {
+        value.value = value.value.copy(lowMoodDismissed = value.value.lowMoodDismissed + LowMoodDismissal(profileId, weekStart))
     }
 }
 

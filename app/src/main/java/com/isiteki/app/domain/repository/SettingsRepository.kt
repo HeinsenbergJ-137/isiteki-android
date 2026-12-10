@@ -1,6 +1,7 @@
 package com.isiteki.app.domain.repository
 
 import com.isiteki.app.domain.rules.DEFAULT_EVENING_TIME
+import com.isiteki.app.domain.rules.LowMoodDismissal
 import kotlinx.coroutines.flow.Flow
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
@@ -17,8 +18,8 @@ import kotlinx.datetime.LocalTime
  * @property soundsEnabled sonidos al marcar (D-030). Activados por defecto.
  * @property habitAlarmsEnabled avisos a la hora de cada hábito (D-029). Activados por defecto.
  * @property plannedDates días con el plan confirmado (como mucho hoy y mañana, D-028).
- * @property lowMoodDismissedWeek lunes de la semana en que se tocó `ENTENDIDO` en la tarjeta de ánimo
- * bajo sostenido (D-037): esa semana no vuelve.
+ * @property lowMoodDismissed semanas (lunes) en que cada perfil tocó `ENTENDIDO` en la tarjeta de ánimo
+ * bajo sostenido (D-037): esas semanas no vuelven. Los ajustes ya son de un modo (real o prueba).
  */
 data class LocalSettings(
     val hardMode: Boolean = true,
@@ -30,7 +31,7 @@ data class LocalSettings(
     val soundsEnabled: Boolean = true,
     val habitAlarmsEnabled: Boolean = true,
     val plannedDates: Set<LocalDate> = emptySet(),
-    val lowMoodDismissedWeek: LocalDate? = null,
+    val lowMoodDismissed: Set<LowMoodDismissal> = emptySet(),
 )
 
 interface SettingsRepository {
@@ -58,8 +59,11 @@ interface SettingsRepository {
      */
     suspend fun markDayPlanned(date: LocalDate, today: LocalDate)
 
-    /** `ENTENDIDO` en la tarjeta de ánimo bajo: no vuelve en la semana que empieza en [weekStart] (D-037). */
-    suspend fun dismissLowMoodCard(weekStart: LocalDate)
+    /**
+     * `ENTENDIDO` en la tarjeta de ánimo bajo de [profileId]: no vuelve en la semana que empieza en
+     * [weekStart] (D-037). Se añade a las ya descartadas, en una sola escritura.
+     */
+    suspend fun dismissLowMoodCard(profileId: String, weekStart: LocalDate)
 }
 
 /**

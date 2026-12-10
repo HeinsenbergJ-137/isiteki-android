@@ -7,6 +7,7 @@ import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.rules.EVERY_DAY
 import com.isiteki.app.domain.rules.HabitDraft
+import com.isiteki.app.domain.rules.LowMoodDismissal
 import com.isiteki.app.domain.rules.nextDay
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
@@ -127,7 +128,8 @@ class TodaySereneViewModelTest {
         vm.dismissLowMoodCard()
         advanceUntilIdle()
         assertThat(vm.state.value.lowMoodCard).isFalse()
-        assertThat(settings.value.value.lowMoodDismissedWeek).isEqualTo(dec(7))
+        val profileId = db.profiles.value.keys.single()
+        assertThat(settings.value.value.lowMoodDismissed).containsExactly(LowMoodDismissal(profileId, dec(7)))
 
         dates.set(dec(13)) // domingo: misma semana
         advanceUntilIdle()
@@ -135,5 +137,13 @@ class TodaySereneViewModelTest {
         dates.set(dec(14)) // lunes: semana nueva y siguen 10 en los últimos 14 días
         advanceUntilIdle()
         assertThat(vm.state.value.lowMoodCard).isTrue()
+
+        // ENTENDIDO también el lunes 14 y un cambio de zona horaria vuelve al domingo 13: no reaparece.
+        vm.dismissLowMoodCard()
+        advanceUntilIdle()
+        dates.set(dec(13))
+        advanceUntilIdle()
+        assertThat(vm.state.value.lowMoodCard).isFalse()
+        assertThat(settings.value.value.lowMoodDismissed.map { it.weekStart }).containsExactly(dec(7), dec(14))
     }
 }

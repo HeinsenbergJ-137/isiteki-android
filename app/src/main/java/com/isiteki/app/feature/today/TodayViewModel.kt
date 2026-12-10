@@ -56,6 +56,9 @@ class TodayViewModel(
     /** Planes vistos en el último estado (para cambiar «solo hoy» a partir del plan actual). */
     private var latestPlans: List<DayPlan> = emptyList()
 
+    /** Perfil del último estado: la tarjeta de ánimo bajo se descarta por perfil (D-037). */
+    private var latestProfileId: String? = null
+
     val state: StateFlow<TodayUiState> = combine(
         journal.observe(),
         settings.observe(),
@@ -66,6 +69,7 @@ class TodayViewModel(
         latestSettings = prefs
         latestHabits = j.habits
         latestPlans = dayPlans
+        latestProfileId = j.profile?.id
         todayUiState(TodaySources(j, prefs, dayPlans, now, f), t)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
@@ -244,9 +248,10 @@ class TodayViewModel(
     /** `ENTENDIDO` en la tarjeta de ánimo bajo sostenido (D-037): no vuelve en esta semana. */
     fun dismissLowMoodCard() {
         val today = state.value.date ?: return
+        val profileId = latestProfileId ?: return
         viewModelScope.launch {
             try {
-                settings.dismissLowMoodCard(weekStart(today))
+                settings.dismissLowMoodCard(profileId, weekStart(today))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

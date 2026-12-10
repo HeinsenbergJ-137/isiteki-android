@@ -70,13 +70,20 @@ fun isLowMoodSustained(reviews: Collection<MorningReview>, today: LocalDate): Bo
     return reviews.count { isLowMood(it.mood) && moodDay(it) in from..today } >= LOW_MOOD_SUSTAINED_COUNT
 }
 
+/** `ENTENDIDO` en la tarjeta de ánimo bajo de [profileId] la semana que empieza el lunes [weekStart]. */
+data class LowMoodDismissal(val profileId: String, val weekStart: LocalDate)
+
 /**
- * Si Hoy muestra la tarjeta de ánimo bajo sostenido: con [isLowMoodSustained] y una vez por semana
- * (lunes a domingo). [dismissedWeek] es el lunes de la semana en que se tocó `ENTENDIDO`: esa semana
- * ya no vuelve.
+ * Si Hoy muestra la tarjeta de ánimo bajo sostenido a [profileId]: con [isLowMoodSustained] y una vez
+ * por semana (lunes a domingo). [dismissed] son **todas** las semanas en que se tocó `ENTENDIDO`, no
+ * solo la última: si el reloj vuelve a una semana ya descartada (cambio de zona horaria), no reaparece.
  */
-fun showsLowMoodCard(reviews: Collection<MorningReview>, today: LocalDate, dismissedWeek: LocalDate?): Boolean =
-    dismissedWeek != weekStart(today) && isLowMoodSustained(reviews, today)
+fun showsLowMoodCard(
+    reviews: Collection<MorningReview>,
+    today: LocalDate,
+    profileId: String,
+    dismissed: Collection<LowMoodDismissal>,
+): Boolean = LowMoodDismissal(profileId, weekStart(today)) !in dismissed && isLowMoodSustained(reviews, today)
 
 /**
  * El hábito por el que empezar en modo sereno (D-037): de los que tocan en [date], no están quitados de

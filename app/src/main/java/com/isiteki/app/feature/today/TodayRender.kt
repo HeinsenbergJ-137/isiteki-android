@@ -71,7 +71,7 @@ internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
         date = today,
         header = formatShortDay(today),
         serene = serene,
-        lowMoodCard = profile != null && showsLowMoodCard(j.reviews, today, src.prefs.lowMoodDismissedWeek),
+        lowMoodCard = profile != null && showsLowMoodCard(j.reviews, today, profile.id, src.prefs.lowMoodDismissed),
         streak = progress.streak.current,
         bestStreak = progress.streak.best,
         shieldAvailable = progress.streak.shieldAvailable,

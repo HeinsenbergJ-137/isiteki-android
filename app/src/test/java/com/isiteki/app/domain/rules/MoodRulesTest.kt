@@ -104,11 +104,25 @@ class MoodRulesTest {
     @Test
     fun `la tarjeta sale una vez por semana`() {
         val reviews = lowDays(dec(14), 12)
-        assertThat(showsLowMoodCard(reviews, dec(14), dismissedWeek = null)).isTrue()
+        assertThat(showsLowMoodCard(reviews, dec(14), "p", dismissed = emptySet())).isTrue()
         // ENTENDIDO el lunes 14: no vuelve esa semana; la siguiente sí, si sigue bajo.
-        assertThat(showsLowMoodCard(reviews, dec(14), dismissedWeek = dec(14))).isFalse()
-        assertThat(showsLowMoodCard(reviews + lowDays(dec(20), 6), dec(20), dismissedWeek = dec(14))).isFalse()
-        assertThat(showsLowMoodCard(reviews + lowDays(dec(21), 7), dec(21), dismissedWeek = dec(14))).isTrue()
+        val week14 = setOf(LowMoodDismissal("p", dec(14)))
+        assertThat(showsLowMoodCard(reviews, dec(14), "p", week14)).isFalse()
+        assertThat(showsLowMoodCard(reviews + lowDays(dec(20), 6), dec(20), "p", week14)).isFalse()
+        assertThat(showsLowMoodCard(reviews + lowDays(dec(21), 7), dec(21), "p", week14)).isTrue()
+        // Lo descartado por otro perfil no cuenta.
+        assertThat(showsLowMoodCard(reviews, dec(14), "otro", week14)).isTrue()
+    }
+
+    @Test
+    fun `una semana ya descartada no vuelve aunque el reloj regrese a ella`() {
+        // ENTENDIDO el domingo 13 y otra vez el lunes 14; un cambio de zona horaria vuelve al domingo.
+        val reviews = lowDays(dec(14), 12)
+        val dismissed = setOf(LowMoodDismissal("p", dec(7)), LowMoodDismissal("p", dec(14)))
+        assertThat(showsLowMoodCard(reviews, dec(13), "p", dismissed)).isFalse()
+        assertThat(showsLowMoodCard(reviews, dec(14), "p", dismissed)).isFalse()
+        // Guardando solo el último lunes, el domingo reaparecería.
+        assertThat(showsLowMoodCard(reviews, dec(13), "p", setOf(LowMoodDismissal("p", dec(14))))).isTrue()
     }
 
     // ---- Por dónde empezar en modo sereno ----
