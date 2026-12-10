@@ -31,6 +31,7 @@ class RoomHabitLogRepository(
     private val planDao: HabitDayPlanDao,
     private val tx: TransactionRunner,
     private val dates: DateProvider,
+    private val milestones: MilestoneLedger,
 ) : HabitLogRepository {
 
     override fun observeLogs(): Flow<List<HabitLog>> =
@@ -52,11 +53,15 @@ class RoomHabitLogRepository(
             // Hoy o ayer abierto (D-016), comprobado con el reloj dentro de la transacción...
             val check = checkLog(item, date, dates.currentDate(), reviewed)
             if (check != LogCheck.OK) return@inTransaction DoneResult.Rejected(check)
+            // Hitos antes y después de escribir, en la misma transacción (D-034): la siembra va antes
+            // del registro y lo nuevo al final es solo lo que cruzó este registro.
+            milestones.update()
             val created = writeLog(logDao, planDao, item, date, done, fromReview = false, now = dates.nowMillis())
             // ...y otra vez al terminar: si la ventana de [date] se cerró a mitad de la escritura
             // (corrección de ayer empezada a las 23:59:59), se deshace todo.
             val after = checkLog(item, date, dates.currentDate(), reviewed)
             if (after != LogCheck.OK) throw WindowClosed(after)
+            milestones.update()
             created?.let { DoneResult.Created(it) } ?: DoneResult.AlreadyDone
         }
     } catch (e: WindowClosed) {

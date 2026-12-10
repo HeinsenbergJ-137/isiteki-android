@@ -225,6 +225,10 @@ class MigrationTest {
             val duplicate = runCatching { db.execSQL("INSERT INTO milestones VALUES ('STREAK|7', 'STREAK', 7, NULL, '2026-12-09', 1)") }
             assertThat(duplicate.isFailure).isTrue()
             assertThat(texts(db, "SELECT achieved_on || '|' || celebrated FROM milestones")).containsExactly("2026-12-08|0")
+            // milestone_seeds (local) empieza vacía: el primer perfil se siembra en la app, no en SQL.
+            assertThat(texts(db, "SELECT profile_id FROM milestone_seeds")).isEmpty()
+            db.execSQL("INSERT INTO milestone_seeds VALUES ('p1')")
+            assertThat(runCatching { db.execSQL("INSERT INTO milestone_seeds VALUES ('p1')") }.isFailure).isTrue()
         }
     }
 

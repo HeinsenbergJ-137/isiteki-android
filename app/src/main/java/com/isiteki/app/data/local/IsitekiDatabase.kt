@@ -19,6 +19,7 @@ import androidx.room.withTransaction
         MonthPlanEntity::class,
         DayNoteEntity::class,
         MilestoneEntity::class,
+        MilestoneSeedEntity::class,
     ],
     version = IsitekiDatabase.VERSION,
     exportSchema = true,

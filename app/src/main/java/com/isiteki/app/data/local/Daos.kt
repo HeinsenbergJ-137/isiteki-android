@@ -70,6 +70,9 @@ interface HabitLogDao {
     @Query("SELECT * FROM habit_logs WHERE is_deleted = 0 ORDER BY local_date")
     fun observeActive(): Flow<List<HabitLogEntity>>
 
+    @Query("SELECT * FROM habit_logs WHERE is_deleted = 0 ORDER BY local_date")
+    suspend fun getActive(): List<HabitLogEntity>
+
     @Query("SELECT * FROM habit_logs WHERE local_date = :date AND is_deleted = 0")
     suspend fun getActiveOn(date: LocalDate): List<HabitLogEntity>
 
@@ -99,6 +102,9 @@ interface HabitDayPlanDao {
 interface MorningReviewDao {
     @Query("SELECT * FROM morning_reviews WHERE is_deleted = 0 ORDER BY local_date")
     fun observeAll(): Flow<List<MorningReviewEntity>>
+
+    @Query("SELECT * FROM morning_reviews WHERE is_deleted = 0 ORDER BY local_date")
+    suspend fun getAll(): List<MorningReviewEntity>
 
     @Query("SELECT * FROM morning_reviews WHERE profile_id = :profileId AND local_date = :date")
     suspend fun find(profileId: String, date: LocalDate): MorningReviewEntity?
@@ -157,10 +163,20 @@ interface MilestoneDao {
     @Query("SELECT * FROM milestones ORDER BY achieved_on, id")
     suspend fun getAll(): List<MilestoneEntity>
 
-    /** Los que ya existen se ignoran: nunca se pisa `celebrated` ni la fecha del primero. */
-    @Insert(onConflict = OnConflictStrategy.IGNORE)
-    suspend fun insertNew(milestones: List<MilestoneEntity>)
+    /**
+     * Escribe las filas que decide `milestonesToStore`: hitos nuevos o uno ya guardado con su primer
+     * día adelantado (conserva `celebrated`). Siempre dentro de la transacción que las calculó.
+     */
+    @Upsert
+    suspend fun upsert(milestones: List<MilestoneEntity>)
 
     @Query("UPDATE milestones SET celebrated = 1 WHERE id = :id")
     suspend fun markCelebrated(id: String)
+
+    /** Si lo ya alcanzado por [profileId] está sembrado (D-034). */
+    @Query("SELECT EXISTS(SELECT 1 FROM milestone_seeds WHERE profile_id = :profileId)")
+    suspend fun isSeeded(profileId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun markSeeded(seed: MilestoneSeedEntity)
 }

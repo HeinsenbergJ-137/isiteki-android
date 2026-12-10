@@ -127,7 +127,7 @@ private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData)
         // Hijas antes que padres, por las claves foráneas.
         listOf(
             "habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self",
-            "month_plans", "day_notes", "milestones",
+            "month_plans", "day_notes", "milestones", "milestone_seeds",
         )
             .forEach { database.openHelper.writableDatabase.execSQL("DELETE FROM `$it`") }
         val profile = data.profile ?: return@inTransaction

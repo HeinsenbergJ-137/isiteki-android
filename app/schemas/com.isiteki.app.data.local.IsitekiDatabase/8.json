@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 8,
-    "identityHash": "e6e3b5d01cab1ca43d2c0bf345c841b0",
+    "identityHash": "23204d300ebfd3964bc74164b317d648",
     "entities": [
       {
         "tableName": "profiles",
@@ -878,11 +878,29 @@
             "id"
           ]
         }
+      },
+      {
+        "tableName": "milestone_seeds",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`profile_id` TEXT NOT NULL, PRIMARY KEY(`profile_id`))",
+        "fields": [
+          {
+            "fieldPath": "profileId",
+            "columnName": "profile_id",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "profile_id"
+          ]
+        }
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'e6e3b5d01cab1ca43d2c0bf345c841b0')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '23204d300ebfd3964bc74164b317d648')"
     ]
   }
 }

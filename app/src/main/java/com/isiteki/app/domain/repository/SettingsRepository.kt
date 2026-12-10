@@ -17,8 +17,6 @@ import kotlinx.datetime.LocalTime
  * @property soundsEnabled sonidos al marcar (D-030). Activados por defecto.
  * @property habitAlarmsEnabled avisos a la hora de cada hábito (D-029). Activados por defecto.
  * @property plannedDates días con el plan confirmado (como mucho hoy y mañana, D-028).
- * @property milestonesSeededFor perfil para el que ya se guardaron, sin mostrarse, los hitos que
- * tenía al llegar la Fase 8 (D-034). Otro perfil (nuevo, reiniciado o de un escenario) se siembra otra vez.
  * @property lowMoodDismissedWeek lunes de la semana en que se tocó `ENTENDIDO` en la tarjeta de ánimo
  * bajo sostenido (D-037): esa semana no vuelve.
  */
@@ -32,7 +30,6 @@ data class LocalSettings(
     val soundsEnabled: Boolean = true,
     val habitAlarmsEnabled: Boolean = true,
     val plannedDates: Set<LocalDate> = emptySet(),
-    val milestonesSeededFor: String? = null,
     val lowMoodDismissedWeek: LocalDate? = null,
 )
 
@@ -60,9 +57,6 @@ interface SettingsRepository {
      * pasados y como mucho recuerda 2), en una sola escritura.
      */
     suspend fun markDayPlanned(date: LocalDate, today: LocalDate)
-
-    /** Los hitos ya alcanzados de [profileId] están guardados sin mostrarse (D-034). */
-    suspend fun markMilestonesSeeded(profileId: String)
 
     /** `ENTENDIDO` en la tarjeta de ánimo bajo: no vuelve en la semana que empieza en [weekStart] (D-037). */
     suspend fun dismissLowMoodCard(weekStart: LocalDate)

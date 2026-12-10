@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
@@ -75,6 +76,7 @@ class RoomContractTest {
         db.dayNoteDao(),
         tx,
         dates,
+        MilestoneLedger(db.profileDao(), db.habitDao(), db.habitScheduleDao(), db.habitLogDao(), reviewDao, db.milestoneDao(), dates),
     )
 
     private val input = OnboardingInput(

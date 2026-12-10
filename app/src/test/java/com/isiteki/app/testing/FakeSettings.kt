@@ -51,10 +51,6 @@ class FakeSettings(initial: LocalSettings = LocalSettings()) : SettingsRepositor
         value.value = value.value.copy(plannedDates = plannedDatesAfter(value.value.plannedDates, date, today))
     }
 
-    override suspend fun markMilestonesSeeded(profileId: String) {
-        value.value = value.value.copy(milestonesSeededFor = profileId)
-    }
-
     override suspend fun dismissLowMoodCard(weekStart: LocalDate) {
         value.value = value.value.copy(lowMoodDismissedWeek = weekStart)
     }

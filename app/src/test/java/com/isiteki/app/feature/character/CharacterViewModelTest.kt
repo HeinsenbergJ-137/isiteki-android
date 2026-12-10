@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.character
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.data.local.MilestoneEntity
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.Milestone
@@ -121,14 +122,12 @@ class CharacterViewModelTest {
     @Test
     fun `HITOS lista solo los celebrados, del mas reciente al mas antiguo, con su fecha`() = runTest(dispatcher) {
         onboard()
-        val profileId = db.profiles.value.keys.single()
-        repos.milestone.record(
-            profileId,
+        db.milestoneDao.upsert(
             listOf(
                 Milestone(MilestoneType.STREAK, 7, null, dec(7), celebrated = true),
                 Milestone(MilestoneType.AREA_LEVEL, 2, Area.BODY, dec(3), celebrated = true),
                 Milestone(MilestoneType.GLOBAL_LEVEL, 2, null, dec(8), celebrated = false),
-            ),
+            ).map(MilestoneEntity::of),
         )
         val vm = viewModel()
         advanceUntilIdle()

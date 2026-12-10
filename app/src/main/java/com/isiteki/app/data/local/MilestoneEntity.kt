@@ -34,3 +34,11 @@ data class MilestoneEntity(
         )
     }
 }
+
+/**
+ * Marca de siembra de los hitos (v8, D-034): lo ya alcanzado por [profileId] está guardado como
+ * celebrado. Vive en Room, no en los ajustes, para escribirse **en la misma transacción** que los hitos
+ * sembrados: nunca hay hitos sembrados sin marca ni marca sin hitos. Local, sin sync.
+ */
+@Entity(tableName = "milestone_seeds")
+data class MilestoneSeedEntity(@PrimaryKey @ColumnInfo(name = "profile_id") val profileId: String)

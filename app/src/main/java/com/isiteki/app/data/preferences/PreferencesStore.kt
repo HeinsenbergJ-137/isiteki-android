@@ -47,7 +47,6 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
             soundsEnabled = prefs[SOUNDS_ENABLED] ?: true,
             habitAlarmsEnabled = prefs[HABIT_ALARMS_ENABLED] ?: true,
             plannedDates = plannedDates(prefs),
-            milestonesSeededFor = prefs[MILESTONES_SEEDED_FOR],
             lowMoodDismissedWeek = prefs[LOW_MOOD_DISMISSED_WEEK]?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
         )
     }
@@ -93,10 +92,6 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
         dataStore.edit { prefs ->
             prefs[PLANNED_DATES] = plannedDatesAfter(plannedDates(prefs), date, today).map { it.toString() }.toSet()
         }
-    }
-
-    override suspend fun markMilestonesSeeded(profileId: String) {
-        dataStore.edit { it[MILESTONES_SEEDED_FOR] = profileId }
     }
 
     override suspend fun dismissLowMoodCard(weekStart: LocalDate) {
@@ -146,7 +141,6 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
         val SOUNDS_ENABLED = booleanPreferencesKey("sounds_enabled")
         val HABIT_ALARMS_ENABLED = booleanPreferencesKey("habit_alarms_enabled")
         val PLANNED_DATES = stringSetPreferencesKey("planned_dates")
-        val MILESTONES_SEEDED_FOR = stringPreferencesKey("milestones_seeded_for")
         val LOW_MOOD_DISMISSED_WEEK = stringPreferencesKey("low_mood_dismissed_week")
     }
 }

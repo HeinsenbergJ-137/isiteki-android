@@ -25,6 +25,7 @@ import com.isiteki.app.domain.rules.reviewId
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.datetime.LocalDate
 
 // Implementación Room. Las reglas las decide `domain`; aquí solo se aplican dentro de
 // transacciones y se traducen a filas con columnas de sync (D-001).
@@ -39,6 +40,7 @@ class RoomMorningReviewRepository(
     private val dayNoteDao: DayNoteDao,
     private val tx: TransactionRunner,
     private val dates: DateProvider,
+    private val milestones: MilestoneLedger,
 ) : MorningReviewRepository {
 
     override fun observeReviews(): Flow<List<MorningReview>> =
@@ -60,18 +62,11 @@ class RoomMorningReviewRepository(
         if (availability != ReviewAvailability.AVAILABLE) {
             return@inTransaction ReviewResult.Rejected(availability)
         }
+        // Hitos antes y después de las correcciones, en la misma transacción (D-034).
+        milestones.update()
 
-        // Qué altas y bajas se aplican lo decide `domain` (planReviewWrites); aquí solo se escriben.
-        val writes = planReviewWrites(
-            changes = reviewCorrections(draft.initiallyDoneHabitIds, draft.doneHabitIds),
-            habits = combineHabits(habitDao.getAll(), scheduleDao.getAll()),
-            activeLogIds = logDao.getActiveOn(draft.target).map { it.habitId }.toSet(),
-            target = draft.target,
-            today = today,
-        )
         val now = dates.nowMillis()
-        writes.toAdd.forEach { writeLog(logDao, planDao, it, draft.target, done = true, fromReview = true, now = now) }
-        writes.toRemove.forEach { writeLog(logDao, planDao, it, draft.target, done = false, fromReview = true, now = now) }
+        applyCorrections(draft, today, now)
 
         reviewDao.upsert(
             MorningReviewEntity(
@@ -87,6 +82,20 @@ class RoomMorningReviewRepository(
         )
         // «Lo mejor del día» vive en `day_notes` (D-031), en la misma transacción.
         writeDayNote(dayNoteDao, draft.target, draft.bestOfDay)
+        milestones.update()
         ReviewResult.Ok
+    }
+
+    /** Altas y bajas de la revisión: qué se aplica lo decide `domain` (planReviewWrites); aquí solo se escribe. */
+    private suspend fun applyCorrections(draft: ReviewDraft, today: LocalDate, now: Long) {
+        val writes = planReviewWrites(
+            changes = reviewCorrections(draft.initiallyDoneHabitIds, draft.doneHabitIds),
+            habits = combineHabits(habitDao.getAll(), scheduleDao.getAll()),
+            activeLogIds = logDao.getActiveOn(draft.target).map { it.habitId }.toSet(),
+            target = draft.target,
+            today = today,
+        )
+        writes.toAdd.forEach { writeLog(logDao, planDao, it, draft.target, done = true, fromReview = true, now = now) }
+        writes.toRemove.forEach { writeLog(logDao, planDao, it, draft.target, done = false, fromReview = true, now = now) }
     }
 }

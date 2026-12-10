@@ -4,51 +4,35 @@ import com.isiteki.app.domain.model.Milestone
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.MilestoneRepository
-import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.achievedMilestones
 import com.isiteki.app.domain.rules.celebrationQueue
 import com.isiteki.app.domain.rules.computeProgress
-import com.isiteki.app.domain.rules.milestonesToStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.first
 
 /**
- * Hitos de la celebración grande (D-034). Es un caso de uso (ARCHITECTURE.md §3.3): coordina el
- * progreso (`JournalRepository`), la tabla de hitos y la marca de «primera vez» en los ajustes locales,
- * que no caben en una sola transacción.
+ * Hitos de la celebración grande (D-034). Es un caso de uso (ARCHITECTURE.md §3.3): junta el progreso
+ * (`JournalRepository`) y la tabla de hitos para la cola de la pantalla.
  *
- * El contenedor llama a [check] con **cada** emisión del progreso (`AppContainer.startMilestones`): al
- * abrir la app y después de cada registro, venga de Hoy, Mes, la revisión, el `HECHO` de un aviso o el
- * del enfoque, a tiempo o tarde (AYER). Así ningún camino de escritura tiene que acordarse de llamarlo.
- * Si el proceso muere antes de comprobar un registro hecho desde una notificación, la comprobación al
- * abrir la app lo encuentra con su día real.
+ * Quién guarda los hitos: **cada escritura de progreso** (registro desde Hoy, Mes, el `HECHO` de un aviso
+ * o del enfoque, y la revisión) los evalúa dentro de su propia transacción, antes y después de escribir
+ * (`MilestoneLedger`). Además, el contenedor llama a [check] con cada emisión del progreso
+ * (`AppContainer.startMilestones`) para lo que no viene de una escritura: la primera apertura tras la
+ * v8, un perfil nuevo o un escenario, y un día que llega con registros de fecha futura (D-011). [check]
+ * no usa la emisión: relee todo en una transacción, así que cancelarla a mitad no deja nada a medias.
  */
 class CheckMilestones(
     private val journal: JournalRepository,
     private val milestones: MilestoneRepository,
-    private val settings: SettingsRepository,
 ) {
-    /** El progreso que se vigila: [check] con cada emisión. */
+    /** El progreso que se vigila: [check] con cada emisión (solo como aviso de que algo cambió). */
     fun inputs(): Flow<Journal> = journal.observe()
 
-    /**
-     * Guarda los hitos nuevos de [j]. La **primera vez** para un perfil (la migración a la v8, un perfil
-     * nuevo o un escenario de DEPURACIÓN) guarda todo lo ya alcanzado como celebrado, sin mostrarlo, y
-     * anota el perfil en los ajustes del modo activo. Después, lo nuevo queda pendiente de celebrar.
-     */
-    suspend fun check(j: Journal) {
-        val profile = j.profile ?: return
-        val seeded = settings.observe().first().milestonesSeededFor == profile.id
-        val stored = milestones.getMilestones().map { it.id }.toSet()
-        val toStore = milestonesToStore(achievedIn(j), stored, firstTime = !seeded)
-        if (seeded && toStore.isEmpty()) return
-        val written = milestones.record(profile.id, toStore)
-        if (written && !seeded) settings.markMilestonesSeeded(profile.id)
-    }
+    /** Evalúa y guarda los hitos con los datos de este momento, en una transacción (siembra incluida). */
+    suspend fun check() = milestones.evaluate()
 
-    /** Comprueba ahora con el progreso de este momento. */
-    suspend operator fun invoke() = check(journal.observe().first())
+    /** Comprueba ahora. */
+    suspend operator fun invoke() = check()
 
     /**
      * Cola de celebraciones pendientes, del hito más grande al más pequeño (`celebrationQueue`): la

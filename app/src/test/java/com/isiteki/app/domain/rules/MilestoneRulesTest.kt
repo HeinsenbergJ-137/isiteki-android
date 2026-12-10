@@ -105,7 +105,7 @@ class MilestoneRulesTest {
     fun `la primera vez todo lo ya alcanzado se guarda celebrado y no se muestra`() {
         val logs = daily(NOV30, 10, minutes = 60)
         val list = achieved(logs, dec(9))
-        val stored = milestonesToStore(list, storedIds = emptySet(), firstTime = true)
+        val stored = milestonesToStore(list, stored = emptyList(), firstTime = true)
         assertThat(stored).isNotEmpty()
         assertThat(stored.all { it.celebrated }).isTrue()
         assertThat(celebrationQueue(stored, ids(list).toSet())).isEmpty()
@@ -114,13 +114,13 @@ class MilestoneRulesTest {
     @Test
     fun `despues de sembrar solo lo nuevo se guarda sin celebrar y un hito no se repite`() {
         val logs = daily(NOV30, 6)
-        val seeded = milestonesToStore(achieved(logs, dec(5)), emptySet(), firstTime = true)
+        val seeded = milestonesToStore(achieved(logs, dec(5)), emptyList(), firstTime = true)
         val now = achieved(logs + log(dec(6), 30), dec(6))
-        val fresh = milestonesToStore(now, ids(seeded).toSet(), firstTime = false)
+        val fresh = milestonesToStore(now, seeded, firstTime = false)
         assertThat(fresh).containsExactly(Milestone(MilestoneType.STREAK, 7, null, dec(6)))
         // Celebrado, desmarcado y vuelto a marcar: ya está guardado, no sale otra vez.
         val celebrated = seeded + fresh.map { it.copy(celebrated = true) }
-        assertThat(milestonesToStore(now, ids(celebrated).toSet(), firstTime = false)).isEmpty()
+        assertThat(milestonesToStore(now, celebrated, firstTime = false)).isEmpty()
         assertThat(celebrationQueue(celebrated, ids(now).toSet())).isEmpty()
     }
 
@@ -131,8 +131,35 @@ class MilestoneRulesTest {
             Milestone(MilestoneType.AREA_LEVEL, 3, Area.BODY, dec(1)),
             Milestone(MilestoneType.AREA_LEVEL, 2, Area.MIND, dec(1)),
         )
-        val stored = milestonesToStore(now, emptySet(), firstTime = false)
+        val stored = milestonesToStore(now, emptyList(), firstTime = false)
         assertThat(stored.filter { !it.celebrated }.map { it.id }).containsExactly("AREA_LEVEL|3|BODY", "AREA_LEVEL|2|MIND")
+    }
+
+    @Test
+    fun `un nivel ya guardado no se suprime por otro nuevo de una evaluacion posterior`() {
+        // El 2 de Cuerpo llegó en una operación y está guardado sin ver; el 3 llega en otra.
+        val level2 = Milestone(MilestoneType.AREA_LEVEL, 2, Area.BODY, dec(1))
+        val level3 = Milestone(MilestoneType.AREA_LEVEL, 3, Area.BODY, dec(3))
+        val stored = milestonesToStore(listOf(level2, level3), listOf(level2), firstTime = false)
+        assertThat(stored).containsExactly(level3)
+        assertThat(ids(celebrationQueue(listOf(level2) + stored, setOf(level2.id, level3.id))))
+            .containsExactly("AREA_LEVEL|3|BODY", "AREA_LEVEL|2|BODY").inOrder()
+    }
+
+    @Test
+    fun `un primer cruce anterior adelanta la fecha y conserva celebrated`() {
+        val saved = Milestone(MilestoneType.AREA_LEVEL, 2, Area.BODY, dec(2), celebrated = true)
+        val earlier = saved.copy(achievedOn = dec(1), celebrated = false)
+        assertThat(milestonesToStore(listOf(earlier), listOf(saved), firstTime = false))
+            .containsExactly(saved.copy(achievedOn = dec(1)))
+        // Nunca se atrasa: un cruce recalculado posterior no cambia nada.
+        assertThat(milestonesToStore(listOf(saved.copy(achievedOn = dec(5))), listOf(saved), firstTime = false)).isEmpty()
+        // Con logs: 4 h el 1 y 1 h el 2 dan el nivel 2 el 2; 1 h más el 1 lo adelanta al 1.
+        val logs = listOf(log(dec(1), 240, id = "a"), log(dec(2), 60, id = "b"))
+        val stored = milestonesToStore(achieved(logs, dec(2)), emptyList(), firstTime = false)
+        assertThat(stored.single { it.id == saved.id }.achievedOn).isEqualTo(dec(2))
+        val late = milestonesToStore(achieved(logs + log(dec(1), 60, id = "b"), dec(2)), stored, firstTime = false)
+        assertThat(late.single { it.id == saved.id }.achievedOn).isEqualTo(dec(1))
     }
 
     // ---- Cola ----

@@ -81,7 +81,7 @@ class ScenariosTest {
         val train = data.habits.indexOfFirst { it.habit.area == Area.BODY }
         val after = data.withLog(train)
         val now = achievedMilestones(after.logs, progress(after).streak, tuesday)
-        val stored = seeded + milestonesToStore(now, seeded.map { it.id }.toSet(), firstTime = false)
+        val stored = seeded + milestonesToStore(now, seeded, firstTime = false)
         assertThat(celebrationQueue(stored, now.map { it.id }.toSet()).map { it.id })
             .containsExactly("STREAK|7", "AREA_LEVEL|2|BODY").inOrder()
         assertThat(progress(after).areas.getValue(Area.BODY).level).isEqualTo(2)

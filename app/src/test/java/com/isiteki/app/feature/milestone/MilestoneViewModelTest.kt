@@ -45,7 +45,7 @@ class MilestoneViewModelTest {
     private val settings = FakeSettings()
     private val sounds = FakeSoundPlayer()
     private val tools = FakeDebugTools()
-    private val check = CheckMilestones(repos.journal, repos.milestone, settings)
+    private val check = CheckMilestones(repos.journal, repos.milestone)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
