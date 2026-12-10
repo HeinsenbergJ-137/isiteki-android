@@ -36,3 +36,23 @@ Los 7 hallazgos están corregidos en `feat/fase8-personaje`, cada uno con su tes
 | 7 | **BAJA** · el test de tono solo cubría rachas | `ToneRulesTest` genera título y detalle de **cada** `MilestoneType` (niveles globales, niveles de cada área, rachas y DOMINIO de cada área) con un `when` exhaustivo. | `cfdeb27` | `ToneRulesTest`: `ninguna plantilla culpa ni compara con otra persona`, `el test de tono cubre todos los tipos de hito` |
 
 **Verificación.** `ktlintFormat ktlintCheck testDebugUnitTest assembleDebug lintDebug compileDebugAndroidTestKotlin` en verde. Los instrumentados (`MigrationTest`, `RoomContractTest`) compilan, pero no se ejecutaron: sin móvil conectado.
+
+---
+
+## Segunda pasada (2026-12-09)
+
+Codex (`gpt-6.2-astra`, esfuerzo alto, solo lectura) sobre `e93db98..5ebd619`.
+
+**Dictamen.** Las dos carreras de severidad alta (nº 1 y 2) están corregidas: el libro lee y escribe dentro de la transacción de Room y la siembra precede al primer `HECHO`, también desde una notificación. De los siete hallazgos cierra seis (1, 2, 4, 6 y 7 corregidos; el 5, corregido en la celebración); el nº 3 queda **parcial**: con registros futuros que pasan a contar (D-011), `check()` descubre dos niveles juntos y guardaba el menor como celebrado. Pide además revalidar la medianoche antes de aprobar el núcleo, sembrar los escenarios de DEPURACIÓN con su propio hoy y reducir las señales del observador. Verificó en SQLite que `MIGRATION_7_8` da las 100 columnas de la v8 exportada; una base creada por la v8 preliminar no migraría (nunca se instaló en ningún dispositivo: sin acción, anotado en D-034).
+
+### Correcciones
+
+| # | Hallazgo | Corrección | Commit | Tests |
+|---|---|---|---|---|
+| 3 | **MEDIA** · (resto) dos niveles descubiertos por fecha se guardaban como «de golpe» | `milestonesToStore` solo suprime el menor con `collapseLevels`, que pasa `MilestoneLedger.update(today, afterWrite = true)` en la evaluación **posterior** a un registro o una revisión. `check()` al abrir la app y la evaluación previa a una escritura conservan todos los cruces. | `13abc0e` | `MilestoneRulesTest`: `una reevaluacion por fecha conserva los dos niveles aunque lleguen juntos`, `dos niveles de golpe solo celebran el mayor`; `CheckMilestonesTest`: `registros futuros que pasan a contar celebran los dos niveles que cruzaron`, `un registro que descubre registros futuros ya contados conserva los dos niveles` |
+| — | **MEDIA** · medianoche entre la última validación y el segundo recorrido | `RoomHabitLogRepository` y `RoomMorningReviewRepository` leen el reloj una vez (`today`) para validar, evaluar los hitos dos veces y escribir; `checkLog` o `reviewAvailability` se revalida con el reloj como **última operación** antes de confirmar, y si la ventana se cerró se deshace todo (hitos incluidos). | `13abc0e` | `MidnightWriteTest`: `un registro de ayer se deshace entero si la medianoche cae entre dos pasos`, `una revision de ayer se deshace entera si la medianoche cae entre dos pasos` (exactamente 2 lecturas del reloj; la medianoche tras cualquier lectura salvo la última lo deshace) |
+| 5 | **BAJA** · (resto) Personaje redondeaba las horas hechas al más cercano | `CharacterRender` usa `formatHoursDone` en `TUS HORAS`, la fila de cada área, `Hacia tu yo futuro`, las horas por hábito y `Últimos 30 días`. | `c6fdddf` | `CharacterViewModelTest`: `las horas invertidas se redondean hacia abajo como en la celebracion` |
+| — | **MEDIA** · un escenario se sembraba con la fecha simulada anterior | La escritura de filas pasa a `ScenarioWriter.kt` (`insertScenario`), que siembra con `MilestoneLedger.update(data.today, afterWrite = false)` dentro de la transacción de `writeScenario`, antes de publicar la fecha simulada. | `ed1514c` | `ScenarioWriterTest`: `a punto de subir cargado desde otra fecha no celebra lo que trae y si el siguiente registro`, `un escenario vacio no siembra nada` |
+| — | **BAJA** · el observador reevaluaba al editar «Lo mejor del día» | `CheckMilestones.inputs()` descarta las notas y emite solo si cambian día, perfil, hábitos, registros o revisiones (`distinctUntilChanged`). | `086537e` | `CheckMilestonesTest`: `editar lo mejor del dia no vuelve a evaluar los hitos` |
+
+**Verificación.** `ktlintFormat ktlintCheck testDebugUnitTest assembleDebug lintDebug compileDebugAndroidTestKotlin` en verde. Los instrumentados compilan, pero no se ejecutaron: sin móvil conectado.
