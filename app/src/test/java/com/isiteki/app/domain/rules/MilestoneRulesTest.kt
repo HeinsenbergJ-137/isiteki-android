@@ -178,4 +178,18 @@ class MilestoneRulesTest {
         assertThat(text(MilestoneType.MASTERY, 1000, Area.MIND))
             .isEqualTo(MilestoneText("DOMINIO · MENTE", "1.000 horas. Esto ya es parte de ti."))
     }
+
+    @Test
+    fun `las horas hechas se redondean hacia abajo y las que faltan hacia arriba`() {
+        fun text(type: MilestoneType, value: Int, area: Area? = null, total: Long = 0, areaMinutes: Long = 0) =
+            milestoneText(Milestone(type, value, area, dec(9)), total, areaMinutes).detail
+        // 20 h 35 min: nivel global 2 con 20 horas, nunca 21.
+        assertThat(text(MilestoneType.GLOBAL_LEVEL, 2, total = 20 * 60L + 35)).isEqualTo("20 horas invertidas en tu vida.")
+        // Cuerpo con 14 h 50 min (nivel 2): 14 h hechas y faltan 10 min, que suben a 0,2 h.
+        assertThat(text(MilestoneType.AREA_LEVEL, 2, Area.BODY, areaMinutes = 14 * 60L + 50))
+            .isEqualTo("14 h. Te faltan 0,2 h para el 3.")
+        // Por debajo de 10 h, con un decimal hacia abajo: 5 h 59 min es 5,9 h.
+        assertThat(text(MilestoneType.AREA_LEVEL, 2, Area.BODY, areaMinutes = 5 * 60L + 59))
+            .isEqualTo("5,9 h. Te faltan 9,1 h para el 3.")
+    }
 }

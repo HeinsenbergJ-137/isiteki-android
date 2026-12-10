@@ -123,6 +123,18 @@ class TimeRulesTest {
     }
 
     @Test
+    fun `horas hechas redondean hacia abajo`() {
+        assertThat(formatHoursDone(0)).isEqualTo("0 h")
+        assertThat(formatHoursDone(5)).isEqualTo("0 h")
+        assertThat(formatHoursDone(59)).isEqualTo("0,9 h")
+        assertThat(formatHoursDone(150)).isEqualTo("2,5 h")
+        assertThat(formatHoursDone(599)).isEqualTo("9,9 h")
+        assertThat(formatHoursDone(600)).isEqualTo("10 h")
+        assertThat(formatHoursDone(20 * 60 + 35)).isEqualTo("20 h")
+        assertThat(formatHoursDone(42 * 60 + 59)).isEqualTo("42 h")
+    }
+
+    @Test
     fun `horas que faltan redondean hacia arriba`() {
         assertThat(formatHoursLeft(1)).isEqualTo("0,1 h")
         assertThat(formatHoursLeft(61)).isEqualTo("1,1 h")

@@ -126,6 +126,9 @@ data class MilestoneText(val title: String, val detail: String)
  * `NIVEL 8` / `186 horas invertidas en tu vida.` · `CUERPO · NIVEL 5` / `50 h. Te faltan 25 h para el 6.` ·
  * `30 DÍAS` / `Un mes sin romper la cadena.` · `DOMINIO · MENTE` / `1.000 horas. Esto ya es parte de ti.`
  *
+ * Las horas hechas se redondean hacia abajo ([formatHoursDone]) y las que faltan hacia arriba
+ * ([formatHoursLeft]): nunca se anuncia una hora que aún no tienes.
+ *
  * @param totalMinutes todas las horas ganadas (nivel global).
  * @param areaMinutes horas ganadas del área de [m] (nivel de área).
  */
@@ -133,12 +136,12 @@ fun milestoneText(m: Milestone, totalMinutes: Long, areaMinutes: Long): Mileston
     val areaName = m.area?.displayName?.uppercase().orEmpty()
     return when (m.type) {
         MilestoneType.GLOBAL_LEVEL ->
-            MilestoneText("NIVEL ${m.value}", "${formatHours(totalMinutes).removeSuffix(" h")} horas invertidas en tu vida.")
+            MilestoneText("NIVEL ${m.value}", "${formatHoursDone(totalMinutes).removeSuffix(" h")} horas invertidas en tu vida.")
         MilestoneType.AREA_LEVEL -> {
             val left = (LevelCurve.AREA.minutesToReach(m.value + 1) - areaMinutes).coerceAtLeast(0)
             MilestoneText(
                 "$areaName · NIVEL ${m.value}",
-                "${formatHours(areaMinutes)}. Te faltan ${formatHoursLeft(left)} para el ${m.value + 1}.",
+                "${formatHoursDone(areaMinutes)}. Te faltan ${formatHoursLeft(left)} para el ${m.value + 1}.",
             )
         }
         MilestoneType.STREAK -> MilestoneText("${m.value} DÍAS", streakMilestoneDetail(m.value))
