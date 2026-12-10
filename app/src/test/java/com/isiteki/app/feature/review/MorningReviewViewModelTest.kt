@@ -4,6 +4,8 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
+import com.isiteki.app.domain.repository.ReviewDraft
+import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
@@ -85,6 +87,7 @@ class MorningReviewViewModelTest {
         vm.setSleep(7f)
         vm.adjustSleep(0.5f)
         vm.setMoment("Cena\ncon amigos")
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
 
@@ -92,6 +95,7 @@ class MorningReviewViewModelTest {
         assertThat(db.activeLogs()).isEmpty()
         val saved = repos.review.observeReviews().first().single()
         assertThat(saved.sleepHours).isEqualTo(7.5f)
+        assertThat(saved.mood).isEqualTo(3)
         assertThat(repos.dayNote.observeNotes().first().single().bestOfDay).isEqualTo("Cena con amigos")
     }
 
@@ -132,6 +136,7 @@ class MorningReviewViewModelTest {
         val vm = review()
         collect(vm.state)
         advanceUntilIdle()
+        vm.setMood(3)
         vm.confirm()
         vm.confirm()
         advanceUntilIdle()
@@ -164,6 +169,7 @@ class MorningReviewViewModelTest {
         assertThat(vm.state.value.moment).isEqualTo("x".repeat(79) + emoji)
         vm.setMoment("Cena con ") // escribir un espacio al final sigue siendo posible
         assertThat(vm.state.value.moment).isEqualTo("Cena con ")
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
         assertThat(repos.dayNote.observeNotes().first().single().bestOfDay).isEqualTo("Cena con")
@@ -177,6 +183,7 @@ class MorningReviewViewModelTest {
         collect(vm.state)
         advanceUntilIdle()
         assertThat(vm.state.value.planNext).isNull()
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
         assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
@@ -191,9 +198,86 @@ class MorningReviewViewModelTest {
         val vm = review()
         collect(vm.state)
         advanceUntilIdle()
+        vm.setMood(3)
         vm.confirm()
         advanceUntilIdle()
         assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
         assertThat(vm.state.value.planNext).isNull()
+    }
+
+    @Test
+    fun `sin animo no se confirma`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EDITING)
+        assertThat(vm.state.value.mood).isNull()
+        assertThat(vm.state.value.canConfirm).isFalse()
+
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.EDITING)
+        assertThat(db.reviews.value).isEmpty()
+
+        // Un ánimo fuera de 1 a 5 no se acepta; uno válido sí, y otro lo cambia.
+        vm.setMood(0)
+        assertThat(vm.state.value.canConfirm).isFalse()
+        vm.setMood(2)
+        vm.setMood(1)
+        assertThat(vm.state.value.mood).isEqualTo(1)
+        assertThat(vm.state.value.canConfirm).isTrue()
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.phase).isEqualTo(ReviewPhase.CONFIRMED)
+        assertThat(repos.review.observeReviews().first().single().mood).isEqualTo(1)
+    }
+
+    // ---- Línea tras la revisión (D-036) ----
+
+    @Test
+    fun `si ayer conto la linea lo dice con sus minutos`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.log.setDone(id, dec(6), done = true)
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        assertThat(vm.state.value.afterLine).isNull()
+
+        vm.setMood(4)
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.afterLine).isEqualTo("Ayer contó. +30 min.")
+    }
+
+    @Test
+    fun `el lunes tras una semana gris el modo duro lo dice`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.setMood(3)
+        vm.confirm()
+        advanceUntilIdle()
+        // El lunes 7, la semana del domingo 6 (sin registros) no contó; sin nacimiento, `Empieza otra.`
+        assertThat(vm.state.value.afterLine).isEqualTo("Semana gris. Empieza otra.")
+    }
+
+    @Test
+    fun `con dos animos bajos seguidos la linea es serena`() = runTest(dispatcher) {
+        onboard()
+        dates.set(dec(7))
+        assertThat(repos.review.confirm(ReviewDraft(dec(6), emptySet(), emptySet(), null, "", mood = 1))).isEqualTo(ReviewResult.Ok)
+        dates.set(dec(8))
+        val vm = review()
+        collect(vm.state)
+        advanceUntilIdle()
+        vm.setMood(2)
+        vm.confirm()
+        advanceUntilIdle()
+        assertThat(vm.state.value.afterLine).isEqualTo("Ayer fue ayer. Hoy, uno pequeño.")
     }
 }

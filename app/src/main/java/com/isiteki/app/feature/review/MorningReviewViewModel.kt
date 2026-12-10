@@ -13,13 +13,19 @@ import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.ReviewAvailability
+import com.isiteki.app.domain.rules.afterReview
+import com.isiteki.app.domain.rules.afterReviewLine
+import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.dueOn
+import com.isiteki.app.domain.rules.isSerene
+import com.isiteki.app.domain.rules.isValidMood
 import com.isiteki.app.domain.rules.limitBestOfDay
 import com.isiteki.app.domain.rules.needsPlan
 import com.isiteki.app.domain.rules.normalizeSleepHours
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.reviewItems
+import com.isiteki.app.domain.rules.toneFor
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.ui.formatDay
@@ -65,12 +71,19 @@ data class ReviewUiState(
     val sleepHours: Float? = null,
     val sleepLabel: String = formatSleep(null),
     val moment: String = "",
+    /** Ánimo elegido (1 a 5) o `null`: sin él no se confirma (D-035). */
+    val mood: Int? = null,
     val error: String? = null,
     /** Confirmada y hoy sin planificar: se pasa al plan de este día (revisión → plan, D-028). */
     val planNext: LocalDate? = null,
+    /** `[ SISTEMA ] Ayer contó. +2 h 10 min.` durante 3 s tras confirmar (D-036); `null` si no hay. */
+    val afterLine: String? = null,
 ) {
-    val canConfirm: Boolean get() = phase == ReviewPhase.EDITING
+    val canConfirm: Boolean get() = phase == ReviewPhase.EDITING && isValidMood(mood)
 }
+
+/** Cómo terminó la pantalla: fase final, error, plan siguiente y la línea tras confirmar. */
+private data class Ending(val phase: ReviewPhase?, val error: String?, val planNext: LocalDate?, val afterLine: String?)
 
 /** Lo que el usuario está editando. Nada se escribe hasta confirmar. */
 private data class Draft(
@@ -81,6 +94,7 @@ private data class Draft(
     val done: Set<String> = emptySet(),
     val sleep: Float? = null,
     val moment: String = "",
+    val mood: Int? = null,
 )
 
 /**
@@ -91,9 +105,9 @@ private data class Draft(
 class MorningReviewViewModel(
     savedState: SavedStateHandle,
     private val dates: DateProvider,
-    profiles: ProfileRepository,
+    private val profiles: ProfileRepository,
     private val habits: HabitRepository,
-    logs: HabitLogRepository,
+    private val logs: HabitLogRepository,
     private val reviews: MorningReviewRepository,
     private val settings: SettingsRepository,
     notes: DayNoteRepository,
@@ -107,6 +121,7 @@ class MorningReviewViewModel(
     private val outcome = MutableStateFlow<ReviewPhase?>(null)
     private val error = MutableStateFlow<String?>(null)
     private val planNext = MutableStateFlow<LocalDate?>(null)
+    private val afterLine = MutableStateFlow<String?>(null)
 
     init {
         viewModelScope.launch {
@@ -130,8 +145,8 @@ class MorningReviewViewModel(
         profiles.observeProfile(),
         reviews.observeReviews(),
         draft,
-        combine(outcome, error, planNext) { o, e, p -> Triple(o, e, p) },
-    ) { today, profile, allReviews, d, (finalPhase, currentError, next) ->
+        combine(outcome, error, planNext, afterLine, ::Ending),
+    ) { today, profile, allReviews, d, (finalPhase, currentError, next, line) ->
         val availability = profile?.let {
             reviewAvailability(
                 target = target,
@@ -154,8 +169,10 @@ class MorningReviewViewModel(
             sleepHours = d.sleep,
             sleepLabel = formatSleep(d.sleep),
             moment = d.moment,
+            mood = d.mood,
             error = currentError,
             planNext = next,
+            afterLine = line,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ReviewUiState(targetLabel = formatDay(target)))
 
@@ -170,6 +187,9 @@ class MorningReviewViewModel(
 
     fun setMoment(text: String) = editDraft { d -> d.copy(moment = limitBestOfDay(text)) }
 
+    /** `¿Cómo estás hoy?`: un toque elige el ánimo (1 a 5, D-035); otro distinto lo cambia. */
+    fun setMood(mood: Int) = editDraft { d -> if (isValidMood(mood)) d.copy(mood = mood) else d }
+
     fun confirm() {
         // Guarda síncrona: `outcome` cambia antes de lanzar la corrutina, así un doble toque
         // no lanza dos confirmaciones aunque la UI aún no haya publicado SAVING.
@@ -179,7 +199,7 @@ class MorningReviewViewModel(
         error.value = null
         viewModelScope.launch {
             val result = try {
-                reviews.confirm(ReviewDraft(target, d.initialDone, d.done, d.sleep, d.moment))
+                reviews.confirm(ReviewDraft(target, d.initialDone, d.done, d.sleep, d.moment, d.mood))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -188,7 +208,10 @@ class MorningReviewViewModel(
                 error.value = "// NO SE PUDO GUARDAR. NO SE CAMBIÓ NADA. REINTENTA."
                 return@launch
             }
-            if (result == ReviewResult.Ok) planNext.value = todayToPlan()
+            if (result == ReviewResult.Ok) {
+                planNext.value = todayToPlan()
+                afterLine.value = afterReviewText()
+            }
             outcome.value = when (result) {
                 ReviewResult.Ok -> ReviewPhase.CONFIRMED
                 is ReviewResult.Rejected -> when (result.reason) {
@@ -197,6 +220,8 @@ class MorningReviewViewModel(
                     ReviewAvailability.NOT_APPLICABLE, ReviewAvailability.AVAILABLE -> ReviewPhase.NOT_APPLICABLE
                 }
                 ReviewResult.NoProfile -> ReviewPhase.NOT_APPLICABLE
+                // No debería llegar (sin ánimo el botón no se activa): se vuelve a editar.
+                ReviewResult.MissingMood -> null
             }
         }
     }
@@ -206,6 +231,27 @@ class MorningReviewViewModel(
         val today = dates.currentDate()
         val due = dueOn(habits.observeHabits().first(), today)
         return today.takeIf { needsPlan(it, due, settings.observe().first().plannedDates) }
+    }
+
+    /**
+     * Línea de 3 s tras confirmar (D-036), con el tono del momento y lo ya escrito (las correcciones de
+     * la revisión incluidas). Si no se puede calcular, no sale: la revisión ya está guardada.
+     */
+    private suspend fun afterReviewText(): String? = try {
+        val today = dates.currentDate()
+        val profile = profiles.observeProfile().first()
+        val allHabits = habits.observeHabits().first()
+        val allLogs = logs.observeLogs().first()
+        val allReviews = reviews.observeReviews().first()
+        profile?.let {
+            val record = computeProgress(allHabits, allLogs, allReviews, today).streak.best
+            val tone = toneFor(settings.observe().first().hardMode, isSerene(allReviews, today))
+            afterReviewLine(tone, afterReview(it, allHabits, allLogs, target, today, record))
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
     }
 
     private fun editDraft(change: (Draft) -> Draft) {

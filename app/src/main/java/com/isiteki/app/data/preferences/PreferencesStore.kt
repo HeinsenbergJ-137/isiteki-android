@@ -13,6 +13,7 @@ import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.rules.DEFAULT_EVENING_TIME
+import com.isiteki.app.domain.rules.LowMoodDismissal
 import com.isiteki.app.domain.rules.plannedDatesAfter
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -47,6 +48,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
             soundsEnabled = prefs[SOUNDS_ENABLED] ?: true,
             habitAlarmsEnabled = prefs[HABIT_ALARMS_ENABLED] ?: true,
             plannedDates = plannedDates(prefs),
+            lowMoodDismissed = lowMoodDismissed(prefs),
         )
     }
 
@@ -93,6 +95,18 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
         }
     }
 
+    override suspend fun dismissLowMoodCard(profileId: String, weekStart: LocalDate) {
+        // Leer y añadir dentro del mismo `edit`: nunca se pierde una semana ya descartada.
+        dataStore.edit { it[LOW_MOOD_DISMISSED] = it[LOW_MOOD_DISMISSED].orEmpty() + "$profileId|$weekStart" }
+    }
+
+    /** Semanas descartadas, guardadas como `perfil|lunes`; una ilegible se ignora. */
+    private fun lowMoodDismissed(prefs: Preferences): Set<LowMoodDismissal> =
+        prefs[LOW_MOOD_DISMISSED].orEmpty().mapNotNull { entry ->
+            val week = runCatching { LocalDate.parse(entry.substringAfterLast('|')) }.getOrNull()
+            week?.takeIf { '|' in entry }?.let { LowMoodDismissal(entry.substringBeforeLast('|'), it) }
+        }.toSet()
+
     override suspend fun loadDraft(): String? = dataStore.data.first()[ONBOARDING_DRAFT]
 
     override suspend fun saveDraft(encoded: String) {
@@ -136,5 +150,6 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
         val SOUNDS_ENABLED = booleanPreferencesKey("sounds_enabled")
         val HABIT_ALARMS_ENABLED = booleanPreferencesKey("habit_alarms_enabled")
         val PLANNED_DATES = stringSetPreferencesKey("planned_dates")
+        val LOW_MOOD_DISMISSED = stringSetPreferencesKey("low_mood_dismissed_weeks")
     }
 }

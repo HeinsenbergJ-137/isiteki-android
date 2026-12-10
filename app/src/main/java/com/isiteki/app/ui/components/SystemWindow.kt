@@ -162,12 +162,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCornerBrackets(
 data class SystemNoticeUi(val id: Long, val text: String)
 
 /**
- * Aviso de sistema de hasta 2 líneas (el texto entero cabe en un móvil estrecho): baja desde arriba, se queda 2 s y se va solo. No bloquea (no
+ * Aviso de sistema de hasta 2 líneas (el texto entero cabe en un móvil estrecho): baja desde arriba, se queda 2 s
+ * ([visibleMillis]) y se va solo. No bloquea (no
  * captura toques) y no tiene botón de cerrar. Texto: `[ SISTEMA ] Ajuste guardado.`
  * Se coloca encima del contenido, en un `Box` a pantalla completa.
  */
 @Composable
-fun SystemNotice(notice: SystemNoticeUi?, onShown: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun SystemNotice(
+    notice: SystemNoticeUi?,
+    onShown: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    visibleMillis: Long = NOTICE_VISIBLE_MS,
+) {
     var visible by remember { mutableStateOf(false) }
     var text by remember { mutableStateOf("") }
     val still = rememberReduceMotion()
@@ -175,7 +181,7 @@ fun SystemNotice(notice: SystemNoticeUi?, onShown: (Long) -> Unit, modifier: Mod
         val current = notice ?: return@LaunchedEffect
         text = current.text
         visible = true
-        delay(NOTICE_VISIBLE_MS)
+        delay(visibleMillis)
         visible = false
         if (!still) delay(NOTICE_SLIDE_MS.toLong())
         onShown(current.id)

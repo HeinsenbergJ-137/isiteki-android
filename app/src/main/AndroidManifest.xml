@@ -7,6 +7,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Vibración de 3 pulsos de la celebración grande (D-034). -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- «ABRIR AJUSTES» en HONOR/Huawei: pide quitar la optimización de batería de la app. -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Enfoque (D-032): actualización en vivo de la notificación fijada en Android 16+. -->

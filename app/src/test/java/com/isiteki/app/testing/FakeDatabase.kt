@@ -13,6 +13,9 @@ import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.HabitScheduleEntity
 import com.isiteki.app.data.local.HabitWithScheduleRows
+import com.isiteki.app.data.local.MilestoneDao
+import com.isiteki.app.data.local.MilestoneEntity
+import com.isiteki.app.data.local.MilestoneSeedEntity
 import com.isiteki.app.data.local.MonthPlanDao
 import com.isiteki.app.data.local.MonthPlanEntity
 import com.isiteki.app.data.local.MorningReviewDao
@@ -20,11 +23,13 @@ import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileDao
 import com.isiteki.app.data.local.ProfileEntity
 import com.isiteki.app.data.local.TransactionRunner
+import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
 import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
@@ -48,6 +53,8 @@ data class Tables(
     val plans: Map<String, HabitDayPlanEntity> = emptyMap(),
     val monthPlans: Map<YearMonth, MonthPlanEntity> = emptyMap(),
     val dayNotes: Map<LocalDate, DayNoteEntity> = emptyMap(),
+    val milestones: Map<String, MilestoneEntity> = emptyMap(),
+    val milestoneSeeds: Set<String> = emptySet(),
 )
 
 /**
@@ -150,6 +157,33 @@ class FakeDatabase {
 
     fun dayNotes(): Map<LocalDate, DayNoteEntity> = current.dayNotes
 
+    /** Hitos (v8): local, sin sync. `upsert` reemplaza por id, como `@Upsert`. */
+    val milestoneDao = object : MilestoneDao {
+        private fun all(t: Tables) = t.milestones.values.sortedWith(compareBy({ it.achievedOn }, { it.id }))
+        override fun observeAll(): Flow<List<MilestoneEntity>> = published { all(it) }
+        override suspend fun getAll(): List<MilestoneEntity> = all(current)
+        override suspend fun upsert(milestones: List<MilestoneEntity>) {
+            current = current.copy(milestones = current.milestones + milestones.associateBy { it.id })
+        }
+        override suspend fun isSeeded(profileId: String): Boolean = profileId in current.milestoneSeeds
+        override suspend fun markSeeded(seed: MilestoneSeedEntity) {
+            current = current.copy(milestoneSeeds = current.milestoneSeeds + seed.profileId)
+        }
+        override suspend fun markCelebrated(id: String) {
+            val row = current.milestones[id] ?: return
+            current = current.copy(milestones = current.milestones + (id to row.copy(celebrated = true)))
+        }
+    }
+
+    fun milestones(): Map<String, MilestoneEntity> = current.milestones
+
+    fun milestoneSeeds(): Set<String> = current.milestoneSeeds
+
+    /** Vacía hitos y marcas de siembra: los datos quedan como llegan de la v7 (o de un escenario). */
+    fun forgetMilestones() {
+        current = current.copy(milestones = emptyMap(), milestoneSeeds = emptySet())
+    }
+
     fun monthPlans(): Map<YearMonth, MonthPlanEntity> = current.monthPlans
 
     val habitDao = object : HabitDao {
@@ -186,6 +220,7 @@ class FakeDatabase {
     val logDao = object : HabitLogDao {
         override fun observeActive(): Flow<List<HabitLogEntity>> =
             published { t -> t.logs.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
+        override suspend fun getActive() = logs.value.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate }
         override suspend fun getActiveOn(date: LocalDate) =
             logs.value.values.filter { it.localDate == date && !it.sync.isDeleted }
         override suspend fun find(habitId: String, date: LocalDate) =
@@ -213,6 +248,7 @@ class FakeDatabase {
     val reviewDao = object : MorningReviewDao {
         override fun observeAll(): Flow<List<MorningReviewEntity>> =
             published { t -> t.reviews.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate } }
+        override suspend fun getAll() = reviews.value.values.filter { !it.sync.isDeleted }.sortedBy { it.localDate }
         override suspend fun find(profileId: String, date: LocalDate) =
             reviews.value.values.firstOrNull { it.profileId == profileId && it.localDate == date }
         override suspend fun upsert(review: MorningReviewEntity) {
@@ -228,15 +264,21 @@ class FakeDatabase {
 
     fun activeLogs() = logs.value.values.filter { !it.sync.isDeleted }
 
+    /** Libro de hitos sobre estas tablas (D-034). */
+    fun ledger(dates: DateProvider) = MilestoneLedger(profileDao, habitDao, scheduleDao, logDao, reviewDao, milestoneDao, dates)
+
     fun repositories(dates: DateProvider) = Repos(
         profile = RoomProfileRepository(profileDao, habitDao, scheduleDao, futureSelfDao, tx, dates),
         habit = RoomHabitRepository(profileDao, habitDao, scheduleDao, reviewDao, tx, dates),
-        log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
-        review = RoomMorningReviewRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, dayNoteDao, tx, dates),
+        log = RoomHabitLogRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates, ledger(dates)),
+        review = RoomMorningReviewRepository(
+            profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, dayNoteDao, tx, dates, ledger(dates),
+        ),
         journal = RoomJournalRepository(dates, profileDao, habitDao, logDao, reviewDao, dayNoteDao),
         plan = RoomDayPlanRepository(profileDao, habitDao, scheduleDao, logDao, reviewDao, planDao, tx, dates),
         monthPlan = RoomMonthPlanRepository(profileDao, habitDao, scheduleDao, reviewDao, monthPlanDao, tx, dates),
         dayNote = RoomDayNoteRepository(profileDao, reviewDao, dayNoteDao, tx, dates),
+        milestone = RoomMilestoneRepository(milestoneDao, ledger(dates), tx),
     )
 
     data class Repos(
@@ -248,5 +290,6 @@ class FakeDatabase {
         val plan: RoomDayPlanRepository,
         val monthPlan: RoomMonthPlanRepository,
         val dayNote: RoomDayNoteRepository,
+        val milestone: RoomMilestoneRepository,
     )
 }

@@ -195,6 +195,8 @@ data class MorningReviewEntity(
     @ColumnInfo(name = "sleep_hours") val sleepHours: Float?,
     /** Sin uso desde la v7 (D-031): «lo mejor del día» vive en `day_notes`. Se conserva, no se borra. */
     @ColumnInfo(name = "memorable_moment") val memorableMoment: String? = null,
+    /** Ánimo 1 a 5 de la mañana de la revisión (v8, D-035); `null` en las anteriores. Privado: nunca se sube. */
+    val mood: Int? = null,
     @Embedded val sync: SyncColumns,
 )
 
@@ -266,7 +268,7 @@ fun HabitLogEntity.toDomain() = HabitLog(
     createdAtMillis = sync.createdAt,
 )
 
-fun MorningReviewEntity.toDomain() = MorningReview(reviewedDate = localDate, sleepHours = sleepHours)
+fun MorningReviewEntity.toDomain() = MorningReview(reviewedDate = localDate, sleepHours = sleepHours, mood = mood)
 
 /** `@Relation` no filtra ni ordena: se quitan los tombstones y se ordena como hacía la consulta de la tabla. */
 fun HabitWithScheduleRows.toDomain() = HabitWithSchedules(

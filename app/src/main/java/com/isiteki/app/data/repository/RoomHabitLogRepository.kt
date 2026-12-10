@@ -31,6 +31,7 @@ class RoomHabitLogRepository(
     private val planDao: HabitDayPlanDao,
     private val tx: TransactionRunner,
     private val dates: DateProvider,
+    private val milestones: MilestoneLedger,
 ) : HabitLogRepository {
 
     override fun observeLogs(): Flow<List<HabitLog>> =
@@ -44,17 +45,25 @@ class RoomHabitLogRepository(
 
     override suspend fun markDone(habitId: String, date: LocalDate): DoneResult = write(habitId, date, done = true)
 
-    /** Escribe y devuelve [DoneResult.Created] solo si esta llamada creó el registro. */
+    /**
+     * Escribe y devuelve [DoneResult.Created] solo si esta llamada creó el registro. Una sola fecha
+     * (`today`) para validar, evaluar los hitos y escribir; el reloj se vuelve a leer solo al final.
+     */
     private suspend fun write(habitId: String, date: LocalDate, done: Boolean): DoneResult = try {
         tx.inTransaction {
             val item = loadHabit(habitDao, scheduleDao, habitId) ?: return@inTransaction DoneResult.UnknownHabit
             val reviewed = reviewedDates(profileDao, reviewDao, date)
+            val today = dates.currentDate()
             // Hoy o ayer abierto (D-016), comprobado con el reloj dentro de la transacción...
-            val check = checkLog(item, date, dates.currentDate(), reviewed)
+            val check = checkLog(item, date, today, reviewed)
             if (check != LogCheck.OK) return@inTransaction DoneResult.Rejected(check)
+            // Hitos antes (siembra y cambios por fecha, con todos sus cruces) y después de escribir (lo que
+            // cruzó este registro: dos niveles de golpe solo celebran el mayor), con la misma fecha (D-034).
+            milestones.update(today, afterWrite = false)
             val created = writeLog(logDao, planDao, item, date, done, fromReview = false, now = dates.nowMillis())
-            // ...y otra vez al terminar: si la ventana de [date] se cerró a mitad de la escritura
-            // (corrección de ayer empezada a las 23:59:59), se deshace todo.
+            milestones.update(today, afterWrite = true)
+            // ...y otra vez como última operación antes de confirmar: si la ventana de [date] se cerró a
+            // mitad (corrección de ayer empezada a las 23:59:59), se deshace todo, hitos incluidos.
             val after = checkLog(item, date, dates.currentDate(), reviewed)
             if (after != LogCheck.OK) throw WindowClosed(after)
             created?.let { DoneResult.Created(it) } ?: DoneResult.AlreadyDone

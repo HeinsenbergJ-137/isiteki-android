@@ -80,6 +80,7 @@ fun TodayScreen(
             microHaptic = viewModel::onMicroHaptic,
             fullDayShown = viewModel::onFullDayShown,
             dayCountsShown = viewModel::onDayCountsShown,
+            dismissLowMood = viewModel::dismissLowMoodCard,
         ),
         modifier = modifier,
     )
@@ -170,6 +171,8 @@ internal class TodayActions(
     val microHaptic: (Long) -> Unit,
     val fullDayShown: () -> Unit,
     val dayCountsShown: () -> Unit,
+    /** `ENTENDIDO` en la tarjeta de ánimo bajo sostenido (D-037). */
+    val dismissLowMood: () -> Unit = {},
 )
 
 @Composable

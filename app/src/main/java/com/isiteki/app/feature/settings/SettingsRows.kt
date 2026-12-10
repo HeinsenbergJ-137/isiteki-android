@@ -131,3 +131,15 @@ internal fun Label(text: String) {
     )
     Divider()
 }
+
+/** Línea informativa sin toque (p. ej. `Modo sereno activo hasta el jueves`, D-037). */
+@Composable
+internal fun InfoLine(text: String) {
+    Text(
+        text,
+        style = monoStyle(12),
+        color = IsitekiColors.Secondary,
+        modifier = Modifier.padding(horizontal = SideMargin, vertical = Spacing.m),
+    )
+    Divider()
+}

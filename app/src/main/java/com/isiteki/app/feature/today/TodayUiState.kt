@@ -29,6 +29,8 @@ data class HabitRowUi(
     val time: String? = null,
     /** Hoy tiene otra hora que la del hábito: se pinta en blanco. */
     val timeChanged: Boolean = false,
+    /** Modo sereno (D-037): el pendiente más corto va primero con `▸ empieza aquí`. */
+    val startHere: Boolean = false,
 )
 
 /** Hoja «Solo hoy» de un hábito de HOY (D-028): cada cambio se guarda al momento. */
@@ -64,6 +66,10 @@ data class TodayUiState(
     val date: LocalDate? = null,
     /** `MAR 08 DIC`. */
     val header: String = "",
+    /** Modo sereno activo (D-037): `MODO SERENO` junto a la fecha. No cambia ninguna regla. */
+    val serene: Boolean = false,
+    /** Ánimo bajo sostenido (D-037): tarjeta en línea con `ENTENDIDO`, una vez por semana. */
+    val lowMoodCard: Boolean = false,
     val streak: Int = 0,
     val bestStreak: Int = 0,
     val shieldAvailable: Boolean = true,

@@ -57,6 +57,22 @@ fun monthName(month: Month): String = MonthLong[month.ordinal]
 /** Letra del día de la semana del cuaderno: `L M X J V S D`. */
 fun dayLetter(day: DayOfWeek): String = DayLetters.getValue(day)
 
+private val DayLong = mapOf(
+    DayOfWeek.MONDAY to "lunes",
+    DayOfWeek.TUESDAY to "martes",
+    DayOfWeek.WEDNESDAY to "miércoles",
+    DayOfWeek.THURSDAY to "jueves",
+    DayOfWeek.FRIDAY to "viernes",
+    DayOfWeek.SATURDAY to "sábado",
+    DayOfWeek.SUNDAY to "domingo",
+)
+
+/** `jueves`. */
+fun weekdayName(day: DayOfWeek): String = DayLong.getValue(day)
+
+/** `12 ene 2027`: fecha de un hito en Personaje. */
+fun formatLongDate(date: LocalDate): String = "${date.day} ${MonthShort[date.month.ordinal].lowercase()} ${date.year}"
+
 /** `desde el 1 ENE`: cuándo vale un cambio pendiente (D-031). */
 fun formatPendingFrom(date: LocalDate): String = "desde el ${date.day} ${MonthShort[date.month.ordinal]}"
 

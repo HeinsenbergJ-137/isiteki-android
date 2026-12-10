@@ -171,7 +171,7 @@ class RepositoryTest {
     fun `un habito creado con el reloj en un dia ya revisado empieza al dia siguiente`() = runTest {
         setUp()
         dates.set(dec(3))
-        assertThat(repos.review.confirm(ReviewDraft(dec(2), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(2), emptySet(), emptySet(), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         dates.set(dec(2)) // cambio de zona horaria
         val draft = com.isiteki.app.domain.rules.NEW_HABIT_DEFAULTS.copy(name = "Leer")
         assertThat(repos.habit.create(draft)).isEqualTo(HabitWriteResult.Ok)
@@ -196,15 +196,30 @@ class RepositoryTest {
     fun `tras confirmar la revision ayer queda cerrado`() = runTest {
         val (h) = setUp()
         dates.set(dec(2))
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), emptySet(), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         // Ni Hoy ni una segunda revisión pueden escribir ya en el día 1.
         assertThat(repos.log.setDone(h, dec(1), done = true)).isEqualTo(LogResult.Rejected(LogCheck.DAY_CLOSED_BY_REVIEW))
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(h), null, null)))
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(h), null, null, mood = 3)))
             .isEqualTo(ReviewResult.Rejected(ReviewAvailability.ALREADY_DONE))
         assertThat(db.activeLogs()).isEmpty()
     }
 
     // ---- Revisión matutina atómica ----
+
+    @Test
+    fun `sin animo la revision no se confirma ni escribe nada`() = runTest {
+        val (h) = setUp()
+        dates.set(dec(2))
+        listOf(null, 0, 6).forEach { mood ->
+            assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(h), 7f, "x", mood = mood)))
+                .isEqualTo(ReviewResult.MissingMood)
+        }
+        assertThat(db.activeLogs()).isEmpty()
+        assertThat(db.reviews.value).isEmpty()
+        assertThat(repos.dayNote.observeNotes().first()).isEmpty()
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(h), 7f, "x", mood = 5))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.observeReviews().first().single().mood).isEqualTo(5)
+    }
 
     @Test
     fun `confirmar aplica correcciones, sueno y lo mejor del dia juntos`() = runTest {
@@ -219,6 +234,7 @@ class RepositoryTest {
                 doneHabitIds = setOf(template),
                 sleepHours = 7.3f,
                 bestOfDay = " Concierto\n en vivo ",
+                mood = 3,
             ),
         )
 
@@ -243,6 +259,7 @@ class RepositoryTest {
                 doneHabitIds = setOf(own),
                 sleepHours = 8f,
                 bestOfDay = "x",
+                mood = 3,
             )
         dates.set(dec(8)) // la pantalla se queda abierta hasta el martes
 
@@ -260,14 +277,14 @@ class RepositoryTest {
         db.failNextReviewWrite = true
 
         val error = runCatching {
-            repos.review.confirm(ReviewDraft(dec(1), setOf(own), setOf(template), 6f, "y"))
+            repos.review.confirm(ReviewDraft(dec(1), setOf(own), setOf(template), 6f, "y", mood = 3))
         }.exceptionOrNull()
 
         assertThat(error).isNotNull()
         assertThat(db.logs.value).isEqualTo(before) // ni el alta de `template` ni la baja de `own`
         assertThat(db.reviews.value).isEmpty()
         // Reintento: ahora sí entra todo.
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), setOf(template), 6f, "y"))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), setOf(template), 6f, "y", mood = 3))).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs().map { it.habitId }).containsExactly(template)
     }
 
@@ -275,8 +292,8 @@ class RepositoryTest {
     fun `confirmar dos veces la misma revision`() = runTest {
         val (own) = setUp()
         dates.set(dec(2))
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(own), null, null))).isEqualTo(ReviewResult.Ok)
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null)))
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(own), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null, mood = 3)))
             .isEqualTo(ReviewResult.Rejected(ReviewAvailability.ALREADY_DONE))
         assertThat(db.activeLogs()).hasSize(1) // la segunda no desmarcó nada
     }
@@ -284,7 +301,7 @@ class RepositoryTest {
     @Test
     fun `no hay revision del dia anterior al alta`() = runTest {
         setUp()
-        assertThat(repos.review.confirm(ReviewDraft(NOV30, emptySet(), emptySet(), null, null)))
+        assertThat(repos.review.confirm(ReviewDraft(NOV30, emptySet(), emptySet(), null, null, mood = 3)))
             .isEqualTo(ReviewResult.Rejected(ReviewAvailability.NOT_APPLICABLE))
     }
 
@@ -292,7 +309,7 @@ class RepositoryTest {
     fun `la revision ignora habitos no programados ayer`() = runTest {
         val (own) = setUp()
         dates.set(dec(2))
-        val result = repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(own, "inventado"), null, null))
+        val result = repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(own, "inventado"), null, null, mood = 3))
         assertThat(result).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs().map { it.habitId }).containsExactly(own)
     }
@@ -306,7 +323,7 @@ class RepositoryTest {
         dates.set(dec(2))
         val seen = emptySet<String>()
         // Confirma solo el sueño, sin tocar hábitos.
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), seen, seen, 7f, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), seen, seen, 7f, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs().map { it.habitId }).containsExactly(own)
     }
 
@@ -316,7 +333,7 @@ class RepositoryTest {
         repos.log.setDone(own, dec(1), done = true)
         repos.habit.archive(own) // archivado el mismo día 1
         dates.set(dec(2))
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs()).isEmpty()
         assertThat(repos.log.observeLogs().first().sumOf { it.minutes }).isEqualTo(0)
     }
@@ -325,7 +342,7 @@ class RepositoryTest {
     fun `volver atras de zona horaria no reabre un dia ya revisado`() = runTest {
         val (own) = setUp()
         dates.set(dec(2))
-        repos.review.confirm(ReviewDraft(dec(1), emptySet(), emptySet(), null, null))
+        repos.review.confirm(ReviewDraft(dec(1), emptySet(), emptySet(), null, null, mood = 3))
         dates.set(dec(1)) // el reloj vuelve al día 1 por un cambio de zona
         assertThat(repos.log.setDone(own, dec(1), done = true))
             .isEqualTo(LogResult.Rejected(LogCheck.DAY_CLOSED_BY_REVIEW))
@@ -339,7 +356,7 @@ class RepositoryTest {
         dates.set(dec(2))
         assertThat(repos.habit.archive(own)).isEqualTo(HabitWriteResult.Ok)
         assertThat(repos.log.setDone(own, dec(2), done = true)).isEqualTo(LogResult.Rejected(LogCheck.NOT_SCHEDULED))
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(own), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), emptySet(), setOf(own), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs().single().localDate).isEqualTo(dec(1))
         assertThat(repos.habit.archive(own)).isEqualTo(HabitWriteResult.AlreadyArchived)
     }
@@ -361,7 +378,7 @@ class RepositoryTest {
 
         // Al día siguiente la revisión lo muestra y lo puede retirar (D-010, punto 5).
         dates.set(dec(2))
-        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(1), setOf(own), emptySet(), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         assertThat(db.activeLogs()).isEmpty()
         assertThat(db.logs.value.values.single().sync.isDeleted).isTrue()
     }
@@ -370,7 +387,7 @@ class RepositoryTest {
     fun `archivar o reprogramar nunca afecta a un dia ya cerrado por la revision`() = runTest {
         val (own, other) = setUp() // alta el día 1
         dates.set(dec(3))
-        assertThat(repos.review.confirm(ReviewDraft(dec(2), emptySet(), emptySet(), null, null))).isEqualTo(ReviewResult.Ok)
+        assertThat(repos.review.confirm(ReviewDraft(dec(2), emptySet(), emptySet(), null, null, mood = 3))).isEqualTo(ReviewResult.Ok)
         // Un cambio de zona horaria devuelve el reloj al día 2, ya cerrado.
         dates.set(dec(2))
 

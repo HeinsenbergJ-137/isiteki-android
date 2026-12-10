@@ -81,7 +81,7 @@ class PendingChangesRepositoryTest {
         prepareJanuary(listOf(choice(train) { it.copy(minutes = 60, area = Area.MIND) }))
         dates.set(jan1)
 
-        val draft = ReviewDraft(dec(31), emptySet(), setOf(train), sleepHours = 7f, bestOfDay = null)
+        val draft = ReviewDraft(dec(31), emptySet(), setOf(train), sleepHours = 7f, bestOfDay = null, mood = 3)
         assertThat(repos.review.confirm(draft)).isEqualTo(ReviewResult.Ok)
 
         assertThat(log(dec(31)).minutes to log(dec(31)).areaAtLog).isEqualTo(30 to Area.BODY)

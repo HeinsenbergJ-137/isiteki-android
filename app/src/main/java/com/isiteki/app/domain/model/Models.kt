@@ -139,10 +139,14 @@ data class HabitLog(
  *
  * @param sleepHours horas dormidas la noche que siguió a [reviewedDate] (la que acaba
  * la mañana de la revisión). En el mes se dibujan en el día en que uno se despierta.
+ * @param mood ánimo de la mañana de la revisión (`¿Cómo estás hoy?`, 1 a 5; D-035), es decir, del día
+ * siguiente a [reviewedDate]. `null` en las revisiones anteriores a la v8. **Privado**, como el sueño:
+ * solo lo ve su dueño y la sincronización (Fase 9) no lo subirá nunca.
  */
 data class MorningReview(
     val reviewedDate: LocalDate,
     val sleepHours: Float?,
+    val mood: Int? = null,
 )
 
 /**
@@ -208,3 +212,41 @@ data class FutureSelf(
 )
 
 const val DEFAULT_GOAL_HOURS = 500
+
+/** Tipo de hito de la celebración grande (D-034). */
+enum class MilestoneType {
+    /** Subir de nivel global: [Milestone.value] = nivel alcanzado. */
+    GLOBAL_LEVEL,
+
+    /** Subir de nivel en un área: [Milestone.value] = nivel alcanzado. */
+    AREA_LEVEL,
+
+    /** Racha de 7, 30, 66, 100 y cada 100 días: [Milestone.value] = días. */
+    STREAK,
+
+    /** DOMINIO de un área (1.000 h): [Milestone.value] = 1000. */
+    MASTERY,
+}
+
+/**
+ * Hito alcanzado (D-034). Se celebra **una sola vez en la vida**: desmarcar y volver a marcar no lo
+ * repite. Tabla local `milestones`, sin sync: se puede recalcular con `domain/rules`.
+ *
+ * @param area el área de [MilestoneType.AREA_LEVEL] y [MilestoneType.MASTERY]; `null` en los demás.
+ * @param achievedOn primer día local en que se alcanzó (con los registros de ese momento).
+ * @param celebrated ya se mostró, o se guardó al sembrar lo que ya estaba alcanzado (nunca se muestra).
+ */
+data class Milestone(
+    val type: MilestoneType,
+    val value: Int,
+    val area: Area?,
+    val achievedOn: LocalDate,
+    val celebrated: Boolean = false,
+) {
+    /** `tipo|valor|área` (sin `|área` si no tiene): `STREAK|30`, `AREA_LEVEL|5|BODY`. Estable. */
+    val id: String get() = milestoneId(type, value, area)
+}
+
+/** Id estable de un hito: `tipo|valor|área`, sin la última parte si no tiene área. */
+fun milestoneId(type: MilestoneType, value: Int, area: Area?): String =
+    listOfNotNull(type.name, value.toString(), area?.name).joinToString("|")

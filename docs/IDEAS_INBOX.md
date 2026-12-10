@@ -69,7 +69,7 @@ Propuestas apuntadas con la especificación de la Fase 4. Ninguna se implementa 
 
 ### 9. Aviso de subida de nivel como ventana de sistema
 
-- **Estado**: PROPUESTA
+- **Estado**: APROBADA (2026-12-09, aprobada por Jesús al pedir la especificación de la Fase 8) como **celebración grande de los hitos** → [D-034](DECISIONS.md). Cubre los niveles de área, el nivel global, las rachas y el DOMINIO; cada hito se celebra una sola vez en la vida.
 - **Idea**: al subir de nivel un área, una ventana de sistema con la aparición con brillo, en vez de un aviso normal.
 - **Por qué encaja**: es un hito grande, el único caso en que las reglas de interfaz admiten un aviso que hay que cerrar.
 - **Fase**: 7 (Yo y celebraciones).

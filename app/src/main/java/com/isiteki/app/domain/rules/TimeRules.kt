@@ -134,6 +134,20 @@ fun formatHours(minutes: Long): String {
 }
 
 /**
+ * Horas hechas: como [formatHours] pero **redondeando hacia abajo** (AGENTS.md): enteras desde 10 h y
+ * con 1 decimal por debajo. 20 h 35 min es `20 h`, nunca `21 h`; 9 h 59 min es `9,9 h`.
+ */
+fun formatHoursDone(minutes: Long): String {
+    require(minutes >= 0) { "El tiempo no puede ser negativo" }
+    return if (minutes >= 600) {
+        "${minutes / 60} h"
+    } else {
+        val tenths = minutes / 6 // décimas de hora, hacia abajo
+        if (tenths % 10 == 0L) "${tenths / 10} h" else "${tenths / 10},${tenths % 10} h"
+    }
+}
+
+/**
  * Horas que faltan: como [formatHours] pero **redondeando hacia arriba**, para no decir nunca
  * «te faltan 0 h» si aún falta algo.
  */

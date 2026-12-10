@@ -16,11 +16,13 @@ import com.isiteki.app.data.preferences.isitekiDataStore
 import com.isiteki.app.data.preferences.isitekiTestDataStore
 import com.isiteki.app.data.reminders.AlarmReminderScheduler
 import com.isiteki.app.data.reminders.ReminderNotifier
+import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
 import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
@@ -34,6 +36,7 @@ import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.MilestoneRepository
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
 import com.isiteki.app.domain.repository.OnboardingDraftStore
@@ -41,6 +44,7 @@ import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
+import com.isiteki.app.domain.usecase.CheckMilestones
 import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
@@ -142,6 +146,13 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
         )
     }
 
+    /** Hitos calculados dentro de cada transacción de progreso (D-034). */
+    private val milestoneLedger: MilestoneLedger by lazy {
+        with(database) {
+            MilestoneLedger(profileDao(), habitDao(), habitScheduleDao(), habitLogDao(), morningReviewDao(), milestoneDao(), dateProvider)
+        }
+    }
+
     val habitLogRepository: HabitLogRepository by lazy {
         RoomHabitLogRepository(
             database.profileDao(),
@@ -152,6 +163,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             database.habitDayPlanDao(),
             tx,
             dateProvider,
+            milestoneLedger,
         )
     }
 
@@ -190,6 +202,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             database.dayNoteDao(),
             tx,
             dateProvider,
+            milestoneLedger,
         )
     }
 
@@ -210,6 +223,12 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     val dayNoteRepository: DayNoteRepository by lazy {
         RoomDayNoteRepository(database.profileDao(), database.morningReviewDao(), database.dayNoteDao(), tx, dateProvider)
     }
+
+    /** Hitos de la celebración grande (D-034). */
+    val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.milestoneDao(), milestoneLedger, tx) }
+
+    /** Comprueba y guarda hitos; la cola de celebraciones pendientes para la pantalla. */
+    val checkMilestones: CheckMilestones by lazy { CheckMilestones(journalRepository, milestoneRepository) }
 
     /** Sonidos de las celebraciones (D-030). */
     val soundPlayer: SoundPlayer by lazy { SoundPoolPlayer(appContext) }
@@ -255,6 +274,23 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             } catch (e: Exception) {
                 Log.w("IsitekiReminders", "No se pudieron programar los avisos", e)
             }
+        }
+    }
+}
+
+/**
+ * Evalúa los hitos al abrir la app y con cada cambio del progreso (D-034): siembra un perfil nuevo y
+ * recoge lo que no llega por una escritura (un día nuevo con registros futuros). Los registros y la
+ * revisión ya los evalúan en su transacción. Como los avisos, solo lo vigila el contenedor del modo activo.
+ */
+fun AppContainer.startMilestones(): Job = appScope.launch {
+    checkMilestones.inputs().collectLatest {
+        try {
+            checkMilestones.check()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("IsitekiMilestones", "No se pudieron comprobar los hitos", e)
         }
     }
 }

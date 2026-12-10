@@ -190,6 +190,49 @@ class MigrationTest {
     }
 
     @Test
+    fun la_migracion_7_a_8_anade_el_animo_vacio_y_crea_los_hitos_D034_D035() {
+        helper.createDatabase(TEST_DB, 7).use { db ->
+            V4_ROWS.forEach(db::execSQL)
+            db.execSQL("INSERT INTO future_self VALUES ('MIND', 'Leo 20 libros', 500)")
+            db.execSQL(PLAN_ROW)
+            V6_REVIEWS.forEach(db::execSQL)
+            db.execSQL("INSERT INTO day_notes VALUES ('2026-12-05', 'Concierto en vivo')")
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 8, true, MIGRATION_7_8).use { db ->
+            // Ninguna fila v7 cambia: las de la v4 (revisión tumbada incluida), el plan, el yo futuro y la nota.
+            V4_CHECKS.dropLast(1).forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
+            }
+            db.query("${V4_CHECKS.last().first} WHERE id = 'r1'").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(V4_CHECKS.last().second)
+            }
+            assertThat(texts(db, "SELECT id || '|' || skipped FROM habit_day_plans")).containsExactly("pl1|1")
+            assertThat(texts(db, "SELECT phrase FROM future_self")).containsExactly("Leo 20 libros")
+            assertThat(texts(db, "SELECT best_of_day FROM day_notes")).containsExactly("Concierto en vivo")
+            // Las 6 revisiones siguen y ninguna tiene ánimo.
+            assertThat(texts(db, "SELECT mood FROM morning_reviews")).containsExactly(null, null, null, null, null, null)
+            db.execSQL("UPDATE morning_reviews SET mood = 2 WHERE id = 'r2'")
+            assertThat(texts(db, "SELECT mood FROM morning_reviews WHERE id = 'r2'")).containsExactly("2")
+            // milestones es local (sin sync), empieza vacía y su id no se repite.
+            assertThat(texts(db, "SELECT id FROM milestones")).isEmpty()
+            db.execSQL("INSERT INTO milestones VALUES ('STREAK|7', 'STREAK', 7, NULL, '2026-12-08', 0)")
+            val duplicate = runCatching { db.execSQL("INSERT INTO milestones VALUES ('STREAK|7', 'STREAK', 7, NULL, '2026-12-09', 1)") }
+            assertThat(duplicate.isFailure).isTrue()
+            assertThat(texts(db, "SELECT achieved_on || '|' || celebrated FROM milestones")).containsExactly("2026-12-08|0")
+            // milestone_seeds (local) empieza vacía: el primer perfil se siembra en la app, no en SQL.
+            assertThat(texts(db, "SELECT profile_id FROM milestone_seeds")).isEmpty()
+            db.execSQL("INSERT INTO milestone_seeds VALUES ('p1')")
+            assertThat(runCatching { db.execSQL("INSERT INTO milestone_seeds VALUES ('p1')") }.isFailure).isTrue()
+        }
+    }
+
+    @Test
     fun la_app_abre_una_base_v2_con_sus_migraciones_sin_borrado_automatico() = runBlocking<Unit> {
         helper.createDatabase(TEST_DB, 2).close()
         val room = IsitekiDatabase.build(instrumentation.targetContext, TEST_DB)

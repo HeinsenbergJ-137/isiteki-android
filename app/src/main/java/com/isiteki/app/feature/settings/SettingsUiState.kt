@@ -49,6 +49,8 @@ data class SettingsUiState(
     val hardMode: Boolean = true,
     /** `Sonidos` al marcar (D-030). */
     val sounds: Boolean = true,
+    /** `Modo sereno activo hasta el jueves` (D-037), solo informativo; `null` si no está activo. */
+    val sereneLine: String? = null,
     val version: String = "",
     /** `[ SISTEMA ] Ajuste guardado.` tras cada cambio guardado. */
     val notice: SystemNoticeUi? = null,

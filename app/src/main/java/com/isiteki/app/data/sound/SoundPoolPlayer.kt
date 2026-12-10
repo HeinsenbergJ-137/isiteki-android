@@ -28,6 +28,7 @@ class SoundPoolPlayer(context: Context) : SoundPlayer {
         CelebrationSound.MARK to pool.load(appContext, R.raw.marca, 1),
         CelebrationSound.DAY_COUNTS to pool.load(appContext, R.raw.dia_cuenta, 1),
         CelebrationSound.FULL_DAY to pool.load(appContext, R.raw.dia_completo, 1),
+        CelebrationSound.MILESTONE to pool.load(appContext, R.raw.hito, 1),
     )
 
     override fun isRingerAudible(): Boolean = audio?.ringerMode == AudioManager.RINGER_MODE_NORMAL

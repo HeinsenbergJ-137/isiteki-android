@@ -19,6 +19,7 @@ import com.isiteki.app.domain.rules.effectiveTime
 import com.isiteki.app.domain.rules.formatDuration
 import com.isiteki.app.domain.rules.isDayOpen
 import com.isiteki.app.domain.rules.isMinutesChanged
+import com.isiteki.app.domain.rules.isSerene
 import com.isiteki.app.domain.rules.isSkipped
 import com.isiteki.app.domain.rules.isTimeChanged
 import com.isiteki.app.domain.rules.minutesOn
@@ -28,6 +29,8 @@ import com.isiteki.app.domain.rules.offersPlanTomorrow
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reviewAvailability
 import com.isiteki.app.domain.rules.scheduledOn
+import com.isiteki.app.domain.rules.sereneStartHabit
+import com.isiteki.app.domain.rules.showsLowMoodCard
 import com.isiteki.app.domain.rules.weeklyOn
 import com.isiteki.app.domain.rules.weeklyProgress
 import com.isiteki.app.ui.formatShortDay
@@ -58,13 +61,17 @@ internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
     // Solo registros ya llegados (D-011): con la fecha simulada hacia atrás, las marcas
     // posteriores no adelantan el progreso semanal.
     val earned = earnedLogs(j.logs, today)
-    val todayRows = dayRows(j.habits, earned, today, src.plans, isToday = true)
+    val serene = isSerene(j.reviews, today)
+    val start = if (serene) sereneStartHabit(j.habits, earned, src.plans, today)?.habit?.id else null
+    val todayRows = dayRows(j.habits, earned, today, src.plans, isToday = true).startingWith(start)
     val yesterdayRows = dayRows(j.habits, earned, yesterday, emptyList(), isToday = false)
     val yesterdayCount = if (yesterdayCompletion.scheduled == 0) "" else "  ${yesterdayCompletion.done}/${yesterdayCompletion.scheduled}"
     return TodayUiState(
         loading = false,
         date = today,
         header = formatShortDay(today),
+        serene = serene,
+        lowMoodCard = profile != null && showsLowMoodCard(j.reviews, today, profile.id, src.prefs.lowMoodDismissed),
         streak = progress.streak.current,
         bestStreak = progress.streak.best,
         shieldAvailable = progress.streak.shieldAvailable,
@@ -161,6 +168,19 @@ private fun dayRows(
         fixed = fixed.filter(shown).map(::row),
         weekly = weekly.filter(shown).map(::row),
         skipped = (fixed + weekly).filterNot(shown).map(::row),
+    )
+}
+
+/**
+ * Modo sereno (D-037): el hábito [startId] (el pendiente más corto, [sereneStartHabit]) va el primero de
+ * HOY con `▸ empieza aquí`, aunque sea semanal. Sin él, las filas no cambian.
+ */
+private fun DayRows.startingWith(startId: String?): DayRows {
+    val start = (fixed + weekly).firstOrNull { it.id == startId } ?: return this
+    return DayRows(
+        fixed = listOf(start.copy(startHere = true)) + fixed.filter { it.id != startId },
+        weekly = weekly.filter { it.id != startId },
+        skipped = skipped,
     )
 }
 

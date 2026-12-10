@@ -1,5 +1,7 @@
 package com.isiteki.app.domain.repository
 
+import com.isiteki.app.domain.model.Milestone
+import com.isiteki.app.domain.model.MilestoneType
 import com.isiteki.app.domain.rules.Reminder
 import kotlinx.coroutines.flow.Flow
 
@@ -49,4 +51,16 @@ interface DebugTools {
     fun observeOneMinuteFocus(): Flow<Boolean>
 
     suspend fun setOneMinuteFocus(enabled: Boolean)
+
+    /**
+     * `Simular hito` (D-034): la celebración grande de un hito de tipo [type] con los datos de ahora, sin
+     * guardarse. Se ve encima de cualquier pantalla hasta tocarla.
+     */
+    suspend fun simulateMilestone(type: MilestoneType)
+
+    /** El hito simulado que se está mostrando, o `null`. */
+    fun observeSimulatedMilestone(): Flow<Milestone?>
+
+    /** Se tocó la celebración simulada: desaparece sin dejar rastro. */
+    fun clearSimulatedMilestone()
 }

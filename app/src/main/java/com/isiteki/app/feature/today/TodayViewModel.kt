@@ -9,7 +9,6 @@ import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
-import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
@@ -17,14 +16,11 @@ import com.isiteki.app.domain.repository.PlanResult
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
 import com.isiteki.app.domain.rules.HabitDraft
-import com.isiteki.app.domain.rules.draftOf
-import com.isiteki.app.domain.rules.habitNameInput
 import com.isiteki.app.domain.rules.planWithMinutes
 import com.isiteki.app.domain.rules.planWithTime
-import com.isiteki.app.domain.rules.validateHabitDraft
+import com.isiteki.app.domain.rules.weekStart
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.domain.usecase.StartFocus
-import com.isiteki.app.ui.components.EditorUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -52,12 +48,16 @@ class TodayViewModel(
     private var latestSettings = LocalSettings()
     private val celebrator = TodayCelebrator(journal, settings, sounds, transient) { latestSettings }
     private val focusStarter = TodayFocusStarter(startFocus)
+    private val editor = TodayHabitEditor(viewModelScope, habits, transient, { latestHabits }, { state.value.date }, ::notice)
 
     /** Hábitos vistos en el último estado (para abrir la hoja de edición). */
     private var latestHabits: List<HabitWithSchedules> = emptyList()
 
     /** Planes vistos en el último estado (para cambiar «solo hoy» a partir del plan actual). */
     private var latestPlans: List<DayPlan> = emptyList()
+
+    /** Perfil del último estado: la tarjeta de ánimo bajo se descarta por perfil (D-037). */
+    private var latestProfileId: String? = null
 
     val state: StateFlow<TodayUiState> = combine(
         journal.observe(),
@@ -69,6 +69,7 @@ class TodayViewModel(
         latestSettings = prefs
         latestHabits = j.habits
         latestPlans = dayPlans
+        latestProfileId = j.profile?.id
         todayUiState(TodaySources(j, prefs, dayPlans, now, f), t)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
@@ -135,64 +136,19 @@ class TodayViewModel(
         transient.value = transient.value.copy(streakHelpOpen = false)
     }
 
-    fun openEditHabit(habitId: String) {
-        val today = state.value.date ?: return
-        val item = latestHabits.firstOrNull { it.habit.id == habitId } ?: return
-        val draft = draftOf(item, today)
-        transient.value = transient.value.copy(editor = EditorUi(habitId, draft, validateHabitDraft(draft)))
-    }
+    fun openEditHabit(habitId: String) = editor.open(habitId)
 
-    fun updateDraft(draft: HabitDraft) {
-        val editor = transient.value.editor ?: return
-        val cleaned = draft.copy(name = habitNameInput(draft.name))
-        transient.value = transient.value.copy(editor = editor.copy(draft = cleaned, errors = validateHabitDraft(cleaned)))
-    }
+    fun updateDraft(draft: HabitDraft) = editor.update(draft)
 
-    fun dismissEditor() {
-        transient.value = transient.value.copy(editor = null)
-    }
+    fun dismissEditor() = editor.dismiss()
 
-    fun saveEditor() {
-        val editor = transient.value.editor ?: return
-        // Hoy solo edita («Editar hábito ›» de «Solo hoy»): los hábitos se crean en Mes (D-031).
-        val habitId = editor.habitId ?: return
-        if (!editor.canSave) return
-        // En curso desde ya: un segundo toque en GUARDAR no guarda dos veces.
-        transient.value = transient.value.copy(editor = editor.copy(saving = true))
-        viewModelScope.launch {
-            val result = try {
-                habits.update(habitId, editor.draft)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                null
-            }
-            if (result == HabitWriteResult.Ok) {
-                transient.value = transient.value.copy(editor = null)
-            } else {
-                transient.value = transient.value.copy(editor = transient.value.editor?.copy(saving = false))
-                notice("No se pudo guardar el hábito.")
-            }
-        }
-    }
+    fun saveEditor() = editor.save()
 
-    fun askArchive() {
-        val editor = transient.value.editor ?: return
-        transient.value = transient.value.copy(editor = editor.copy(confirmArchive = true))
-    }
+    fun askArchive() = editor.askArchive()
 
-    fun cancelArchive() {
-        val editor = transient.value.editor ?: return
-        transient.value = transient.value.copy(editor = editor.copy(confirmArchive = false))
-    }
+    fun cancelArchive() = editor.cancelArchive()
 
-    fun confirmArchive() {
-        val habitId = transient.value.editor?.habitId ?: return
-        viewModelScope.launch {
-            habits.archive(habitId)
-            transient.value = transient.value.copy(editor = null)
-        }
-    }
+    fun confirmArchive() = editor.confirmArchive()
 
     // ---- «Solo hoy» y quitados de hoy (D-028) ----
 
@@ -287,6 +243,21 @@ class TodayViewModel(
 
     private fun notice(text: String) {
         transient.value = transient.value.copy(notice = text)
+    }
+
+    /** `ENTENDIDO` en la tarjeta de ánimo bajo sostenido (D-037): no vuelve en esta semana. */
+    fun dismissLowMoodCard() {
+        val today = state.value.date ?: return
+        val profileId = latestProfileId ?: return
+        viewModelScope.launch {
+            try {
+                settings.dismissLowMoodCard(profileId, weekStart(today))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notice("No se pudo guardar. Vuelve a tocar.")
+            }
+        }
     }
 
     /** La pantalla ya mostró el aviso: se consume (efecto de un solo uso, ARCHITECTURE.md §3.5). */

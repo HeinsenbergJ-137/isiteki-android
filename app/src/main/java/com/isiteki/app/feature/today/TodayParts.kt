@@ -3,6 +3,7 @@ package com.isiteki.app.feature.today
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,11 @@ internal fun Header(state: TodayUiState, onOpenSettings: () -> Unit) {
         Modifier.fillMaxWidth().padding(start = SideMargin, end = Spacing.xs, top = Spacing.s),
         verticalAlignment = Alignment.Top,
     ) {
-        Text(state.header, style = mono(12), color = IsitekiColors.Muted, modifier = Modifier.weight(1f).padding(top = Spacing.m))
+        Row(Modifier.weight(1f).padding(top = Spacing.m)) {
+            Text(state.header, style = mono(12), color = IsitekiColors.Muted)
+            // Modo sereno (D-037): solo una etiqueta; el tono se oye en los avisos, no aquí (D-030).
+            if (state.serene) Text("   MODO SERENO", style = mono(12), color = IsitekiColors.Muted)
+        }
         IconButton(onClick = onOpenSettings, modifier = Modifier.size(48.dp)) {
             Icon(painterResource(R.drawable.ic_settings), contentDescription = "Ajustes", tint = IsitekiColors.Secondary)
         }
@@ -124,6 +129,37 @@ internal fun EmptyToday(onOpenMonth: () -> Unit) {
         Spacer(Modifier.height(Spacing.l))
         // Los hábitos se crean en Mes (D-031).
         PrimaryButton("IR A MES", onClick = onOpenMonth)
+    }
+}
+
+/**
+ * Ánimo bajo sostenido (D-037): tarjeta en línea (no un popup) con borde de 1 dp y `ENTENDIDO`, que la
+ * quita hasta la semana siguiente.
+ */
+@Composable
+internal fun LowMoodCard(onDismiss: () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = SideMargin, vertical = Spacing.s)
+            .border(BorderWidth, IsitekiColors.Line)
+            .padding(start = Spacing.l, end = Spacing.l, top = Spacing.l),
+    ) {
+        Text(
+            "Llevas dos semanas con el ánimo bajo. Una app no basta para eso: " +
+                "habla con alguien de confianza o con un profesional.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = IsitekiColors.Secondary,
+        )
+        Text(
+            "ENTENDIDO",
+            style = mono(12),
+            color = IsitekiColors.White,
+            modifier = Modifier
+                .align(Alignment.End)
+                .clickable(role = Role.Button, onClick = onDismiss)
+                .padding(vertical = Spacing.m, horizontal = Spacing.s),
+        )
     }
 }
 

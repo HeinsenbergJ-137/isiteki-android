@@ -1,6 +1,7 @@
 package com.isiteki.app.debugtools
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitType
@@ -9,10 +10,13 @@ import com.isiteki.app.domain.rules.DayCompletion
 import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.ProgressSnapshot
+import com.isiteki.app.domain.rules.achievedMilestones
+import com.isiteki.app.domain.rules.celebrationQueue
 import com.isiteki.app.domain.rules.checkLog
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.dayCompletion
 import com.isiteki.app.domain.rules.isScheduled
+import com.isiteki.app.domain.rules.milestonesToStore
 import com.isiteki.app.domain.rules.nextDay
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.weekCompletion
@@ -55,6 +59,32 @@ class ScenariosTest {
         }
         assertThat(data.logs.none { it.localDate == tuesday }).isTrue()
         assertThat(progress(data.withLog(0)).streak.current).isEqualTo(7)
+    }
+
+    @Test
+    fun `a punto de subir - racha 6 y Cuerpo a 10 min del nivel 2, al marcar Entrenar salen 7 DIAS y el nivel en cola`() {
+        val data = build(Scenarios.ABOUT_TO_LEVEL_UP, tuesday)
+        val before = progress(data)
+        assertThat(before.streak.current).isEqualTo(6)
+        assertThat(before.streak.best).isEqualTo(6)
+        assertThat(before.streak.shieldAvailable).isTrue()
+        before.areas.getValue(Area.BODY).let {
+            assertThat(it.level).isEqualTo(1)
+            assertThat(it.minutesToNext).isEqualTo(10)
+        }
+        assertThat(data.logs.none { it.localDate == tuesday }).isTrue()
+        // El 65 cabe en el plan del día de un hábito de 45 (hasta 90, D-028).
+        assertThat(data.logs.maxOf { it.minutes }).isEqualTo(65)
+
+        // Al cargar, lo ya alcanzado se guarda sin mostrarse; al marcar Entrenar, la cola.
+        val seeded = milestonesToStore(achievedMilestones(data.logs, before.streak, tuesday), emptySet(), firstTime = true)
+        val train = data.habits.indexOfFirst { it.habit.area == Area.BODY }
+        val after = data.withLog(train)
+        val now = achievedMilestones(after.logs, progress(after).streak, tuesday)
+        val stored = seeded + milestonesToStore(now, seeded, firstTime = false)
+        assertThat(celebrationQueue(stored, now.map { it.id }.toSet()).map { it.id })
+            .containsExactly("STREAK|7", "AREA_LEVEL|2|BODY").inOrder()
+        assertThat(progress(after).areas.getValue(Area.BODY).level).isEqualTo(2)
     }
 
     @Test
@@ -180,7 +210,7 @@ class ScenariosTest {
     @Test
     fun `todos los escenarios tienen id único y perfil Prueba nacido el 15-06-1995`() {
         assertThat(Scenarios.all.map { it.info.id }.toSet()).hasSize(Scenarios.all.size)
-        assertThat(Scenarios.all).hasSize(9)
+        assertThat(Scenarios.all).hasSize(10)
         Scenarios.all.mapNotNull { it.build(tuesday).profile }.forEach {
             assertThat(it.name).isEqualTo("Prueba")
             assertThat(it.birthDate).isEqualTo(LocalDate(1995, 6, 15))
