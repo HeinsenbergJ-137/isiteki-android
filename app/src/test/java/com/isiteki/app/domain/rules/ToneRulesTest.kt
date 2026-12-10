@@ -116,12 +116,24 @@ class ToneRulesTest {
             hardModeExample(true, 1_534, 4_160, 4),
             hardModeExample(false, null, 4_160, 0),
             fullDayMessage(225),
-        ) + listOf(7, 30, 66, 100, 200).map { milestoneTextOf(it) }
+        ) + sampleMilestones().map { m ->
+            milestoneText(m, totalMinutes = 186 * 60L + 35, areaMinutes = 50 * 60L + 20).let { "${it.title} ${it.detail}" }
+        }
     }
 
-    private fun milestoneTextOf(days: Int): String {
-        val m = Milestone(MilestoneType.STREAK, days, null, dec(9))
-        return milestoneText(m, 0, 0).let { "${it.title} ${it.detail}" }
+    /** Un hito de ejemplo de **cada** [MilestoneType], con varios valores y todas las áreas. */
+    private fun sampleMilestones(): List<Milestone> = MilestoneType.entries.flatMap { type ->
+        when (type) {
+            MilestoneType.GLOBAL_LEVEL -> listOf(2, 8, 30).map { Milestone(type, it, null, dec(9)) }
+            MilestoneType.AREA_LEVEL -> Area.entries.flatMap { area -> listOf(2, 5).map { Milestone(type, it, area, dec(9)) } }
+            MilestoneType.STREAK -> listOf(7, 30, 66, 100, 200, 300).map { Milestone(type, it, null, dec(9)) }
+            MilestoneType.MASTERY -> Area.entries.map { Milestone(type, MASTERY_HOURS, it, dec(9)) }
+        }
+    }
+
+    @Test
+    fun `el test de tono cubre todos los tipos de hito`() {
+        assertThat(sampleMilestones().map { it.type }.toSet()).containsExactlyElementsIn(MilestoneType.entries)
     }
 
     @Test
