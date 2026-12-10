@@ -7,7 +7,7 @@ import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.rules.LevelInfo
 import com.isiteki.app.domain.rules.MILESTONE_ORDER
 import com.isiteki.app.domain.rules.computeProgress
-import com.isiteki.app.domain.rules.formatHours
+import com.isiteki.app.domain.rules.formatHoursDone
 import com.isiteki.app.domain.rules.futureSelfProgress
 import com.isiteki.app.domain.rules.habitMinutesInArea
 import com.isiteki.app.domain.rules.levelRemainingText
@@ -37,7 +37,7 @@ internal fun characterUiState(src: CharacterSources, t: CharacterTransient): Cha
         particles = particles.count,
         halo = particles.halo,
         future = futureSelfProgress(src.futureSelf, areaMinutes)?.let { FutureUi("${it.percent} %", it.fraction) },
-        hoursTitle = "TUS HORAS · ${formatHours(progress.totalMinutes)} en total",
+        hoursTitle = "TUS HORAS · ${formatHoursDone(progress.totalMinutes)} en total",
         areas = Area.entries.map { area ->
             areaRow(area, progress.areas.getValue(area), src, area in t.expanded)
         },
@@ -61,14 +61,14 @@ private fun areaRow(area: Area, info: LevelInfo, src: CharacterSources, expanded
         label = area.label(),
         level = info.level,
         isMastery = info.isMastery,
-        progressText = "${formatHours(info.totalMinutes)} · ${levelRemainingText(info)}",
+        progressText = "${formatHoursDone(info.totalMinutes)} · ${levelRemainingText(info)}",
         progress = if (info.isMastery) 1f else info.progress,
         phrase = future?.phrase,
         towardFuture = toward?.let {
-            "Hacia tu yo futuro: ${formatHours(it.doneMinutes).removeSuffix(" h")} de ${future.goalHours} h (${it.percent} %)"
+            "Hacia tu yo futuro: ${formatHoursDone(it.doneMinutes).removeSuffix(" h")} de ${future.goalHours} h (${it.percent} %)"
         },
-        habits = habitMinutesInArea(j.habits, j.logs, area, j.today).map { "${it.title} · ${formatHours(it.minutes)}" },
-        recent = "Últimos 30 días: ${formatHours(recentAreaMinutes(j.logs, area, j.today))}",
+        habits = habitMinutesInArea(j.habits, j.logs, area, j.today).map { "${it.title} · ${formatHoursDone(it.minutes)}" },
+        recent = "Últimos 30 días: ${formatHoursDone(recentAreaMinutes(j.logs, area, j.today))}",
         expanded = expanded,
     )
 }

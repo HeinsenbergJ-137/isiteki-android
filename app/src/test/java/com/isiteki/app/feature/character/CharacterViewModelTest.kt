@@ -4,8 +4,11 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.data.local.MilestoneEntity
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.FutureSelf
+import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.Milestone
 import com.isiteki.app.domain.model.MilestoneType
+import com.isiteki.app.domain.rules.EVERY_DAY
+import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.dec
@@ -117,6 +120,27 @@ class CharacterViewModelTest {
 
         vm.toggleArea(Area.MIND)
         assertThat(vm.state.value.areas.first { it.area == Area.MIND }.expanded).isFalse()
+    }
+
+    @Test
+    fun `las horas invertidas se redondean hacia abajo como en la celebracion`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.profile.setFutureSelf(FutureSelf(Area.MIND, "Pienso con calma", goalHours = 500))
+        repos.habit.create(HabitDraft("Leer", Area.MIND, HabitType.ASPIRATIONAL, 35, EVERY_DAY))
+        val read = repos.habit.observeHabits().first().first { it.habit.title == "Leer" }.habit.id
+        val vm = viewModel()
+        repos.log.setDone(id, dec(1), done = true)
+        repos.log.setDone(read, dec(1), done = true)
+        vm.toggleArea(Area.MIND)
+        advanceUntilIdle()
+
+        // 65 min: 1 h hecha (no «1,1 h»); 35 min: 0,5 h (no «0,6 h»). Lo que falta, hacia arriba.
+        assertThat(vm.state.value.hoursTitle).isEqualTo("TUS HORAS · 1 h en total")
+        val mind = vm.state.value.areas.first { it.area == Area.MIND }
+        assertThat(mind.progressText).isEqualTo("1 h · te faltan 4 h para el 2")
+        assertThat(mind.towardFuture).isEqualTo("Hacia tu yo futuro: 1 de 500 h (0 %)")
+        assertThat(mind.habits).containsExactly("Definir 3 prioridades · 0,5 h", "Leer · 0,5 h")
+        assertThat(mind.recent).isEqualTo("Últimos 30 días: 1 h")
     }
 
     @Test
