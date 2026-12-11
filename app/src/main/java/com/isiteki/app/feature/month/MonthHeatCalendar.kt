@@ -34,6 +34,9 @@ import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
 import kotlinx.datetime.LocalDate
 
+/** Franja de arriba de cada casilla, la del número: el relleno parcial nunca la tapa. */
+private val NumberBand = 18.dp
+
 private val DayLetters = listOf("L", "M", "X", "J", "V", "S", "D")
 
 /**
@@ -107,7 +110,8 @@ private fun DrawScope.drawHeat(day: HeatDayUi) {
             drawRect(IsitekiColors.White)
         }
         DayHeatKind.PARTIAL -> {
-            val h = size.height * day.fraction
+            // El relleno sube desde abajo y deja libre la franja del número, para que siempre se lea.
+            val h = (size.height - NumberBand.toPx()) * day.fraction
             drawRect(IsitekiColors.Secondary, Offset(0f, size.height - h), Size(size.width, h))
         }
         DayHeatKind.BEFORE_APP -> drawHatch()

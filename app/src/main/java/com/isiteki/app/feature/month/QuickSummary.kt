@@ -56,7 +56,8 @@ internal fun QuickSummary(cells: List<SummaryCellUi>) {
                     color = IsitekiColors.White,
                     maxLines = 1,
                 )
-                Text(cell.label, style = monoStyle(10), color = IsitekiColors.Muted, maxLines = 1)
+                // «RACHA · ESCUDO ■» no cabe en una línea: cada parte va en la suya.
+                cell.label.split(" · ").forEach { Text(it, style = monoStyle(10), color = IsitekiColors.Muted, maxLines = 1) }
             }
         }
     }

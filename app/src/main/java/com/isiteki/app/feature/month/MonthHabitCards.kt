@@ -134,7 +134,7 @@ private fun HabitCard(card: HabitCardUi, modifier: Modifier) {
             Text(card.counter, style = monoStyle(12), color = IsitekiColors.White)
         }
         if (card.lead) Text("PROTAGONISTA", style = monoStyle(10), color = IsitekiColors.White)
-        Text(card.detail, style = monoStyle(10), color = IsitekiColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(card.detail, style = monoStyle(10), color = IsitekiColors.Muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
         card.upcoming?.let { Text(it, style = monoStyle(10), color = IsitekiColors.Muted, maxLines = 1) }
         MonthStrip(card.strip, card.todayIndex)
     }
