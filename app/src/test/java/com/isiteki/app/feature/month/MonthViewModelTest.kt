@@ -1,5 +1,6 @@
 package com.isiteki.app.feature.month
 
+import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.MonthReflection
@@ -78,6 +79,7 @@ class MonthViewModelTest {
             repos.habit,
             settings,
             repos.lifeMark,
+            SavedStateHandle(),
         )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
@@ -513,7 +515,19 @@ class MonthViewModelTest {
                     repos.lifeMark.add(date, label)
                 }
         }
-        val vm = MonthViewModel(dates, repos.journal, repos.plan, repos.monthPlan, repos.dayNote, repos.log, repos.habit, settings, flaky)
+        val vm =
+            MonthViewModel(
+                dates,
+                repos.journal,
+                repos.plan,
+                repos.monthPlan,
+                repos.dayNote,
+                repos.log,
+                repos.habit,
+                settings,
+                flaky,
+                SavedStateHandle(),
+            )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
         vm.marks.selectWeek(100)

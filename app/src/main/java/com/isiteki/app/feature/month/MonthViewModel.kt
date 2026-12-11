@@ -55,7 +55,7 @@ class MonthViewModel(
     private val habits: HabitRepository,
     private val settings: SettingsRepository,
     lifeMarks: LifeMarkRepository,
-    private val savedState: SavedStateHandle = SavedStateHandle(),
+    private val savedState: SavedStateHandle,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(
