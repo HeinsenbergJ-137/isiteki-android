@@ -12,18 +12,18 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,38 +38,70 @@ import androidx.compose.ui.unit.sp
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
+import kotlinx.datetime.LocalDate
 
 internal val CellWidth = 28.dp
 internal val CellHeight = 22.dp
 internal val GroupGap = 2.dp
 private val DayColumnWidth = 40.dp
 private val GroupLabelHeight = 16.dp
-private val NamesHeight = 96.dp
+private val NamesHeight = 24.dp
 private val WeeklyHeight = 14.dp
 
-/** Alto de la cabecera de columnas: etiqueta de grupo, nombres en vertical y `2/sem`. */
+/** Alto de la cabecera de columnas: etiqueta de grupo, número de la leyenda y `2/sem`. */
 internal val GridHeaderHeight = GroupLabelHeight + NamesHeight + WeeklyHeight
 
 /**
- * Cuadrícula del mes (D-031): columna de días fija a la izquierda, hábitos desplazables en
- * horizontal y sueño fijo a la derecha, alineados fila a fila. Hoy lleva la fila entera con borde.
+ * Leyenda numerada de la cuadrícula (D-040): `1  Entrenar`, con el nombre completo; tocarla abre la
+ * hoja del hábito. Las columnas llevan solo el número: nada de texto vertical.
  */
 @Composable
-internal fun MonthGrid(state: MonthUiState, onOpenDay: (Int) -> Unit, onOpenHabit: (String) -> Unit) {
+internal fun GridLegend(groups: List<MonthGroupUi>, onOpenHabit: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = SideMargin, vertical = Spacing.s)) {
+        groups.flatMap { it.columns }.forEach { column ->
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .clickable(role = Role.Button) { onOpenHabit(column.id) },
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("${column.number}", style = monoStyle(12), color = IsitekiColors.Muted, modifier = Modifier.width(28.dp))
+                Text(
+                    column.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = if (column.lead) FontWeight.Bold else null,
+                        shadow = if (column.lead) Shadow(IsitekiColors.Glow, blurRadius = 12f) else null,
+                    ),
+                    color = IsitekiColors.White,
+                )
+                column.weekly?.let { Text("  $it", style = monoStyle(11), color = IsitekiColors.Muted) }
+            }
+        }
+    }
+}
+
+/**
+ * Cuadrícula del mes (D-031): columna de días fija a la izquierda y hábitos desplazables en
+ * horizontal, alineados fila a fila. Hoy lleva la fila entera con borde. El sueño ya no va aquí
+ * (está en MES y en la hoja del día, D-040).
+ */
+@Composable
+internal fun MonthGrid(state: MonthUiState, onOpenDay: (LocalDate) -> Unit, onOpenHabit: (String) -> Unit) {
+    val openRow = { index: Int -> state.days.getOrNull(index)?.let { onOpenDay(it.date) } ?: Unit }
     Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.m)) {
         Row {
-            DayColumn(state.days, onOpenDay)
+            DayColumn(state.days, openRow)
             Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 if (state.groups.isEmpty()) {
                     Text("// SIN HÁBITOS", style = monoStyle(11), color = IsitekiColors.Muted, modifier = Modifier.padding(Spacing.s))
                 } else {
                     Column {
                         GridHeader(state.groups, onOpenHabit)
-                        GridBody(state, onOpenDay)
+                        GridBody(state, openRow)
                     }
                 }
             }
-            SleepColumn(state.sleep, onOpenDay)
         }
         state.todayIndex?.let { index ->
             Box(
@@ -115,7 +147,7 @@ internal fun Modifier.weekLine(show: Boolean): Modifier = if (!show) {
     }
 }
 
-/** Etiqueta de cada grupo, nombres en vertical (de abajo arriba) y `2/sem`; tocar un nombre abre su hoja. */
+/** Etiqueta de cada grupo, el número de cada columna y `2/sem`; tocar un número abre su hoja. */
 @Composable
 private fun GridHeader(groups: List<MonthGroupUi>, onOpenHabit: (String) -> Unit) {
     Row(Modifier.height(GridHeaderHeight)) {
@@ -150,17 +182,14 @@ private fun ColumnName(column: MonthColumnUi, onClick: () -> Unit) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                column.title,
+                "${column.number}",
                 // El protagonista (D-039) brilla: el único acento es el brillo blanco.
-                style = monoStyle(11).copy(
+                style = monoStyle(12).copy(
                     letterSpacing = 0.sp,
                     fontWeight = if (column.lead) FontWeight.Bold else null,
                     shadow = if (column.lead) Shadow(IsitekiColors.Glow, blurRadius = 12f) else null,
                 ),
                 color = IsitekiColors.White,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.requiredWidth(NamesHeight - Spacing.s).rotate(-90f),
             )
         }
         Box(Modifier.height(WeeklyHeight), contentAlignment = Alignment.Center) {

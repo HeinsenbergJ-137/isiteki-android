@@ -105,53 +105,97 @@ class MonthViewModelTest {
         assertThat(s.todayIndex).isEqualTo(3)
         assertThat(s.days[5].endsWeek).isTrue() // domingo 6
         assertThat(s.days[8].let { "${it.number} ${it.letter}" }).isEqualTo("9 X")
-        assertThat(s.sleep[1]).isEqualTo(7.5f) // noche del 1 al 2
+        assertThat(s.groups.single().columns.single().number).isEqualTo(1) // leyenda numerada, sin texto vertical
         assertThat(s.daySheet).isNull()
     }
 
     @Test
-    fun `la hoja del dia cuenta, muestra lo mejor del dia y solo marca con la ventana abierta`() = runTest(dispatcher) {
-        val id = firstDays()
-        val vm = monthViewModel()
+    fun `la hoja del dia - dia pasado cerrado en solo lectura, ayer abierto se marca tarde y el sueno es el de esa noche`() =
+        runTest(dispatcher) {
+            val id = firstDays()
+            val vm = monthViewModel()
 
-        vm.openDay(0)
-        with(vm.state.value.daySheet!!) {
-            assertThat(tally).isEqualTo("1/1")
-            assertThat(bestOfDay).isEqualTo("Primer día")
-            assertThat(habits.single().markable).isFalse() // revisado: cerrado
+            vm.day.open(dec(2))
+            with(vm.state.value.daySheet!!) {
+                assertThat(title).isEqualTo("MIÉRCOLES 2")
+                assertThat(tally).isEqualTo("0 DE 1 · 0 min")
+                assertThat(sleep).isEqualTo("7 h 30") // noche del 1 al 2, en el 2
+                assertThat(habits.single().markable).isFalse() // día pasado: solo lectura
+                assertThat(bestOfDayEditable).isFalse()
+            }
+            vm.day.toggle(id, done = true)
+            advanceUntilIdle()
+            assertThat(vm.state.value.days[1].cells.single()).isEqualTo(MonthCell.MISSED)
+
+            vm.day.open(dec(3)) // ayer, abierto
+            with(vm.state.value.daySheet!!) {
+                assertThat(title).isEqualTo("JUEVES 3 · AYER")
+                assertThat(habits.single().markable).isTrue()
+                assertThat(bestOfDayEditable).isTrue()
+            }
+            vm.day.toggle(id, done = true)
+            advanceUntilIdle()
+            assertThat(vm.state.value.days[2].cells.single()).isEqualTo(MonthCell.DONE)
+            assertThat(vm.state.value.daySheet!!.tally).isEqualTo("1 DE 1 · 30 min")
+            assertThat(vm.state.value.notice?.text).isEqualTo("+30 min a Mente. Tarde, pero cuenta.")
+
+            vm.day.close()
+            assertThat(vm.state.value.daySheet).isNull()
         }
-        vm.toggleDayHabit(id, done = false)
-        assertThat(vm.state.value.days[0].cells.single()).isEqualTo(MonthCell.DONE)
 
-        vm.openDay(2) // ayer, abierto
-        assertThat(vm.state.value.daySheet!!.habits.single().markable).isTrue()
-        vm.toggleDayHabit(id, done = true)
-        advanceUntilIdle()
-        assertThat(vm.state.value.days[2].cells.single()).isEqualTo(MonthCell.DONE)
-        assertThat(vm.state.value.daySheet!!.tally).isEqualTo("1/1")
+    @Test
+    fun `la hoja del dia - hoy se marca, ayer cerrado por la revision no y un dia futuro solo enseña lo que tocara`() =
+        runTest(dispatcher) {
+            val id = firstDays()
+            repos.review.confirm(ReviewDraft(dec(3), emptySet(), setOf(id), 6f, null, mood = 3))
+            val vm = monthViewModel()
 
-        vm.closeDay()
-        assertThat(vm.state.value.daySheet).isNull()
-    }
+            vm.day.open(dec(4))
+            assertThat(vm.state.value.daySheet!!.title).isEqualTo("VIERNES 4 · HOY")
+            vm.day.toggle(id, done = true)
+            advanceUntilIdle()
+            assertThat(vm.state.value.daySheet!!.habits.single().done).isTrue()
+            assertThat(vm.state.value.notice?.text).isEqualTo("+30 min a Mente. Esto se queda.")
+
+            vm.day.open(dec(3))
+            with(vm.state.value.daySheet!!) {
+                assertThat(habits.single().markable).isFalse() // cerrado por la revisión (D-022)
+                assertThat(bestOfDayEditable).isFalse()
+            }
+
+            vm.day.open(dec(6))
+            with(vm.state.value.daySheet!!) {
+                assertThat(tally).isNull()
+                assertThat(habits.single().future).isTrue()
+                assertThat(habits.single().markable).isFalse()
+            }
+        }
 
     @Test
     fun `lo mejor del dia solo se edita hoy y ayer abierto`() = runTest(dispatcher) {
         val id = firstDays()
         val vm = monthViewModel()
-        val editable = vm.state.value.bestOfDay.filter { it.editable }.map { it.date }
-        assertThat(editable).containsExactly(dec(3), dec(4))
+        val editable = (1..4).filter { d ->
+            vm.day.open(dec(d))
+            vm.state.value.daySheet!!.bestOfDayEditable
+        }
+        assertThat(editable).containsExactly(3, 4)
 
-        vm.saveBestOfDay(dec(2), "Tarde")
-        vm.saveBestOfDay(dec(4), "  Terminé la API  ")
+        vm.day.open(dec(4))
+        vm.day.saveBestOfDay(dec(2), "Tarde")
+        vm.day.saveBestOfDay(dec(4), "  Terminé la API  ")
         advanceUntilIdle()
         assertThat(repos.dayNote.observeNotes().first().map { it.date to it.bestOfDay })
             .containsExactly(dec(1) to "Primer día", dec(4) to "Terminé la API")
-        assertThat(vm.state.value.bestOfDay[3].text).isEqualTo("Terminé la API")
+        assertThat(vm.state.value.daySheet!!.bestOfDay).isEqualTo("Terminé la API")
+        assertThat(vm.state.value.overview.notes.map { it.text }).containsExactly("Terminé la API", "Primer día").inOrder()
+        assertThat(vm.state.value.overview.heat[3].hasNote).isTrue()
 
         // Confirmar la revisión de ayer lo cierra también aquí.
         repos.review.confirm(ReviewDraft(dec(3), emptySet(), setOf(id), null, null, mood = 3))
         advanceUntilIdle()
-        assertThat(vm.state.value.bestOfDay.filter { it.editable }.map { it.date }).containsExactly(dec(4))
+        vm.day.open(dec(3))
+        assertThat(vm.state.value.daySheet!!.bestOfDayEditable).isFalse()
     }
 
     @Test
@@ -173,7 +217,7 @@ class MonthViewModelTest {
         vm.archiveFromSheet()
         advanceUntilIdle()
         assertThat(vm.state.value.habitSheet).isNull()
-        assertThat(vm.state.value.habits).isEmpty()
+        assertThat(vm.state.value.cards).isEmpty()
         assertThat(vm.state.value.archived.map { it.id }).containsExactly(id)
     }
 
@@ -237,7 +281,11 @@ class MonthViewModelTest {
         vm.saveEditor()
         advanceUntilIdle()
         assertThat(vm.state.value.editor).isNull()
-        assertThat(vm.state.value.habits.map { it.title }).containsExactly("Definir 3 prioridades", "Leer").inOrder()
+        assertThat(
+            vm.state.value.cards.flatMap { g ->
+                g.cards.map { it.title }
+            },
+        ).containsExactly("Definir 3 prioridades", "Leer").inOrder()
 
         val item = repos.habit.observeHabits().first().single { it.habit.id == id }
         val keep = MonthHabitChoice(id, true, draftOf(item, dec(26)).copy(minutes = 45))
@@ -247,7 +295,11 @@ class MonthViewModelTest {
         advanceUntilIdle()
         with(vm.state.value) {
             assertThat(prepareLabel).isNull()
-            assertThat(habits.map { it.upcoming }).containsExactly("desde el 1 ENE", "fuera desde el 1 ENE").inOrder()
+            assertThat(
+                cards.flatMap { g ->
+                    g.cards.map { it.upcoming }
+                },
+            ).containsExactly("desde el 1 ENE", "fuera desde el 1 ENE").inOrder()
         }
     }
 
@@ -309,28 +361,31 @@ class MonthViewModelTest {
     // ---- Reflexión y protagonista (D-039) ----
 
     @Test
-    fun `el protagonista se elige en el mes en curso, su columna brilla y NINGUNO lo quita`() = runTest(dispatcher) {
-        val id = onboard()
-        val vm = monthViewModel()
-        with(vm.state.value) {
-            assertThat(lead).isNull()
-            assertThat(leadEditable).isTrue()
+    fun `el protagonista se marca desde la hoja del habito, brilla en la cuadricula y en su tarjeta y se quita igual`() =
+        runTest(dispatcher) {
+            val id = onboard()
+            val vm = monthViewModel()
+            vm.openHabitSheet(id)
+            with(vm.state.value.habitSheet!!) {
+                assertThat(lead).isFalse()
+                assertThat(canLead).isTrue()
+            }
+            vm.toggleLeadFromSheet()
+            advanceUntilIdle()
+            with(vm.state.value) {
+                assertThat(habitSheet!!.lead).isTrue()
+                assertThat(groups.flatMap { it.columns }.single().lead).isTrue()
+                assertThat(cards.single().cards.single().lead).isTrue()
+                assertThat(week.commitments.single().lead).isTrue()
+            }
+            vm.toggleLeadFromSheet()
+            advanceUntilIdle()
+            assertThat(vm.state.value.groups.flatMap { it.columns }.single().lead).isFalse()
+            assertThat(vm.state.value.cards.single().cards.single().lead).isFalse()
         }
-        vm.openLeadPicker()
-        assertThat(vm.state.value.leadChoices.map { it.id }).containsExactly(id)
-        vm.setLead(id)
-        with(vm.state.value) {
-            assertThat(leadPicker).isFalse()
-            assertThat(lead?.title).isEqualTo("Definir 3 prioridades")
-            assertThat(groups.flatMap { it.columns }.single().lead).isTrue()
-        }
-        vm.setLead(null)
-        assertThat(vm.state.value.lead).isNull()
-        assertThat(vm.state.value.groups.flatMap { it.columns }.single().lead).isFalse()
-    }
 
     @Test
-    fun `un mes pasado muestra su reflexion y su protagonista sin poder cambiarlo`() = runTest(dispatcher) {
+    fun `un mes pasado muestra su reflexion bajo el calendario y su protagonista, sin linea del sistema`() = runTest(dispatcher) {
         val id = onboard()
         repos.monthPlan.setLead(YearMonth(2026, 12), id)
         dates.set(dec(26))
@@ -349,14 +404,12 @@ class MonthViewModelTest {
         with(vm.state.value) {
             assertThat(title).isEqualTo("DICIEMBRE 2026")
             assertThat(reflection).isEqualTo("[FOCO 7 · ENERGÍA 5 · AVANCE 8]")
-            assertThat(lead?.id).isEqualTo(id)
-            assertThat(leadEditable).isFalse()
+            assertThat(groups.flatMap { it.columns }.single().lead).isTrue()
+            assertThat(overview.nextStep).isNull() // mes pasado: sin línea del sistema
         }
-        vm.openLeadPicker()
-        assertThat(vm.state.value.leadPicker).isFalse()
         vm.nextMonth()
         assertThat(vm.state.value.reflection).isNull()
-        assertThat(vm.state.value.lead).isNull()
+        assertThat(vm.state.value.groups.flatMap { it.columns }.single().lead).isFalse()
     }
 
     @Test

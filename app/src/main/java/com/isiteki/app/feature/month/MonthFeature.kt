@@ -3,6 +3,7 @@ package com.isiteki.app.feature.month
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.navigation.NavGraphBuilder
@@ -16,7 +17,7 @@ import com.isiteki.app.navigation.Navigator
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.navigation.Tab
 
-/** Mes al estilo del método y VIDA (pestaña MES, D-031). */
+/** Mes de un vistazo: SEMANA, MES, HÁBITOS y VIDA (pestaña MES, D-031 y D-040). */
 object MonthFeature : Feature {
     override val tab = Tab(Routes.MONTH, "MES", R.drawable.ic_tab_month)
 
@@ -33,6 +34,7 @@ object MonthFeature : Feature {
                 habits = c.habitRepository,
                 settings = c.settingsRepository,
                 lifeMarks = c.lifeMarkRepository,
+                savedState = createSavedStateHandle(),
             )
         }
     }

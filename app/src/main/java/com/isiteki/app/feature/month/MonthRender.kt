@@ -10,6 +10,7 @@ import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.rules.DayNoteCheck
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.MonthCell
+import com.isiteki.app.domain.rules.MonthFacts
 import com.isiteki.app.domain.rules.UpcomingKind
 import com.isiteki.app.domain.rules.canLead
 import com.isiteki.app.domain.rules.checkDayNote
@@ -77,20 +78,27 @@ internal class MonthGridData(sources: MonthSources, val month: YearMonth) {
     fun cellsOn(index: Int): List<MonthCell> = columns.map { cells.getValue(it.habit.id)[index] }
 }
 
+/** Hechos del dominio para las vistas nuevas (D-040): el primer día en la app es el del perfil. */
+internal fun MonthSources.facts(): MonthFacts = MonthFacts(
+    habits = journal.habits,
+    logs = journal.logs,
+    dayPlans = dayPlans,
+    reviews = journal.reviews,
+    today = journal.today,
+    startDate = journal.profile?.startDate ?: journal.today,
+)
+
 /** Estado de Mes: datos del dominio + estado efímero → lo que se pinta. */
 internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
     val today = s.journal.today
     val month = t.shown ?: today.yearMonth
+    val facts = s.facts()
     val grid = MonthGridData(s, month)
     val plan = s.monthPlans.firstOrNull { it.month == month }
     val offer = prepareMonthOffer(today, s.monthPlans)
     val editable = isMonthPlanEditable(month, today)
-    val (archived, active) = s.journal.habits.sortedWith(habitOrder).partition { isArchivedBy(it, today) }
-    // Protagonista (D-039): brilla si existe el día de referencia del mes (hoy, o su último día si ya
-    // pasó). En el mes en curso, la fila lo muestra también si llega más adelante en el mes.
     val glowing = leadHabitOn(s.monthPlans, s.journal.habits, monthReferenceDate(month, today))
-    val lead = plan?.leadHabitId?.let { id -> s.journal.habits.firstOrNull { it.habit.id == id } }
-        ?.takeIf { it.habit.id == glowing || (editable && canLead(it, month, today)) }
+    var number = 0
     return MonthUiState(
         loading = false,
         tab = t.tab,
@@ -101,29 +109,22 @@ internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
         prepareLabel = offer?.let { "PREPARA ${monthName(it.month).uppercase()} ›" },
         mantra = plan?.mantra,
         mantraEditable = editable,
-        reflection = reflectionLine(plan?.reflection),
-        lead = lead?.let { LeadChoiceUi(it.habit.id, habitOn(it.habit, monthReferenceDate(month, today)).title) },
-        leadEditable = editable,
-        leadChoices = if (t.leadPicker &&
-            editable
-        ) {
-            leadChoices(s.journal.habits, month, today).map { LeadChoiceUi(it.habit.id, habitOn(it.habit, today).title) }
-        } else {
-            emptyList()
-        },
-        leadPicker = t.leadPicker && editable,
+        editingMantra = t.editingMantra && editable,
+        // En un mes pasado, la reflexión va bajo el calendario (D-039); en el mes en curso aún no existe.
+        reflection = reflectionLine(plan?.reflection).takeIf { month < today.yearMonth },
         goals = plan?.goals.orEmpty().sortedBy { it.slot }.map { MonthGoalUi(it.slot, "${it.slot + 1}", it.text, it.done) },
         goalsEditable = editable,
-        groups = grid.groups.map { g -> MonthGroupUi(g.type.label(), g.habits.map { columnUi(it, month, today, glowing) }) },
+        week = weekUi(s, t, facts),
+        overview = overviewUi(s, month, facts, plan),
+        habitsGrid = s.settings.habitsGrid,
+        cards = habitCards(s, month, facts),
+        groups = grid.groups.map { g -> MonthGroupUi(g.type.label(), g.habits.map { columnUi(it, ++number, month, today, glowing) }) },
         days = grid.days.mapIndexed { i, d ->
             MonthDayUi(d, "${d.day}", dayLetter(d.dayOfWeek), d == today, d.dayOfWeek == DayOfWeek.SUNDAY, grid.cellsOn(i))
         },
-        sleep = grid.days.map { grid.sleep[it] },
-        bestOfDay = bestOfDay(grid, s),
-        daySheet = t.selectedDay?.let { daySheet(grid, s, it) },
+        daySheet = t.selectedDay?.let { daySheet(s, facts, it) },
         habitSheet = t.selectedHabit?.let { habitSheet(grid, s, it, t.confirmArchive) },
-        habits = active.map { habitUi(it, today) },
-        archived = archived.map { habitUi(it, today) },
+        archived = s.journal.habits.sortedWith(habitOrder).filter { isArchivedBy(it, today) }.map { archivedUi(it, today) },
         reorderFailures = t.reorderFailures,
         editor = t.editor,
         notice = t.notice,
@@ -131,52 +132,21 @@ internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
     )
 }
 
-private fun columnUi(item: HabitWithSchedules, month: YearMonth, today: LocalDate, lead: String?): MonthColumnUi {
+private fun columnUi(item: HabitWithSchedules, number: Int, month: YearMonth, today: LocalDate, lead: String?): MonthColumnUi {
     val weekly = monthColumnCadence(item, month, today) as? Cadence.TimesPerWeek
-    return MonthColumnUi(item.habit.id, item.habit.title, weekly?.let { "${it.times}/sem" }, lead = item.habit.id == lead)
-}
-
-private fun bestOfDay(grid: MonthGridData, s: MonthSources): List<BestOfDayUi> {
-    val notes = s.journal.notes.associate { it.date to it.bestOfDay }
-    return grid.days.map { d ->
-        BestOfDayUi(
-            date = d,
-            label = "${d.day} ${dayLetter(d.dayOfWeek)}",
-            text = notes[d].orEmpty(),
-            editable = checkDayNote(d, grid.today, grid.reviewed) == DayNoteCheck.OK,
-        )
-    }
-}
-
-private fun daySheet(grid: MonthGridData, s: MonthSources, date: LocalDate): DaySheetUi? {
-    val index = grid.days.indexOf(date).takeIf { it >= 0 } ?: return null
-    val cells = grid.cellsOn(index)
-    val tally = dayTally(cells)
-    return DaySheetUi(
-        date = date,
-        title = formatDay(date),
-        tally = "${tally.done}/${tally.due}",
-        sleep = formatSleep(grid.sleep[date]),
-        bestOfDay = s.journal.notes.firstOrNull { it.date == date }?.bestOfDay,
-        habits = grid.columns.zip(cells).filter { (_, cell) -> cell != MonthCell.NOT_DUE }.map { (item, cell) ->
-            DayHabitUi(
-                id = item.habit.id,
-                title = habitOn(item.habit, date).title,
-                done = cell == MonthCell.DONE,
-                markable = checkLog(item, date, grid.today, grid.reviewed) == LogCheck.OK,
-            )
-        },
-    )
+    return MonthColumnUi(item.habit.id, number, item.habit.title, weekly?.let { "${it.times}/sem" }, lead = item.habit.id == lead)
 }
 
 private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirmArchive: Boolean): HabitSheetUi? {
     val item = s.journal.habits.firstOrNull { it.habit.id == id }?.on(monthReferenceDate(grid.month, grid.today)) ?: return null
-    val cells = grid.cells[id]
-    val percent = cells?.let { monthPercent(item, grid.month, it, grid.today, grid.reviewed) }
+    val cells = grid.cells[id] ?: monthCells(item, grid.month, grid.today, s.journal.logs, s.dayPlans, s.journal.reviews)
+    val percent = monthPercent(item, grid.month, cells, grid.today, grid.reviewed)
     val totals = monthHabitTotals(id, grid.month, s.journal.logs, grid.today)
     val canEdit = !isArchivedBy(item, grid.today)
     // Semanal todo el mes: las veces en lugar del % (decisión «% de los días fijos», D-031).
     val weekly = isWeeklyAllMonth(item, grid.month)
+    val month = grid.today.yearMonth
+    val plan = s.monthPlans.firstOrNull { it.month == month }
     return HabitSheetUi(
         id = id,
         title = item.habit.title,
@@ -186,18 +156,22 @@ private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirm
         minutes = formatDuration(totals.minutes),
         canEdit = canEdit,
         confirmArchive = confirmArchive && canEdit,
+        lead = plan?.leadHabitId == id,
+        canLead = plan?.leadHabitId == id || canLead(item, month, grid.today),
     )
 }
 
-/** `Cuerpo · 45 min · L M X J V · 07:00` y, si algo cambia más adelante, `desde el 1 ENE`. */
-private fun habitUi(item: HabitWithSchedules, today: LocalDate): MonthHabitUi {
+/** Archivado: `Cuerpo · 45 min · L M X J V · 07:00`. */
+private fun archivedUi(item: HabitWithSchedules, today: LocalDate): MonthHabitUi {
     val habit = habitOn(item.habit, today)
     val detail = habitDetailText(draftOf(item, today)) + (habit.startTime?.let { " · ${formatTime(it)}" } ?: "")
-    val upcoming = upcomingChange(item.habit, today)?.let {
-        when (it.kind) {
-            UpcomingKind.STARTS, UpcomingKind.CHANGES -> formatPendingFrom(it.from)
-            UpcomingKind.ENDS -> "fuera ${formatPendingFrom(it.from)}"
-        }
+    return MonthHabitUi(habit.id, habit.title, detail, habit.type, upcoming = null)
+}
+
+/** `desde el 1 ENE` (o `fuera desde el 1 ENE`) si algo de [item] cambia más adelante. */
+internal fun upcomingText(item: HabitWithSchedules, today: LocalDate): String? = upcomingChange(item.habit, today)?.let {
+    when (it.kind) {
+        UpcomingKind.STARTS, UpcomingKind.CHANGES -> formatPendingFrom(it.from)
+        UpcomingKind.ENDS -> "fuera ${formatPendingFrom(it.from)}"
     }
-    return MonthHabitUi(habit.id, habit.title, detail, habit.type, upcoming)
 }

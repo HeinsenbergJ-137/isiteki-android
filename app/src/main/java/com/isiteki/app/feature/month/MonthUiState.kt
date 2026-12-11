@@ -7,17 +7,11 @@ import com.isiteki.app.ui.components.SystemNoticeUi
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 
-/** Pestañas `MES · VIDA`. */
-enum class MonthTab { MONTH, LIFE }
+/** Pestañas `SEMANA · MES · HÁBITOS · VIDA` (D-040). Se abre en SEMANA. */
+enum class MonthTab { WEEK, MONTH, HABITS, LIFE }
 
-/**
- * Columna de la cuadrícula: nombre en vertical y `2/sem` debajo si es semanal. [lead]: es el hábito
- * protagonista del mes (D-039): su cabecera brilla.
- */
-data class MonthColumnUi(val id: String, val title: String, val weekly: String?, val lead: Boolean = false)
-
-/** Hábito que se puede elegir protagonista en Mes (D-039). */
-data class LeadChoiceUi(val id: String, val title: String)
+/** Columna de la cuadrícula: su número en la leyenda (sin texto vertical) y `2/sem` si es semanal. */
+data class MonthColumnUi(val id: String, val number: Int, val title: String, val weekly: String?, val lead: Boolean = false)
 
 /** Grupo de columnas (`CUMPLIR SIEMPRE`, `ME GUSTARÍA`, `EVITAR`). */
 data class MonthGroupUi(val label: String, val columns: List<MonthColumnUi>)
@@ -36,24 +30,36 @@ data class MonthDayUi(
 /** Objetivo del mes con su cuadrado. */
 data class MonthGoalUi(val slot: Int, val number: String, val text: String, val done: Boolean)
 
-/** Línea de «Lo mejor del día». [editable]: hoy, o ayer mientras siga abierto. */
-data class BestOfDayUi(val date: LocalDate, val label: String, val text: String, val editable: Boolean)
-
 /** Hábito en la hoja del día. [markable]: la ventana de registro está abierta (`checkLog`). */
-data class DayHabitUi(val id: String, val title: String, val done: Boolean, val markable: Boolean)
+data class DayHabitUi(
+    val id: String,
+    val title: String,
+    val done: Boolean,
+    val markable: Boolean,
+    /** `semanal · 1/2` en un semanal; `null` si es de días fijos. */
+    val weekly: String? = null,
+    /** Quitado de ese día (D-028): se ve con `—`. */
+    val skipped: Boolean = false,
+    /** Día futuro: solo lo que tocará, en gris. */
+    val future: Boolean = false,
+)
 
-/** Hoja del día (al tocar una fila de la cuadrícula). */
+/** Hoja del día (al tocar un día en SEMANA, en el calendario o en la cuadrícula; D-040). */
 data class DaySheetUi(
     val date: LocalDate,
+    /** `JUEVES 10 · AYER`. */
     val title: String,
-    /** `3/4`. */
-    val tally: String,
-    val sleep: String,
+    /** `3 DE 5 · 2 h 55 min`; `null` en un día futuro. */
+    val tally: String?,
+    /** `6 h 30` (la noche que terminó ese día), o `null` sin dato. */
+    val sleep: String?,
     val bestOfDay: String?,
+    /** Hoy, o ayer mientras siga abierto: «Lo mejor del día» se escribe aquí. */
+    val bestOfDayEditable: Boolean,
     val habits: List<DayHabitUi>,
 )
 
-/** Hoja del hábito (al tocar el nombre de una columna). */
+/** Hoja del hábito (al tocar una tarjeta o un número de columna). */
 data class HabitSheetUi(
     val id: String,
     val title: String,
@@ -66,9 +72,13 @@ data class HabitSheetUi(
     /** Activo hoy: se puede editar y archivar. */
     val canEdit: Boolean,
     val confirmArchive: Boolean = false,
+    /** Es el protagonista del mes (D-039). */
+    val lead: Boolean = false,
+    /** `MARCAR COMO PROTAGONISTA` (o quitarlo): solo el mes en curso y si puede serlo (`canLead`). */
+    val canLead: Boolean = false,
 )
 
-/** Fila de «Hábitos del mes». [upcoming]: `desde el 1 ENE` si tiene un cambio que aún no vale. */
+/** Hábito archivado, plegado al final de HÁBITOS. */
 data class MonthHabitUi(
     val id: String,
     val title: String,
@@ -129,7 +139,7 @@ data class LifeUi(
 
 data class MonthUiState(
     val loading: Boolean = true,
-    val tab: MonthTab = MonthTab.MONTH,
+    val tab: MonthTab = MonthTab.WEEK,
     val month: YearMonth? = null,
     /** `DICIEMBRE 2026`. */
     val title: String = "",
@@ -139,25 +149,21 @@ data class MonthUiState(
     val prepareLabel: String? = null,
     val mantra: String? = null,
     val mantraEditable: Boolean = false,
-    /** `[FOCO 7 · ENERGÍA 5 · AVANCE 8]` bajo el mantra si el mes tiene reflexión (D-039). */
+    /** Mantra abierto para escribir (`EDITAR ›` o `Escribe el plan de este mes ›`). */
+    val editingMantra: Boolean = false,
+    /** `[FOCO 7 · ENERGÍA 5 · AVANCE 8]` en un mes pasado con reflexión (D-039). */
     val reflection: String? = null,
-    /** Nombre del protagonista del mes (D-039), o `null`. */
-    val lead: LeadChoiceUi? = null,
-    /** El protagonista se elige o se quita aquí: solo el mes en curso, como el mantra. */
-    val leadEditable: Boolean = false,
-    /** Lista para elegir protagonista; no vacía solo con [leadPicker] abierto. */
-    val leadChoices: List<LeadChoiceUi> = emptyList(),
-    val leadPicker: Boolean = false,
     val goals: List<MonthGoalUi> = emptyList(),
     val goalsEditable: Boolean = false,
+    val week: WeekUi = WeekUi(),
+    val overview: MonthOverviewUi = MonthOverviewUi(),
+    /** HÁBITOS en CUADRÍCULA (se recuerda en DataStore) o en TARJETAS. */
+    val habitsGrid: Boolean = false,
+    val cards: List<HabitCardGroupUi> = emptyList(),
     val groups: List<MonthGroupUi> = emptyList(),
     val days: List<MonthDayUi> = emptyList(),
-    /** Horas de sueño por día (la noche de D a D+1 en D+1, D-008). */
-    val sleep: List<Float?> = emptyList(),
-    val bestOfDay: List<BestOfDayUi> = emptyList(),
     val daySheet: DaySheetUi? = null,
     val habitSheet: HabitSheetUi? = null,
-    val habits: List<MonthHabitUi> = emptyList(),
     val archived: List<MonthHabitUi> = emptyList(),
     /** Sube si no se pudo guardar un orden nuevo: la lista vuelve al último orden guardado. */
     val reorderFailures: Int = 0,
@@ -172,14 +178,16 @@ data class MonthUiState(
 internal data class MonthTransient(
     /** Mes mostrado; `null` = el mes en curso. */
     val shown: YearMonth? = null,
-    val tab: MonthTab = MonthTab.MONTH,
+    /** Lunes de la semana mostrada en SEMANA; `null` = la actual. */
+    val week: LocalDate? = null,
+    val tab: MonthTab = MonthTab.WEEK,
     val selectedDay: LocalDate? = null,
     val selectedHabit: String? = null,
     val confirmArchive: Boolean = false,
     val editor: EditorUi? = null,
     val notice: SystemNoticeUi? = null,
     val reorderFailures: Int = 0,
-    val leadPicker: Boolean = false,
+    val editingMantra: Boolean = false,
     /** Semana tocada en VIDA (índice 0). */
     val lifeWeek: Int? = null,
     val markDraft: MarkDraft? = null,
