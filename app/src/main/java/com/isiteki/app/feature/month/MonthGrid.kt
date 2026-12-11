@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.month
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,7 +18,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +49,7 @@ private val NamesHeight = 24.dp
 private val WeeklyHeight = 14.dp
 
 /** Alto de la cabecera de columnas: etiqueta de grupo, número de la leyenda y `2/sem`. */
-internal val GridHeaderHeight = GroupLabelHeight + NamesHeight + WeeklyHeight
+private val GridHeaderHeight = GroupLabelHeight + NamesHeight + WeeklyHeight
 
 /**
  * Leyenda numerada de la cuadrícula (D-040): `1  Entrenar`, con el nombre completo; tocarla abre la
@@ -82,31 +82,40 @@ internal fun GridLegend(groups: List<MonthGroupUi>, onOpenHabit: (String) -> Uni
 }
 
 /**
- * Cuadrícula del mes (D-031): columna de días fija a la izquierda y hábitos desplazables en
- * horizontal, alineados fila a fila. Hoy lleva la fila entera con borde. El sueño ya no va aquí
- * (está en MES y en la hoja del día, D-040).
+ * Cabecera fija de la cuadrícula (D-040): va en un `stickyHeader` de la lista, así que los números de
+ * las columnas siguen a la vista al desplazarse hasta hoy. Comparte [scroll] con el cuerpo, para que
+ * cabecera y columnas se muevan juntas en horizontal.
  */
 @Composable
-internal fun MonthGrid(state: MonthUiState, onOpenDay: (LocalDate) -> Unit, onOpenHabit: (String) -> Unit) {
+internal fun MonthGridHeader(state: MonthUiState, scroll: ScrollState, onOpenHabit: (String) -> Unit) {
+    if (state.groups.isEmpty()) return
+    Row(Modifier.fillMaxWidth().background(IsitekiColors.Black).padding(start = Spacing.s, end = Spacing.s, top = Spacing.m)) {
+        Spacer(Modifier.width(DayColumnWidth))
+        Box(Modifier.weight(1f).horizontalScroll(scroll)) { GridHeader(state.groups, onOpenHabit) }
+    }
+}
+
+/**
+ * Cuerpo de la cuadrícula del mes (D-031): columna de días fija a la izquierda y hábitos desplazables
+ * en horizontal con [scroll], alineados fila a fila. Hoy lleva la fila entera con borde. El sueño ya
+ * no va aquí (está en MES y en la hoja del día, D-040).
+ */
+@Composable
+internal fun MonthGrid(state: MonthUiState, scroll: ScrollState, onOpenDay: (LocalDate) -> Unit) {
     val openRow = { index: Int -> state.days.getOrNull(index)?.let { onOpenDay(it.date) } ?: Unit }
-    Box(Modifier.fillMaxWidth().padding(horizontal = Spacing.s, vertical = Spacing.m)) {
+    Box(Modifier.fillMaxWidth().padding(start = Spacing.s, end = Spacing.s, bottom = Spacing.m)) {
+        if (state.groups.isEmpty()) {
+            Text("// SIN HÁBITOS", style = monoStyle(11), color = IsitekiColors.Muted, modifier = Modifier.padding(Spacing.s))
+            return@Box
+        }
         Row {
             DayColumn(state.days, openRow)
-            Box(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
-                if (state.groups.isEmpty()) {
-                    Text("// SIN HÁBITOS", style = monoStyle(11), color = IsitekiColors.Muted, modifier = Modifier.padding(Spacing.s))
-                } else {
-                    Column {
-                        GridHeader(state.groups, onOpenHabit)
-                        GridBody(state, openRow)
-                    }
-                }
-            }
+            Box(Modifier.weight(1f).horizontalScroll(scroll)) { GridBody(state, openRow) }
         }
         state.todayIndex?.let { index ->
             Box(
                 Modifier
-                    .offset(y = GridHeaderHeight + CellHeight * index)
+                    .offset(y = CellHeight * index)
                     .fillMaxWidth()
                     .height(CellHeight)
                     .border(1.dp, IsitekiColors.Glow),
@@ -119,7 +128,6 @@ internal fun MonthGrid(state: MonthUiState, onOpenDay: (LocalDate) -> Unit, onOp
 @Composable
 private fun DayColumn(days: List<MonthDayUi>, onOpenDay: (Int) -> Unit) {
     Column(Modifier.width(DayColumnWidth)) {
-        Spacer(Modifier.height(GridHeaderHeight))
         days.forEachIndexed { index, day ->
             Row(
                 Modifier

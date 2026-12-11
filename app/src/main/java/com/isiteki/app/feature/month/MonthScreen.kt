@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.month
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -139,9 +141,10 @@ private fun MonthContent(state: MonthUiState, actions: MonthActions) {
             }
             MonthTab.HABITS -> {
                 val list = rememberLazyListState()
+                val gridScroll = rememberScrollState()
                 GridOpensAtToday(state, list)
                 LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = padding) {
-                    habitsContent(state, showArchived, { showArchived = !showArchived }, actions)
+                    habitsContent(state, gridScroll, showArchived, { showArchived = !showArchived }, actions)
                 }
             }
             MonthTab.LIFE -> LifeView(state.life, actions.onSetBirthDate, actions.life)
@@ -149,22 +152,27 @@ private fun MonthContent(state: MonthUiState, actions: MonthActions) {
     }
 }
 
-/** HÁBITOS > CUADRÍCULA abre desplazada hasta hoy, con unos días anteriores a la vista (D-040). */
+/**
+ * HÁBITOS > CUADRÍCULA abre desplazada hasta hoy, con unos días anteriores a la vista (D-040): lleva
+ * la cabecera fija arriba del todo y baja las filas hasta hoy, así que los números de las columnas
+ * siempre se ven al abrir.
+ */
 @Composable
 private fun GridOpensAtToday(state: MonthUiState, list: LazyListState) {
     val density = LocalDensity.current
     LaunchedEffect(state.habitsGrid, state.month) {
         if (!state.habitsGrid) return@LaunchedEffect
         val today = state.todayIndex ?: return@LaunchedEffect
-        val gridIndex = gridItemIndex(state)
-        snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > gridIndex }
-        val offset = with(density) { (GridHeaderHeight + CellHeight * (today - GRID_ROWS_ABOVE_TODAY).coerceAtLeast(0)).roundToPx() }
-        list.scrollToItem(gridIndex, offset)
+        val header = gridHeaderIndex(state)
+        snapshotFlow { list.layoutInfo.totalItemsCount }.first { it > header }
+        list.scrollToItem(header)
+        val rows = (today - GRID_ROWS_ABOVE_TODAY).coerceAtLeast(0)
+        if (rows > 0) list.scrollBy(with(density) { (CellHeight * rows).toPx() })
     }
 }
 
-/** Posición de la cuadrícula en la lista de HÁBITOS: selector, `PREPARA` si toca, mes y leyenda. */
-private fun gridItemIndex(state: MonthUiState): Int = 3 + if (state.prepare != null && state.prepareLabel != null) 1 else 0
+/** Posición de la cabecera fija en la lista de HÁBITOS: selector, `PREPARA` si toca, mes y leyenda. */
+private fun gridHeaderIndex(state: MonthUiState): Int = 3 + if (state.prepare != null && state.prepareLabel != null) 1 else 0
 
 /** Lo que se abre encima: hoja del día, hoja del hábito y hoja de edición. */
 @Composable

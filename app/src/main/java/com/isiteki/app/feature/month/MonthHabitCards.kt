@@ -1,5 +1,6 @@
 package com.isiteki.app.feature.month
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -41,8 +42,8 @@ import com.isiteki.app.ui.theme.monoStyle
 /** Clave del selector de HÁBITOS. */
 internal const val HABITS_KEY = "habits"
 
-/** Clave de la cuadrícula: HÁBITOS > CUADRÍCULA abre desplazada hasta hoy. */
-internal const val GRID_KEY = "grid"
+/** Clave de la cabecera fija de la cuadrícula: HÁBITOS > CUADRÍCULA abre con ella arriba y hoy a la vista. */
+internal const val GRID_HEADER_KEY = "grid-header"
 
 private val CardHeight = 112.dp
 
@@ -51,13 +52,20 @@ private val CardHeight = 112.dp
  * (o la cuadrícula del método), `+ AÑADIR HÁBITO` y los archivados plegados. Mes sigue siendo el único
  * sitio donde se crean, editan, archivan y reordenan hábitos (D-031).
  */
-internal fun LazyListScope.habitsContent(state: MonthUiState, showArchived: Boolean, onToggleArchived: () -> Unit, actions: MonthActions) {
+internal fun LazyListScope.habitsContent(
+    state: MonthUiState,
+    gridScroll: ScrollState,
+    showArchived: Boolean,
+    onToggleArchived: () -> Unit,
+    actions: MonthActions,
+) {
     item(key = HABITS_KEY) { HabitsViewToggle(state.habitsGrid, actions.onHabitsGrid) }
     prepareItem(state, actions)
     if (state.habitsGrid) {
         item(key = "grid-nav") { PeriodSelector(state.title, true, state.canGoNext, actions.onPrevious, actions.onNext) }
         item(key = "grid-legend") { GridLegend(state.groups, actions.onOpenHabitSheet) }
-        item(key = GRID_KEY) { MonthGrid(state, actions.onOpenDay, actions.onOpenHabitSheet) }
+        stickyHeader(key = GRID_HEADER_KEY) { MonthGridHeader(state, gridScroll, actions.onOpenHabitSheet) }
+        item(key = "grid") { MonthGrid(state, gridScroll, actions.onOpenDay) }
     } else {
         state.cards.forEach { group ->
             item(key = "cards-${group.label}") { SectionTitle(group.label) }
