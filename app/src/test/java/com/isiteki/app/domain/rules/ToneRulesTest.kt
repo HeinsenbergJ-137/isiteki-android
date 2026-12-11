@@ -116,9 +116,37 @@ class ToneRulesTest {
             hardModeExample(true, 1_534, 4_160, 4),
             hardModeExample(false, null, 4_160, 0),
             fullDayMessage(225),
-        ) + sampleMilestones().map { m ->
+        ) + monthTemplates() + sampleMilestones().map { m ->
             milestoneText(m, totalMinutes = 186 * 60L + 35, areaMinutes = 50 * 60L + 20).let { "${it.title} ${it.detail}" }
         }
+    }
+
+    /** Líneas del sistema de Mes (D-040): todas las ramas de la semana y del mes, el sueño y la comparación. */
+    private fun monthTemplates(): List<String> {
+        val month = kotlinx.datetime.YearMonth(2026, 12)
+        val h = com.isiteki.app.testing.habit("a", createdOn = LocalDate(2026, 11, 1))
+        val nov = (1..30).map { com.isiteki.app.testing.logOf(h, LocalDate(2026, 11, it)) }
+        val facts = { logs: List<com.isiteki.app.domain.model.HabitLog>, start: LocalDate ->
+            MonthFacts(listOf(h), logs, emptyList(), emptyList(), dec(10), start)
+        }
+        val decLogs = (1..9).map { com.isiteki.app.testing.logOf(h, dec(it)) }
+        val lines = listOf(
+            monthNextStep(month, facts(nov.filterIndexed { i, _ -> i % 2 == 0 } + decLogs, LocalDate(2026, 11, 1)), "noviembre"),
+            monthNextStep(month, facts(nov + decLogs.take(1), LocalDate(2026, 11, 1)), "noviembre"),
+            monthNextStep(month, facts(nov + decLogs, LocalDate(2026, 11, 1)), "noviembre"),
+            monthNextStep(month, facts(decLogs.take(3), dec(1)), "noviembre"),
+        ) + WeekState.entries.flatMap { state ->
+            listOf(0, 1, 3).map { needed ->
+                weekNextStep(WeekOverview(dec(7), state, WeekCompletion(7, 10, true), needed, 0, emptyList(), emptyList(), emptyList()))
+            }
+        } + listOf(
+            sleepInsightText(SleepInsight(82, 55)),
+            minutesDiffText(MonthComparison(month, 60, 50, 120, 0)),
+            minutesDiffText(MonthComparison(month, 40, 50, 0, 90)),
+            pointsText(MonthComparison(month, 40, 50, 0, 0)),
+            pointsText(MonthComparison(month, 60, 50, 0, 0)),
+        )
+        return lines.filterNotNull().also { check(it.size >= 10) }
     }
 
     /** Un hito de ejemplo de **cada** [MilestoneType], con varios valores y todas las áreas. */
