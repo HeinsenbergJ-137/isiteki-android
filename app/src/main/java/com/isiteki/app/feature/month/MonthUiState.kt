@@ -10,8 +10,14 @@ import kotlinx.datetime.YearMonth
 /** Pestañas `MES · VIDA`. */
 enum class MonthTab { MONTH, LIFE }
 
-/** Columna de la cuadrícula: nombre en vertical y `2/sem` debajo si es semanal. */
-data class MonthColumnUi(val id: String, val title: String, val weekly: String?)
+/**
+ * Columna de la cuadrícula: nombre en vertical y `2/sem` debajo si es semanal. [lead]: es el hábito
+ * protagonista del mes (D-039): su cabecera brilla.
+ */
+data class MonthColumnUi(val id: String, val title: String, val weekly: String?, val lead: Boolean = false)
+
+/** Hábito que se puede elegir protagonista en Mes (D-039). */
+data class LeadChoiceUi(val id: String, val title: String)
 
 /** Grupo de columnas (`CUMPLIR SIEMPRE`, `ME GUSTARÍA`, `EVITAR`). */
 data class MonthGroupUi(val label: String, val columns: List<MonthColumnUi>)
@@ -96,6 +102,15 @@ data class MonthUiState(
     val prepareLabel: String? = null,
     val mantra: String? = null,
     val mantraEditable: Boolean = false,
+    /** `[FOCO 7 · ENERGÍA 5 · AVANCE 8]` bajo el mantra si el mes tiene reflexión (D-039). */
+    val reflection: String? = null,
+    /** Nombre del protagonista del mes (D-039), o `null`. */
+    val lead: LeadChoiceUi? = null,
+    /** El protagonista se elige o se quita aquí: solo el mes en curso, como el mantra. */
+    val leadEditable: Boolean = false,
+    /** Lista para elegir protagonista; no vacía solo con [leadPicker] abierto. */
+    val leadChoices: List<LeadChoiceUi> = emptyList(),
+    val leadPicker: Boolean = false,
     val goals: List<MonthGoalUi> = emptyList(),
     val goalsEditable: Boolean = false,
     val groups: List<MonthGroupUi> = emptyList(),
@@ -127,4 +142,5 @@ internal data class MonthTransient(
     val editor: EditorUi? = null,
     val notice: SystemNoticeUi? = null,
     val reorderFailures: Int = 0,
+    val leadPicker: Boolean = false,
 )

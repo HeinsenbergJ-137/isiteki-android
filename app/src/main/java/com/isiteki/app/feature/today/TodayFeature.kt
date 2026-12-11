@@ -31,6 +31,7 @@ object TodayFeature : Feature {
                 c.dateProvider,
                 c.focusRepository,
                 c.startFocus,
+                c.monthPlanRepository,
             )
         }
     }

@@ -23,6 +23,7 @@ import com.isiteki.app.ui.components.HabitEditorSheet
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SystemNotice
 import com.isiteki.app.ui.components.SystemNoticeUi
+import com.isiteki.app.ui.components.ValuePickerDialog
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import kotlinx.coroutines.flow.first
@@ -44,6 +45,7 @@ internal class MonthActions(
     val onNewHabit: () -> Unit,
     val onReorder: (List<String>) -> Unit,
     val onSetBirthDate: () -> Unit,
+    val onOpenLead: () -> Unit,
 )
 
 /** Id del aviso que deja otra pantalla al volver: uno a la vez, se consume al mostrarse. */
@@ -79,6 +81,7 @@ fun MonthScreen(
         onNewHabit = viewModel::openNewHabit,
         onReorder = viewModel::reorder,
         onSetBirthDate = onSetBirthDate,
+        onOpenLead = viewModel::openLeadPicker,
     )
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         MonthContent(state, actions, focusHabits)
@@ -128,6 +131,16 @@ private fun MonthContent(state: MonthUiState, actions: MonthActions, focusHabits
 @Composable
 private fun MonthOverlays(state: MonthUiState, viewModel: MonthViewModel) {
     state.daySheet?.let { DaySheet(it, onToggle = viewModel::toggleDayHabit, onDismiss = viewModel::closeDay) }
+    if (state.leadPicker) {
+        // `NINGUNO` quita el protagonista (D-039).
+        ValuePickerDialog(
+            values = listOf<LeadChoiceUi?>(null) + state.leadChoices,
+            selected = state.lead,
+            label = { it?.title ?: "NINGUNO" },
+            onPick = { viewModel.setLead(it?.id) },
+            onDismiss = viewModel::closeLeadPicker,
+        )
+    }
     state.habitSheet?.let {
         HabitSheet(it, onEdit = viewModel::editFromSheet, onArchive = viewModel::archiveFromSheet, onDismiss = viewModel::closeHabitSheet)
     }

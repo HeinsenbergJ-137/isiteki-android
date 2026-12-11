@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -77,7 +78,7 @@ internal fun HabitRow(
     CelebrationEffect(celebration, actions)
     val status = "${row.title}, ${if (row.done) "cumplido" else "pendiente"}"
     Column {
-        Box {
+        Box(Modifier.leadBorder(row.lead)) {
             Row(
                 Modifier
                     .fillMaxWidth()
@@ -232,4 +233,11 @@ private fun FloatingBadge(text: String, id: Long, modifier: Modifier = Modifier)
             .offset(y = (-24).dp * progress.value)
             .alpha(1f - progress.value),
     )
+}
+
+/** Protagonista del mes (D-039): borde blanco de 2 dp a la izquierda de la fila, sin texto. */
+private fun Modifier.leadBorder(show: Boolean): Modifier = if (!show) {
+    this
+} else {
+    drawBehind { drawRect(IsitekiColors.White, size = Size(2.dp.toPx(), size.height)) }
 }

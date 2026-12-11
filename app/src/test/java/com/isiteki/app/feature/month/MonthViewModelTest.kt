@@ -2,6 +2,7 @@ package com.isiteki.app.feature.month
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.MonthReflection
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.rules.MonthCell
@@ -289,5 +290,58 @@ class MonthViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.prepare).isNull()
         assertThat(vm.state.value.prepareLabel).isNull()
+    }
+
+    // ---- Reflexión y protagonista (D-039) ----
+
+    @Test
+    fun `el protagonista se elige en el mes en curso, su columna brilla y NINGUNO lo quita`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = monthViewModel()
+        with(vm.state.value) {
+            assertThat(lead).isNull()
+            assertThat(leadEditable).isTrue()
+        }
+        vm.openLeadPicker()
+        assertThat(vm.state.value.leadChoices.map { it.id }).containsExactly(id)
+        vm.setLead(id)
+        with(vm.state.value) {
+            assertThat(leadPicker).isFalse()
+            assertThat(lead?.title).isEqualTo("Definir 3 prioridades")
+            assertThat(groups.flatMap { it.columns }.single().lead).isTrue()
+        }
+        vm.setLead(null)
+        assertThat(vm.state.value.lead).isNull()
+        assertThat(vm.state.value.groups.flatMap { it.columns }.single().lead).isFalse()
+    }
+
+    @Test
+    fun `un mes pasado muestra su reflexion y su protagonista sin poder cambiarlo`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.monthPlan.setLead(YearMonth(2026, 12), id)
+        dates.set(dec(26))
+        repos.monthPlan.prepare(
+            MonthPrep(
+                YearMonth(2027, 1),
+                mantra = null,
+                goals = emptyList(),
+                habits = repos.habit.observeHabits().first().map { MonthHabitChoice(it.habit.id, true, draftOf(it, dec(26))) },
+                reflection = MonthReflection(7, 5, 8),
+            ),
+        )
+        dates.set(LocalDate(2027, 1, 10))
+        val vm = monthViewModel()
+        vm.previousMonth()
+        with(vm.state.value) {
+            assertThat(title).isEqualTo("DICIEMBRE 2026")
+            assertThat(reflection).isEqualTo("[FOCO 7 · ENERGÍA 5 · AVANCE 8]")
+            assertThat(lead?.id).isEqualTo(id)
+            assertThat(leadEditable).isFalse()
+        }
+        vm.openLeadPicker()
+        assertThat(vm.state.value.leadPicker).isFalse()
+        vm.nextMonth()
+        assertThat(vm.state.value.reflection).isNull()
+        assertThat(vm.state.value.lead).isNull()
     }
 }

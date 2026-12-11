@@ -26,6 +26,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.YearMonth
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -56,7 +57,7 @@ class TodayPlanViewModelTest {
     }
 
     private fun today() = FocusKit(FakeFocusRepository(), repos, dates).run {
-        TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, settings, sounds, dates, focus, start)
+        TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, settings, sounds, dates, focus, start, repos.monthPlan)
     }
 
     private fun TestScope.collect(flow: Flow<*>) {
@@ -176,5 +177,18 @@ class TodayPlanViewModelTest {
         assertThat(vm.state.value.tomorrowDate).isEqualTo(dec(10))
         settings.markDayPlanned(dec(10), dec(9))
         assertThat(vm.state.value.planTomorrow).isFalse()
+    }
+
+    @Test
+    fun `el protagonista del mes lleva su marca en Hoy y al quitarlo desaparece (D-039)`() = runTest(dispatcher) {
+        val (train, read) = seed()
+        val vm = today()
+        collect(vm.state)
+        assertThat(vm.state.value.habits.none { it.lead }).isTrue()
+        repos.monthPlan.setLead(YearMonth(2026, 12), train)
+        assertThat(vm.state.value.habits.single { it.lead }.id).isEqualTo(train)
+        assertThat(vm.state.value.habits.single { it.id == read }.lead).isFalse()
+        repos.monthPlan.setLead(YearMonth(2026, 12), null)
+        assertThat(vm.state.value.habits.none { it.lead }).isTrue()
     }
 }

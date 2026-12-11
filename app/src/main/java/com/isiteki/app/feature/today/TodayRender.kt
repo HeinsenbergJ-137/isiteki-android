@@ -3,6 +3,7 @@ package com.isiteki.app.feature.today
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.model.MonthPlan
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.rules.LogCheck
@@ -22,6 +23,7 @@ import com.isiteki.app.domain.rules.isMinutesChanged
 import com.isiteki.app.domain.rules.isSerene
 import com.isiteki.app.domain.rules.isSkipped
 import com.isiteki.app.domain.rules.isTimeChanged
+import com.isiteki.app.domain.rules.leadHabitOn
 import com.isiteki.app.domain.rules.minutesOn
 import com.isiteki.app.domain.rules.needsPlan
 import com.isiteki.app.domain.rules.nextDay
@@ -45,6 +47,8 @@ internal class TodaySources(
     val plans: List<DayPlan>,
     val now: LocalTime,
     val focus: FocusSnapshot = FocusSnapshot(),
+    /** Planes del mes: el protagonista de cada día (D-039). */
+    val monthPlans: List<MonthPlan> = emptyList(),
 )
 
 /** Estado de la pantalla Hoy a partir de [src] y del estado efímero [t]. */
@@ -63,8 +67,15 @@ internal fun todayUiState(src: TodaySources, t: Transient): TodayUiState {
     val earned = earnedLogs(j.logs, today)
     val serene = isSerene(j.reviews, today)
     val start = if (serene) sereneStartHabit(j.habits, earned, src.plans, today)?.habit?.id else null
-    val todayRows = dayRows(j.habits, earned, today, src.plans, isToday = true).startingWith(start)
-    val yesterdayRows = dayRows(j.habits, earned, yesterday, emptyList(), isToday = false)
+    val todayRows = dayRows(
+        j.habits,
+        earned,
+        today,
+        src.plans,
+        isToday = true,
+        leadHabitOn(src.monthPlans, j.habits, today),
+    ).startingWith(start)
+    val yesterdayRows = dayRows(j.habits, earned, yesterday, emptyList(), isToday = false, leadHabitOn(src.monthPlans, j.habits, yesterday))
     val yesterdayCount = if (yesterdayCompletion.scheduled == 0) "" else "  ${yesterdayCompletion.done}/${yesterdayCompletion.scheduled}"
     return TodayUiState(
         loading = false,
@@ -136,6 +147,8 @@ private fun dayRows(
     date: LocalDate,
     plans: List<DayPlan>,
     isToday: Boolean,
+    /** Protagonista de [date] (`leadHabitOn`, D-039). */
+    lead: String?,
 ): DayRows {
     val logsOfDay = allLogs.filter { it.localDate == date }.associateBy { it.habitId }
     val plansOfDay = plans.filter { it.localDate == date }.associateBy { it.habitId }
@@ -158,6 +171,7 @@ private fun dayRows(
             partialWeek = weekly?.isPartial == true,
             time = effectiveTime(item.habit, plan)?.takeIf { isToday }?.let(::formatTime),
             timeChanged = isToday && isTimeChanged(item.habit, plan),
+            lead = item.habit.id == lead,
         )
     }
     val order = { items: List<HabitWithSchedules> -> if (isToday) agendaOrder(items, plans, date) else items }

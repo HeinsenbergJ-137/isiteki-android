@@ -25,10 +25,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -140,13 +142,21 @@ private fun ColumnName(column: MonthColumnUi, onClick: () -> Unit) {
         Modifier
             .width(CellWidth)
             .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = column.title },
+            .semantics { contentDescription = if (column.lead) "${column.title}, protagonista" else column.title },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Box(Modifier.size(CellWidth, NamesHeight), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(CellWidth, NamesHeight).then(if (column.lead) Modifier.border(1.dp, IsitekiColors.Glow) else Modifier),
+            contentAlignment = Alignment.Center,
+        ) {
             Text(
                 column.title,
-                style = monoStyle(11).copy(letterSpacing = 0.sp),
+                // El protagonista (D-039) brilla: el único acento es el brillo blanco.
+                style = monoStyle(11).copy(
+                    letterSpacing = 0.sp,
+                    fontWeight = if (column.lead) FontWeight.Bold else null,
+                    shadow = if (column.lead) Shadow(IsitekiColors.Glow, blurRadius = 12f) else null,
+                ),
                 color = IsitekiColors.White,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
