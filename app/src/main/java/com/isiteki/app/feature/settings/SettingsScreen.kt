@@ -59,9 +59,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
         if (state.loaded) focusHandled = true
     }
     val context = LocalContext.current
-    // Al volver de los ajustes del sistema, «Avisos puntuales» pudo cambiar.
+    // Al volver de los ajustes del sistema, «Avisos puntuales» y la batería pudieron cambiar.
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshExactAlarms()
+        viewModel.refreshSystemSettings()
         onPauseOrDispose {}
     }
 
@@ -81,6 +81,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onEveningReminder = viewModel::setEveningReminder,
                         onHabitAlarms = viewModel::setHabitAlarms,
                         onExactAlarms = { openExactAlarmSettings(context) },
+                        onBattery = { openBatteryOptimizationSettings(context) },
                         onHardMode = viewModel::setHardMode,
                         onSounds = viewModel::setSounds,
                     )
@@ -139,7 +140,27 @@ private fun openExactAlarmSettings(context: Context) {
         context.startActivity(request)
     } catch (_: ActivityNotFoundException) {
         // Algunos fabricantes no tienen esa pantalla: la ficha de la app lleva al mismo permiso.
+        openAppDetails(context)
+    }
+}
+
+/**
+ * Lista de optimización de batería del sistema (D-038). No pide la exención directa
+ * (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, que Play restringe); si no se puede abrir, la ficha de la app.
+ */
+private fun openBatteryOptimizationSettings(context: Context) {
+    try {
+        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+    } catch (_: ActivityNotFoundException) {
+        openAppDetails(context)
+    }
+}
+
+private fun openAppDetails(context: Context) {
+    try {
         context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
+    } catch (_: ActivityNotFoundException) {
+        // Sin pantalla de ajustes: no hay nada más que abrir.
     }
 }
 
@@ -167,6 +188,7 @@ private fun LazyListScope.remindersSections(
     onEveningReminder: (Boolean) -> Unit,
     onHabitAlarms: (Boolean) -> Unit,
     onExactAlarms: () -> Unit,
+    onBattery: () -> Unit,
     onHardMode: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
 ) {
@@ -184,6 +206,8 @@ private fun LazyListScope.remindersSections(
     item { SwitchRow("Avisos de hábitos", state.habitAlarms) { onHabitAlarms(!state.habitAlarms) } }
     // Sin «Avisos puntuales» los avisos suenan en una ventana de 10 min (D-029).
     if (!state.exactAlarms) item { ValueRow("Avisos puntuales", "NO ›", onClick = onExactAlarms) }
+    // Las capas de algunos fabricantes (HONOR) cierran la app y retrasan las alarmas (D-038).
+    if (state.batteryOptimized) item { BatteryRow(onAdjust = onBattery) }
 
     item { Label("MODO") }
     item { SwitchRow("Modo duro", state.hardMode) { onHardMode(!state.hardMode) } }

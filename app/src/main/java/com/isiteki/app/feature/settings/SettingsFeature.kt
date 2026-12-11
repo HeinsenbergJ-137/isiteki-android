@@ -32,6 +32,7 @@ object SettingsFeature : Feature {
                 journal = c.journalRepository,
                 version = BuildConfig.VERSION_NAME,
                 reminders = c.reminderScheduler,
+                battery = c.batteryOptimization,
             )
         }
     }

@@ -46,6 +46,8 @@ data class SettingsUiState(
     val habitAlarms: Boolean = true,
     /** «Avisos puntuales» concedido; si no, la fila `Avisos puntuales · NO ›`. */
     val exactAlarms: Boolean = true,
+    /** Optimización de batería activa (D-038): la línea `[Optimización de batería activa. …]` con `AJUSTAR`. */
+    val batteryOptimized: Boolean = false,
     val hardMode: Boolean = true,
     /** `Sonidos` al marcar (D-030). */
     val sounds: Boolean = true,

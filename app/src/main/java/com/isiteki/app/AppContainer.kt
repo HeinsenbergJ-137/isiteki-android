@@ -14,6 +14,7 @@ import com.isiteki.app.data.preferences.PreferencesStore
 import com.isiteki.app.data.preferences.isitekiDataStore
 import com.isiteki.app.data.preferences.isitekiTestDataStore
 import com.isiteki.app.data.reminders.AlarmReminderScheduler
+import com.isiteki.app.data.reminders.PowerBatteryOptimization
 import com.isiteki.app.data.reminders.ReminderNotifier
 import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
@@ -28,6 +29,7 @@ import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.sound.SoundPoolPlayer
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
+import com.isiteki.app.domain.repository.BatteryOptimization
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.DebugTools
@@ -234,6 +236,9 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(appContext, ReminderReceiver::class.java, mode.name) }
 
     val reminderNotifier: ReminderNotifier by lazy { ReminderNotifier(appContext, ReminderReceiver::class.java) }
+
+    /** Optimización de batería del sistema, para la línea de Ajustes > Avisos (D-038). */
+    val batteryOptimization: BatteryOptimization by lazy { PowerBatteryOptimization(appContext) }
 
     /** Calcula y programa los avisos con los datos y la fecha (simulada o no) de este modo. */
     val rescheduleReminders: RescheduleReminders by lazy {
