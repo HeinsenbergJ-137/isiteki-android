@@ -10,8 +10,14 @@ import kotlinx.datetime.YearMonth
 /** Pestañas `MES · VIDA`. */
 enum class MonthTab { MONTH, LIFE }
 
-/** Columna de la cuadrícula: nombre en vertical y `2/sem` debajo si es semanal. */
-data class MonthColumnUi(val id: String, val title: String, val weekly: String?)
+/**
+ * Columna de la cuadrícula: nombre en vertical y `2/sem` debajo si es semanal. [lead]: es el hábito
+ * protagonista del mes (D-039): su cabecera brilla.
+ */
+data class MonthColumnUi(val id: String, val title: String, val weekly: String?, val lead: Boolean = false)
+
+/** Hábito que se puede elegir protagonista en Mes (D-039). */
+data class LeadChoiceUi(val id: String, val title: String)
 
 /** Grupo de columnas (`CUMPLIR SIEMPRE`, `ME GUSTARÍA`, `EVITAR`). */
 data class MonthGroupUi(val label: String, val columns: List<MonthColumnUi>)
@@ -71,6 +77,28 @@ data class MonthHabitUi(
     val upcoming: String?,
 )
 
+/** Fecha marcada en la línea de VIDA: `[12/03/2027 · Cumpleaños de mamá]`; tocarla la edita (D-039). */
+data class LifeMarkUi(val id: String, val line: String)
+
+/** Hoja para crear o editar una fecha marcada ([id] `null`: nueva). */
+data class LifeMarkEditorUi(
+    val id: String?,
+    val date: LocalDate,
+    /** `12/03/2027`. */
+    val dateText: String,
+    val label: String,
+    /** Fechas que admite el selector: del nacimiento al final del horizonte (`lifeHorizonEnd`). */
+    val minDate: LocalDate,
+    val maxDate: LocalDate,
+    val pickingDate: Boolean = false,
+    /** Lo que falta para guardar (`validateLifeMark`), o `null`. */
+    val error: String? = null,
+    val canSave: Boolean = false,
+    val confirmDelete: Boolean = false,
+    /** Guardando: el borrador sigue abierto hasta que Room responde (Codex 8.2, hallazgo 7). */
+    val saving: Boolean = false,
+)
+
 /** VIDA: [summary] y [line] solo con fecha de nacimiento ([hasBirth]). */
 data class LifeUi(
     val hasBirth: Boolean = false,
@@ -82,6 +110,21 @@ data class LifeUi(
     val summary: String = "",
     /** `Esta semana no vuelve.` (modo duro) o `Te quedan 2.753 semanas.`. */
     val line: String = "",
+    /** Índices (0) de las semanas con alguna fecha marcada: contorno blanco de 1 dp (D-039). */
+    val marked: Set<Int> = emptySet(),
+    /** Semana tocada (índice 0), o `null`. */
+    val selected: Int? = null,
+    /** `SEMANA 1.651 · 08/03/2027`: la semana tocada y su primer día. */
+    val selectedTitle: String = "",
+    val selectedMarks: List<LifeMarkUi> = emptyList(),
+    /** Quedan huecos (menos de 100 marcas): `MARCAR FECHA` activo. */
+    val canMark: Boolean = true,
+    val editor: LifeMarkEditorUi? = null,
+    /**
+     * Marcas que quedaron fuera de la cuadrícula (se acortó el horizonte o cambió el nacimiento): se
+     * listan aparte para moverlas o borrarlas, y siguen contando para el tope (Codex 8.2, hallazgo 5).
+     */
+    val outsideMarks: List<LifeMarkUi> = emptyList(),
 )
 
 data class MonthUiState(
@@ -96,6 +139,15 @@ data class MonthUiState(
     val prepareLabel: String? = null,
     val mantra: String? = null,
     val mantraEditable: Boolean = false,
+    /** `[FOCO 7 · ENERGÍA 5 · AVANCE 8]` bajo el mantra si el mes tiene reflexión (D-039). */
+    val reflection: String? = null,
+    /** Nombre del protagonista del mes (D-039), o `null`. */
+    val lead: LeadChoiceUi? = null,
+    /** El protagonista se elige o se quita aquí: solo el mes en curso, como el mantra. */
+    val leadEditable: Boolean = false,
+    /** Lista para elegir protagonista; no vacía solo con [leadPicker] abierto. */
+    val leadChoices: List<LeadChoiceUi> = emptyList(),
+    val leadPicker: Boolean = false,
     val goals: List<MonthGoalUi> = emptyList(),
     val goalsEditable: Boolean = false,
     val groups: List<MonthGroupUi> = emptyList(),
@@ -127,4 +179,20 @@ internal data class MonthTransient(
     val editor: EditorUi? = null,
     val notice: SystemNoticeUi? = null,
     val reorderFailures: Int = 0,
+    val leadPicker: Boolean = false,
+    /** Semana tocada en VIDA (índice 0). */
+    val lifeWeek: Int? = null,
+    val markDraft: MarkDraft? = null,
+)
+
+/** Fecha marcada que se está creando ([id] `null`) o editando. */
+internal data class MarkDraft(
+    val id: String?,
+    val date: LocalDate,
+    val label: String,
+    val pickingDate: Boolean = false,
+    val confirmDelete: Boolean = false,
+    val saving: Boolean = false,
+    /** Por qué no se guardó la última vez (p. ej., otra marca ocupó la plaza 100). */
+    val writeError: String? = null,
 )

@@ -3,6 +3,7 @@ package com.isiteki.app.feature.prepare
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.isiteki.app.domain.model.MonthReflection
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MonthPlanResult
 import com.isiteki.app.domain.rules.HabitDraft
@@ -14,6 +15,8 @@ import com.isiteki.app.domain.rules.mantraInput
 import com.isiteki.app.domain.rules.mantraSuggestion
 import com.isiteki.app.domain.rules.monthGoalInput
 import com.isiteki.app.domain.rules.monthPrepDraft
+import com.isiteki.app.domain.rules.prepLeadCandidates
+import com.isiteki.app.domain.rules.reflectionMonth
 import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.navigation.Routes
 import com.isiteki.app.ui.components.EditorUi
@@ -29,7 +32,8 @@ import kotlinx.coroutines.launch
 import kotlinx.datetime.YearMonth
 
 /**
- * «Prepara el mes» (D-031): mantra, tres objetivos y los hábitos del mes en una pantalla. Se abre
+ * «Prepara el mes» (D-031): reflexión del mes que se cierra (primer paso, opcional, D-039), mantra,
+ * tres objetivos, los hábitos del mes y su protagonista (opcional, D-039). Se abre
  * con lo ya preparado (`monthPrepDraft`) y nada se escribe hasta `LISTO`, que lo guarda todo en una
  * transacción (`MonthPlanRepository.prepare`). Atrás no guarda nada. El mes viaja en la ruta
  * ([Routes.PREPARE_MONTH_ARG]).
@@ -60,10 +64,12 @@ class PrepareViewModel(
     private fun load() {
         viewModelScope.launch {
             val snap = monthPlans.loadPrepSnapshot(month)
-            val prep = monthPrepDraft(month, snap.habits, snap.plan, snap.today, snap.lastReviewed)
+            // El plan del mes en curso es el del mes que se cierra si se prepara el siguiente (D-039).
+            val prep = monthPrepDraft(month, snap.habits, snap.plan, snap.today, snap.lastReviewed, ending = snap.currentPlan)
             val suggestion = mantraSuggestion(listOfNotNull(snap.currentPlan), snap.today)
-            val form = prep?.let { PrepareForm(it, snap.habits, snap.today, snap.lastReviewed, suggestion) }
-            model.update { it.copy(loading = false, form = form) }
+            val closing = reflectionMonth(month, snap.today)
+            val form = prep?.let { PrepareForm(it, snap.habits, snap.today, snap.lastReviewed, suggestion, closing, it.reflection) }
+            model.update { it.copy(loading = false, form = form, reflectionStep = form?.closing != null) }
         }
     }
 
@@ -76,15 +82,52 @@ class PrepareViewModel(
         prep.copy(goals = goals.mapIndexed { i, g -> if (i == slot) monthGoalInput(text) else g })
     }
 
+    // ---- Reflexión del mes que se cierra (D-039) ----
+
+    /** Toca la casilla [value] de [field]; tocar la ya elegida la deja vacía. */
+    fun setReflection(field: ReflectionField, value: Int) = edit { prep ->
+        val r = prep.reflection ?: model.value.form?.openedReflection ?: MonthReflection()
+        val pick = { old: Int? -> if (old == value) null else value }
+        val next = when (field) {
+            ReflectionField.FOCUS -> r.copy(focus = pick(r.focus))
+            ReflectionField.ENERGY -> r.copy(energy = pick(r.energy))
+            ReflectionField.PROGRESS -> r.copy(progress = pick(r.progress))
+        }
+        // Vacía no es lo mismo que `SALTAR`: con `SIGUIENTE` borra la guardada (Codex 8.2, hallazgo 4).
+        prep.copy(reflection = next)
+    }
+
+    /** `SIGUIENTE`: guarda los valores en el formulario (no en la base) y pasa al resto. */
+    fun finishReflection() = model.update { it.copy(reflectionStep = false) }
+
+    /** `SALTAR`: sin reflexión. Nunca bloquea «Prepara el mes». */
+    fun skipReflection() {
+        edit { it.copy(reflection = null) }
+        model.update { it.copy(reflectionStep = false) }
+    }
+
+    /** Vuelve a la ventana de la reflexión desde el formulario. */
+    fun openReflection() = model.update { if (it.form?.closing != null) it.copy(reflectionStep = true) else it }
+
+    // ---- Protagonista (D-039) ----
+
+    /** Un toque elige [habitId] protagonista; otro toque en el mismo lo quita. */
+    fun toggleLead(habitId: String) {
+        val form = model.value.form ?: return
+        if (habitId !in prepLeadCandidates(form.prep, form.existing, form.today)) return
+        edit { prep -> prep.copy(lead = if (prep.lead == habitId) null else habitId) }
+    }
+
     // ---- Hábitos ----
 
-    /** `SIGUE` ↔ `FUERA`. Un hábito nuevo con `FUERA` sale de la lista: aún no existe. */
+    /** `SIGUE` ↔ `FUERA`. Un hábito nuevo con `FUERA` sale de la lista: aún no existe. Un protagonista con `FUERA` deja de serlo. */
     fun toggleKeep(key: String) = edit { prep ->
         val added = addedIndex(prep, key)
         if (added != null) {
             prep.copy(added = prep.added.filterIndexed { i, _ -> i != added })
         } else {
-            prep.copy(habits = prep.habits.map { if (it.habitId == key) it.copy(keep = !it.keep) else it })
+            val habits = prep.habits.map { if (it.habitId == key) it.copy(keep = !it.keep) else it }
+            prep.copy(habits = habits, lead = prep.lead?.takeIf { lead -> habits.any { it.habitId == lead && it.keep } })
         }
     }
 

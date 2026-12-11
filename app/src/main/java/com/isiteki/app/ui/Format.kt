@@ -8,6 +8,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 
 // Formato de presentación (mayúsculas, mono). Solo texto: sin reglas de negocio.
@@ -43,6 +44,9 @@ fun twoDigits(n: Int): String = n.toString().padStart(2, '0')
 /** `LUN 07 DIC 2026`. */
 fun formatDay(date: LocalDate): String =
     "${DayShort.getValue(date.dayOfWeek)} ${twoDigits(date.day)} ${MonthShort[date.month.ordinal]} ${date.year}"
+
+/** `12/03/2027`. */
+fun formatNumericDate(date: LocalDate): String = "${twoDigits(date.day)}/${twoDigits(date.month.number)}/${date.year}"
 
 /** `MAR 08 DIC`. */
 fun formatShortDay(date: LocalDate): String =

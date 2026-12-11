@@ -4,8 +4,10 @@ import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.Milestone
 import com.isiteki.app.domain.repository.Journal
+import com.isiteki.app.domain.rules.AreaRank
 import com.isiteki.app.domain.rules.LevelInfo
 import com.isiteki.app.domain.rules.MILESTONE_ORDER
+import com.isiteki.app.domain.rules.areaRank
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.formatHoursDone
 import com.isiteki.app.domain.rules.futureSelfProgress
@@ -17,6 +19,7 @@ import com.isiteki.app.domain.rules.recentAreaMinutes
 import com.isiteki.app.domain.rules.weekRecords
 import com.isiteki.app.ui.formatLongDate
 import com.isiteki.app.ui.label
+import com.isiteki.app.ui.twoDigits
 
 /** Lo que Personaje lee: el diario, el yo futuro y los hitos guardados. */
 internal class CharacterSources(val j: Journal, val futureSelf: List<FutureSelf>, val milestones: List<Milestone>)
@@ -61,6 +64,15 @@ private fun areaRow(area: Area, info: LevelInfo, src: CharacterSources, expanded
         label = area.label(),
         level = info.level,
         isMastery = info.isMastery,
+        levelLabel = areaRank(info).let { rank ->
+            if (rank ==
+                AreaRank.DOMINIO
+            ) {
+                rank.label
+            } else {
+                "NV ${twoDigits(info.level)} · ${rank.label}"
+            }
+        },
         progressText = "${formatHoursDone(info.totalMinutes)} · ${levelRemainingText(info)}",
         progress = if (info.isMastery) 1f else info.progress,
         phrase = future?.phrase,

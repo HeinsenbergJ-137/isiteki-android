@@ -2,12 +2,17 @@ package com.isiteki.app.feature.month
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.MonthReflection
+import com.isiteki.app.domain.repository.LifeMarkRepository
+import com.isiteki.app.domain.repository.LifeMarkResult
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.ReviewDraft
+import com.isiteki.app.domain.rules.LifeMarkError
 import com.isiteki.app.domain.rules.MonthCell
 import com.isiteki.app.domain.rules.MonthHabitChoice
 import com.isiteki.app.domain.rules.MonthPrep
 import com.isiteki.app.domain.rules.draftOf
+import com.isiteki.app.domain.rules.lifeMarkWeekIndex
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
@@ -63,7 +68,17 @@ class MonthViewModelTest {
     }
 
     private fun TestScope.monthViewModel(): MonthViewModel {
-        val vm = MonthViewModel(dates, repos.journal, repos.plan, repos.monthPlan, repos.dayNote, repos.log, repos.habit, settings)
+        val vm = MonthViewModel(
+            dates,
+            repos.journal,
+            repos.plan,
+            repos.monthPlan,
+            repos.dayNote,
+            repos.log,
+            repos.habit,
+            settings,
+            repos.lifeMark,
+        )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
         return vm
@@ -289,5 +304,176 @@ class MonthViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.prepare).isNull()
         assertThat(vm.state.value.prepareLabel).isNull()
+    }
+
+    // ---- Reflexión y protagonista (D-039) ----
+
+    @Test
+    fun `el protagonista se elige en el mes en curso, su columna brilla y NINGUNO lo quita`() = runTest(dispatcher) {
+        val id = onboard()
+        val vm = monthViewModel()
+        with(vm.state.value) {
+            assertThat(lead).isNull()
+            assertThat(leadEditable).isTrue()
+        }
+        vm.openLeadPicker()
+        assertThat(vm.state.value.leadChoices.map { it.id }).containsExactly(id)
+        vm.setLead(id)
+        with(vm.state.value) {
+            assertThat(leadPicker).isFalse()
+            assertThat(lead?.title).isEqualTo("Definir 3 prioridades")
+            assertThat(groups.flatMap { it.columns }.single().lead).isTrue()
+        }
+        vm.setLead(null)
+        assertThat(vm.state.value.lead).isNull()
+        assertThat(vm.state.value.groups.flatMap { it.columns }.single().lead).isFalse()
+    }
+
+    @Test
+    fun `un mes pasado muestra su reflexion y su protagonista sin poder cambiarlo`() = runTest(dispatcher) {
+        val id = onboard()
+        repos.monthPlan.setLead(YearMonth(2026, 12), id)
+        dates.set(dec(26))
+        repos.monthPlan.prepare(
+            MonthPrep(
+                YearMonth(2027, 1),
+                mantra = null,
+                goals = emptyList(),
+                habits = repos.habit.observeHabits().first().map { MonthHabitChoice(it.habit.id, true, draftOf(it, dec(26))) },
+                reflection = MonthReflection(7, 5, 8),
+            ),
+        )
+        dates.set(LocalDate(2027, 1, 10))
+        val vm = monthViewModel()
+        vm.previousMonth()
+        with(vm.state.value) {
+            assertThat(title).isEqualTo("DICIEMBRE 2026")
+            assertThat(reflection).isEqualTo("[FOCO 7 · ENERGÍA 5 · AVANCE 8]")
+            assertThat(lead?.id).isEqualTo(id)
+            assertThat(leadEditable).isFalse()
+        }
+        vm.openLeadPicker()
+        assertThat(vm.state.value.leadPicker).isFalse()
+        vm.nextMonth()
+        assertThat(vm.state.value.reflection).isNull()
+        assertThat(vm.state.value.lead).isNull()
+    }
+
+    @Test
+    fun `VIDA - tocar una semana, marcar una fecha, ver su contorno y su linea, y borrarla (D-039)`() = runTest(dispatcher) {
+        val birth = LocalDate(1995, 6, 15)
+        onboard(birthDate = birth)
+        val vm = monthViewModel()
+        val week = lifeMarkWeekIndex(birth, LocalDate(2027, 3, 12))
+        vm.marks.selectWeek(week)
+        with(vm.state.value.life) {
+            assertThat(selected).isEqualTo(week)
+            assertThat(selectedTitle).isEqualTo("SEMANA 1.657 · 08/03/2027")
+            assertThat(selectedMarks).isEmpty()
+        }
+        vm.marks.openNew()
+        assertThat(vm.state.value.life.editor?.date).isEqualTo(LocalDate(2027, 3, 8))
+        assertThat(vm.state.value.life.editor?.canSave).isFalse()
+        vm.marks.setDate(LocalDate(2027, 3, 12))
+        vm.marks.setLabel("Cumpleaños de mamá")
+        vm.marks.save()
+        with(vm.state.value.life) {
+            assertThat(editor).isNull()
+            assertThat(marked).containsExactly(week)
+            assertThat(selectedMarks.map { it.line }).containsExactly("[12/03/2027 · Cumpleaños de mamá]")
+        }
+        val id = vm.state.value.life.selectedMarks.single().id
+        vm.marks.open(id)
+        assertThat(vm.state.value.life.editor?.label).isEqualTo("Cumpleaños de mamá")
+        vm.marks.delete()
+        assertThat(vm.state.value.life.editor?.confirmDelete).isTrue()
+        vm.marks.delete()
+        with(vm.state.value.life) {
+            assertThat(marked).isEmpty()
+            assertThat(selectedMarks).isEmpty()
+        }
+        // Tocar otra vez la misma semana la deja sin elegir.
+        vm.marks.selectWeek(week)
+        assertThat(vm.state.value.life.selected).isNull()
+    }
+
+    @Test
+    fun `VIDA - una etiqueta de mas de 30 se recorta al escribir y una fecha fuera del horizonte no se guarda`() = runTest(dispatcher) {
+        val birth = LocalDate(1995, 6, 15)
+        onboard(birthDate = birth)
+        val vm = monthViewModel()
+        vm.marks.selectWeek(0)
+        vm.marks.openNew()
+        vm.marks.setLabel("a".repeat(40))
+        assertThat(vm.state.value.life.editor?.label).hasLength(30)
+        vm.marks.setDate(LocalDate(1990, 1, 1))
+        assertThat(vm.state.value.life.editor?.canSave).isFalse()
+        assertThat(vm.state.value.life.editor?.error).isEqualTo("Elige una fecha dentro de tu vida en semanas.")
+        vm.marks.save()
+        assertThat(repos.lifeMark.observeMarks().first()).isEmpty()
+    }
+
+    // ---- Regresiones de Codex 8.2 ----
+
+    @Test
+    fun `Codex 8_2 hallazgo 5 - las marcas que quedan fuera al acortar el horizonte se listan y se pueden borrar`() = runTest(dispatcher) {
+        val birth = LocalDate(1995, 6, 15)
+        onboard(birthDate = birth)
+        repos.lifeMark.add(LocalDate(2060, 1, 1), "A los 64")
+        val vm = monthViewModel()
+        assertThat(vm.state.value.life.outsideMarks).isEmpty()
+        repos.profile.updateLifeHorizon(50)
+        val outside = vm.state.value.life.outsideMarks.single()
+        assertThat(outside.line).isEqualTo("[01/01/2060 · A los 64]")
+        assertThat(vm.state.value.life.marked).isEmpty()
+        vm.marks.open(outside.id)
+        assertThat(vm.state.value.life.editor?.label).isEqualTo("A los 64")
+        vm.marks.delete()
+        vm.marks.delete()
+        assertThat(vm.state.value.life.outsideMarks).isEmpty()
+        assertThat(repos.lifeMark.observeMarks().first()).isEmpty()
+    }
+
+    @Test
+    fun `Codex 8_2 hallazgo 6 - sin tocar el lienzo se elige la semana actual y se llega a MARCAR FECHA`() = runTest(dispatcher) {
+        onboard(birthDate = LocalDate(1995, 6, 15))
+        val vm = monthViewModel()
+        vm.marks.selectCurrentWeek()
+        val life = vm.state.value.life
+        assertThat(life.selected).isEqualTo(life.current)
+        vm.marks.openNew()
+        assertThat(vm.state.value.life.editor).isNotNull()
+    }
+
+    @Test
+    fun `Codex 8_2 hallazgo 7 - si Room rechaza el guardado el borrador sigue abierto con el motivo y el reintento guarda`() = runTest(
+        dispatcher,
+    ) {
+        onboard(birthDate = LocalDate(1995, 6, 15))
+        var fail = true
+        val flaky = object : LifeMarkRepository by repos.lifeMark {
+            override suspend fun add(date: LocalDate, label: String): LifeMarkResult =
+                if (fail) {
+                    fail = false
+                    LifeMarkResult.Invalid(setOf(LifeMarkError.TOO_MANY))
+                } else {
+                    repos.lifeMark.add(date, label)
+                }
+        }
+        val vm = MonthViewModel(dates, repos.journal, repos.plan, repos.monthPlan, repos.dayNote, repos.log, repos.habit, settings, flaky)
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        advanceUntilIdle()
+        vm.marks.selectWeek(100)
+        vm.marks.openNew()
+        vm.marks.setLabel("Viaje")
+        vm.marks.save()
+        with(vm.state.value.life.editor!!) {
+            assertThat(label).isEqualTo("Viaje")
+            assertThat(error).isEqualTo("Ya tienes 100 fechas. Borra una.")
+            assertThat(saving).isFalse()
+        }
+        vm.marks.save()
+        assertThat(vm.state.value.life.editor).isNull()
+        assertThat(repos.lifeMark.observeMarks().first().single().label).isEqualTo("Viaje")
     }
 }

@@ -32,6 +32,7 @@ object MonthFeature : Feature {
                 logs = c.habitLogRepository,
                 habits = c.habitRepository,
                 settings = c.settingsRepository,
+                lifeMarks = c.lifeMarkRepository,
             )
         }
     }

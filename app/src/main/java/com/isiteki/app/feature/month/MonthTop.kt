@@ -84,6 +84,19 @@ internal fun LazyListScope.monthTop(state: MonthUiState, actions: MonthActions) 
         val month = state.month
         item(key = "mantra-$month") { MantraRow(state.mantra, state.mantraEditable) { month?.let { m -> actions.onMantra(m, it) } } }
     }
+    state.reflection?.let { line ->
+        item(key = "reflection") {
+            Text(
+                line,
+                style = monoStyle(12),
+                color = IsitekiColors.Secondary,
+                modifier = Modifier.padding(start = SideMargin + LabelWidth, end = SideMargin, bottom = Spacing.s),
+            )
+        }
+    }
+    if (state.lead != null || state.leadEditable) {
+        item(key = "lead") { LeadRow(state.lead?.title, state.leadEditable, actions.onOpenLead) }
+    }
     items(state.goals, key = { "goal-${it.slot}" }) { goal ->
         GoalRow(goal, state.goalsEditable) { actions.onGoal(goal.slot) }
     }
@@ -141,6 +154,22 @@ private fun MantraRow(mantra: String?, editable: Boolean, onSave: (String) -> Un
             mantra != null -> Text(mantra, style = style, color = IsitekiColors.White)
             else -> Text("Escribe el de este mes ›", style = style, color = IsitekiColors.Muted)
         }
+    }
+}
+
+/** `PROTAGONISTA   Entrenar ›` (D-039). Tocarlo abre la lista (solo el mes en curso). */
+@Composable
+private fun LeadRow(title: String?, editable: Boolean, onOpen: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(enabled = editable, role = Role.Button, onClick = onOpen)
+            .padding(horizontal = SideMargin, vertical = Spacing.s),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("PROTAG.", style = monoStyle(11), color = IsitekiColors.Muted, modifier = Modifier.width(LabelWidth))
+        val text = title?.let { if (editable) "$it ›" else it } ?: "Elige uno (opcional) ›"
+        Text(text, style = MaterialTheme.typography.bodyMedium, color = if (title != null) IsitekiColors.White else IsitekiColors.Muted)
     }
 }
 

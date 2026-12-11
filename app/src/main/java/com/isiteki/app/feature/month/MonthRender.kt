@@ -3,6 +3,7 @@ package com.isiteki.app.feature.month
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.model.LifeMark
 import com.isiteki.app.domain.model.MonthPlan
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.LocalSettings
@@ -10,6 +11,7 @@ import com.isiteki.app.domain.rules.DayNoteCheck
 import com.isiteki.app.domain.rules.LogCheck
 import com.isiteki.app.domain.rules.MonthCell
 import com.isiteki.app.domain.rules.UpcomingKind
+import com.isiteki.app.domain.rules.canLead
 import com.isiteki.app.domain.rules.checkDayNote
 import com.isiteki.app.domain.rules.checkLog
 import com.isiteki.app.domain.rules.dayTally
@@ -22,6 +24,8 @@ import com.isiteki.app.domain.rules.habitOrder
 import com.isiteki.app.domain.rules.isArchivedBy
 import com.isiteki.app.domain.rules.isMonthPlanEditable
 import com.isiteki.app.domain.rules.isWeeklyAllMonth
+import com.isiteki.app.domain.rules.leadChoices
+import com.isiteki.app.domain.rules.leadHabitOn
 import com.isiteki.app.domain.rules.lifeWeeks
 import com.isiteki.app.domain.rules.monthCells
 import com.isiteki.app.domain.rules.monthColumnCadence
@@ -31,6 +35,7 @@ import com.isiteki.app.domain.rules.monthPercent
 import com.isiteki.app.domain.rules.monthReferenceDate
 import com.isiteki.app.domain.rules.on
 import com.isiteki.app.domain.rules.prepareMonthOffer
+import com.isiteki.app.domain.rules.reflectionLine
 import com.isiteki.app.domain.rules.sleepByWakeDate
 import com.isiteki.app.domain.rules.timesThisMonth
 import com.isiteki.app.domain.rules.upcomingChange
@@ -53,6 +58,8 @@ internal data class MonthSources(
     val dayPlans: List<DayPlan>,
     val monthPlans: List<MonthPlan>,
     val settings: LocalSettings,
+    /** Fechas marcadas en VIDA (D-039). */
+    val lifeMarks: List<LifeMark> = emptyList(),
 )
 
 /** Cuadrícula del mes ya calculada: columnas en orden de grupos y sus celdas (una por día). */
@@ -79,6 +86,11 @@ internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
     val offer = prepareMonthOffer(today, s.monthPlans)
     val editable = isMonthPlanEditable(month, today)
     val (archived, active) = s.journal.habits.sortedWith(habitOrder).partition { isArchivedBy(it, today) }
+    // Protagonista (D-039): brilla si existe el día de referencia del mes (hoy, o su último día si ya
+    // pasó). En el mes en curso, la fila lo muestra también si llega más adelante en el mes.
+    val glowing = leadHabitOn(s.monthPlans, s.journal.habits, monthReferenceDate(month, today))
+    val lead = plan?.leadHabitId?.let { id -> s.journal.habits.firstOrNull { it.habit.id == id } }
+        ?.takeIf { it.habit.id == glowing || (editable && canLead(it, month, today)) }
     return MonthUiState(
         loading = false,
         tab = t.tab,
@@ -89,9 +101,20 @@ internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
         prepareLabel = offer?.let { "PREPARA ${monthName(it.month).uppercase()} ›" },
         mantra = plan?.mantra,
         mantraEditable = editable,
+        reflection = reflectionLine(plan?.reflection),
+        lead = lead?.let { LeadChoiceUi(it.habit.id, habitOn(it.habit, monthReferenceDate(month, today)).title) },
+        leadEditable = editable,
+        leadChoices = if (t.leadPicker &&
+            editable
+        ) {
+            leadChoices(s.journal.habits, month, today).map { LeadChoiceUi(it.habit.id, habitOn(it.habit, today).title) }
+        } else {
+            emptyList()
+        },
+        leadPicker = t.leadPicker && editable,
         goals = plan?.goals.orEmpty().sortedBy { it.slot }.map { MonthGoalUi(it.slot, "${it.slot + 1}", it.text, it.done) },
         goalsEditable = editable,
-        groups = grid.groups.map { g -> MonthGroupUi(g.type.label(), g.habits.map { columnUi(it, month, today) }) },
+        groups = grid.groups.map { g -> MonthGroupUi(g.type.label(), g.habits.map { columnUi(it, month, today, glowing) }) },
         days = grid.days.mapIndexed { i, d ->
             MonthDayUi(d, "${d.day}", dayLetter(d.dayOfWeek), d == today, d.dayOfWeek == DayOfWeek.SUNDAY, grid.cellsOn(i))
         },
@@ -104,13 +127,13 @@ internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
         reorderFailures = t.reorderFailures,
         editor = t.editor,
         notice = t.notice,
-        life = lifeUi(s),
+        life = lifeUi(s, t),
     )
 }
 
-private fun columnUi(item: HabitWithSchedules, month: YearMonth, today: LocalDate): MonthColumnUi {
+private fun columnUi(item: HabitWithSchedules, month: YearMonth, today: LocalDate, lead: String?): MonthColumnUi {
     val weekly = monthColumnCadence(item, month, today) as? Cadence.TimesPerWeek
-    return MonthColumnUi(item.habit.id, item.habit.title, weekly?.let { "${it.times}/sem" })
+    return MonthColumnUi(item.habit.id, item.habit.title, weekly?.let { "${it.times}/sem" }, lead = item.habit.id == lead)
 }
 
 private fun bestOfDay(grid: MonthGridData, s: MonthSources): List<BestOfDayUi> {
@@ -177,22 +200,4 @@ private fun habitUi(item: HabitWithSchedules, today: LocalDate): MonthHabitUi {
         }
     }
     return MonthHabitUi(habit.id, habit.title, detail, habit.type, upcoming)
-}
-
-private fun lifeUi(s: MonthSources): LifeUi {
-    val profile = s.journal.profile ?: return LifeUi()
-    val life = lifeWeeks(profile.birthDate, s.journal.today, profile.lifeHorizonYears) ?: return LifeUi()
-    val line = when {
-        s.settings.hardMode -> "Esta semana no vuelve."
-        life.left == 1 -> "Te queda 1 semana."
-        else -> "Te quedan ${formatThousands(life.left)} semanas."
-    }
-    return LifeUi(
-        hasBirth = true,
-        total = life.total,
-        lived = life.lived,
-        current = (life.current - 1).takeIf { life.currentInGrid },
-        summary = "SEMANA ${formatThousands(life.current)} DE ${formatThousands(life.total)} · ${formatTenths(life.percentTenths)} %",
-        line = line,
-    )
 }

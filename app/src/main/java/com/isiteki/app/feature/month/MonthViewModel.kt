@@ -9,6 +9,7 @@ import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.LifeMarkRepository
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MonthPlanResult
@@ -55,18 +56,39 @@ class MonthViewModel(
     private val logs: HabitLogRepository,
     private val habits: HabitRepository,
     settings: SettingsRepository,
+    lifeMarks: LifeMarkRepository,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(MonthTransient())
     private var noticeId = 0L
     private val inFlight = mutableSetOf<String>()
 
-    private val sources = combine(journal.observe(), dayPlans.observePlans(), monthPlans.observePlans(), settings.observe()) { j, p, m, s ->
-        MonthSources(j, p, m, s)
+    private val sources = combine(
+        journal.observe(),
+        dayPlans.observePlans(),
+        monthPlans.observePlans(),
+        settings.observe(),
+        lifeMarks.observeMarks(),
+    ) { j, p, m, s, marks ->
+        MonthSources(j, p, m, s, marks).also { latest = it }
     }
+
+    /** Datos del último estado (marcas y nacimiento para VIDA). */
+    private var latest: MonthSources? = null
 
     val state: StateFlow<MonthUiState> = combine(sources, transient, ::monthUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUiState())
+
+    /** Fechas marcadas en VIDA (D-039). */
+    internal val marks = MonthLifeMarks(
+        scope = viewModelScope,
+        marks = lifeMarks,
+        transient = transient,
+        life = { state.value.life },
+        current = { latest?.lifeMarks.orEmpty() },
+        birthDate = { latest?.journal?.profile?.birthDate },
+        notice = ::notice,
+    )
 
     // ---- Navegación ----
 
@@ -81,7 +103,7 @@ class MonthViewModel(
     private fun moveMonth(delta: Int) {
         val current = state.value.month ?: dates.today.value.yearMonth
         val target = if (delta > 0) current.plusMonth() else current.minusMonth()
-        transient.update { it.copy(shown = target, selectedDay = null, selectedHabit = null, confirmArchive = false) }
+        transient.update { it.copy(shown = target, selectedDay = null, selectedHabit = null, confirmArchive = false, leadPicker = false) }
     }
 
     // ---- Hoja del día ----
@@ -148,6 +170,23 @@ class MonthViewModel(
         val s = state.value
         if (s.month == month && value == s.mantra) return
         write { monthPlans.setMantra(month, value) == MonthPlanResult.Ok }
+    }
+
+    // ---- Protagonista (D-039) ----
+
+    fun openLeadPicker() {
+        if (state.value.leadEditable) transient.update { it.copy(leadPicker = true) }
+    }
+
+    fun closeLeadPicker() = transient.update { it.copy(leadPicker = false) }
+
+    /** Elige [habitId] protagonista del mes en curso, o lo quita con `null`. No da horas ni toca la racha. */
+    fun setLead(habitId: String?) {
+        val s = state.value
+        val month = s.month ?: return
+        transient.update { it.copy(leadPicker = false) }
+        if (!s.leadEditable || habitId == s.lead?.id) return
+        write { monthPlans.setLead(month, habitId) == MonthPlanResult.Ok }
     }
 
     /** Marca o desmarca el objetivo [slot]. No da horas ni toca la racha. Solo el mes en curso. */

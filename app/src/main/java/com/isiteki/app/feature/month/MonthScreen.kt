@@ -23,6 +23,7 @@ import com.isiteki.app.ui.components.HabitEditorSheet
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SystemNotice
 import com.isiteki.app.ui.components.SystemNoticeUi
+import com.isiteki.app.ui.components.ValuePickerDialog
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import kotlinx.coroutines.flow.first
@@ -44,6 +45,8 @@ internal class MonthActions(
     val onNewHabit: () -> Unit,
     val onReorder: (List<String>) -> Unit,
     val onSetBirthDate: () -> Unit,
+    val onOpenLead: () -> Unit,
+    val life: LifeMarkActions,
 )
 
 /** Id del aviso que deja otra pantalla al volver: uno a la vez, se consume al mostrarse. */
@@ -79,6 +82,21 @@ fun MonthScreen(
         onNewHabit = viewModel::openNewHabit,
         onReorder = viewModel::reorder,
         onSetBirthDate = onSetBirthDate,
+        onOpenLead = viewModel::openLeadPicker,
+        life = viewModel.marks.let { m ->
+            LifeMarkActions(
+                onSelectWeek = m::selectWeek,
+                onNew = m::openNew,
+                onOpen = m::open,
+                onLabel = m::setLabel,
+                onPickDate = m::pickDate,
+                onDate = m::setDate,
+                onSave = m::save,
+                onDelete = m::delete,
+                onClose = m::close,
+                onSelectCurrent = m::selectCurrentWeek,
+            )
+        },
     )
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         MonthContent(state, actions, focusHabits)
@@ -113,7 +131,7 @@ private fun MonthContent(state: MonthUiState, actions: MonthActions, focusHabits
         MonthTabs(state.tab, actions.onTab)
         if (state.loading) return@Column
         when (state.tab) {
-            MonthTab.LIFE -> LifeView(state.life, actions.onSetBirthDate)
+            MonthTab.LIFE -> LifeView(state.life, actions.onSetBirthDate, actions.life)
             MonthTab.MONTH -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = Spacing.xxl)) {
                 monthTop(state, actions)
                 item(key = "grid") { MonthGrid(state, actions.onOpenDay, actions.onOpenHabitSheet) }
@@ -128,6 +146,16 @@ private fun MonthContent(state: MonthUiState, actions: MonthActions, focusHabits
 @Composable
 private fun MonthOverlays(state: MonthUiState, viewModel: MonthViewModel) {
     state.daySheet?.let { DaySheet(it, onToggle = viewModel::toggleDayHabit, onDismiss = viewModel::closeDay) }
+    if (state.leadPicker) {
+        // `NINGUNO` quita el protagonista (D-039).
+        ValuePickerDialog(
+            values = listOf<LeadChoiceUi?>(null) + state.leadChoices,
+            selected = state.lead,
+            label = { it?.title ?: "NINGUNO" },
+            onPick = { viewModel.setLead(it?.id) },
+            onDismiss = viewModel::closeLeadPicker,
+        )
+    }
     state.habitSheet?.let {
         HabitSheet(it, onEdit = viewModel::editFromSheet, onArchive = viewModel::archiveFromSheet, onDismiss = viewModel::closeHabitSheet)
     }

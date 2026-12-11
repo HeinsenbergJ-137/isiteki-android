@@ -66,7 +66,18 @@ class TodaySereneViewModelTest {
 
     private fun TestScope.today(): TodayViewModel {
         val vm = FocusKit(FakeFocusRepository(), repos, dates).run {
-            TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, settings, FakeSoundPlayer(), dates, focus, start)
+            TodayViewModel(
+                repos.journal,
+                repos.log,
+                repos.habit,
+                repos.plan,
+                settings,
+                FakeSoundPlayer(),
+                dates,
+                focus,
+                start,
+                repos.monthPlan,
+            )
         }
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm

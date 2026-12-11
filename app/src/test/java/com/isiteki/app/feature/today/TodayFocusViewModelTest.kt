@@ -56,7 +56,18 @@ class TodayFocusViewModelTest {
     }
 
     private fun TestScope.newViewModel(): TodayViewModel {
-        val vm = TodayViewModel(repos.journal, repos.log, repos.habit, repos.plan, FakeSettings(), sounds, dates, focus, kit.start)
+        val vm = TodayViewModel(
+            repos.journal,
+            repos.log,
+            repos.habit,
+            repos.plan,
+            FakeSettings(),
+            sounds,
+            dates,
+            focus,
+            kit.start,
+            repos.monthPlan,
+        )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         return vm
     }
