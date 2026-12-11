@@ -430,7 +430,7 @@ Regla de oro: **todo bug arreglado deja un test** con el caso que fallaba.
 ### 7.3 Fakes frente a Room real
 
 - **`FakeDatabase` se mantiene** para los tests de repositorio y de ViewModel: son rápidos, no necesitan dispositivo y los agentes los ejecutan en cada cambio. Regla: cuando cambia un DAO, `FakeDatabase` cambia en el mismo commit.
-- **Tests instrumentados: sí, pocos**, para lo que un fake no puede demostrar. Se ejecutan con `connectedDebugAndroidTest` en el móvil **al cerrar un hito o al tocar `data/local`**, no en cada commit:
+- **Tests instrumentados: sí, pocos**, para lo que un fake no puede demostrar. Se ejecutan con `connectedDebugAndroidTest` en el móvil **al cerrar un hito o al tocar `data/local`**, no en cada commit, siempre con `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` para que Gradle no desinstale la app ni borre sus datos (comandos de limpieza en `AGENTS.md`, Stack). Primera ejecución en el dispositivo: 2026-12-11, 14 de 14 (D-038):
   1. `MigrationTest` (§5.1).
   2. `RoomContractTest`, con Room real en memoria: índices únicos y claves foráneas, vuelta atrás real de `confirm` si falla a mitad, dos `completeOnboarding` simultáneos crean **un** perfil, dos `confirm` simultáneos dan un `Ok` y un `Rejected`, y `observeHabits` no emite hábitos sin programación.
 - **Sin tests de UI Compose** por ahora: las pantallas no tienen lógica. Se reconsidera si aparece un bug de UI que se repita.

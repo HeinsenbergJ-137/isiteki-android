@@ -44,7 +44,7 @@ Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-037). La especificació
 - Room (con KSP) para perfil, hábitos, programación, registros y revisiones (preparado para sync, D-001), con **migraciones reales desde 2026-12-08** (D-012, sin excepciones desde D-021: no hay ningún `fallbackToDestructiveMigration`): toda subida de versión exige migración en `data/local/Migrations.kt` + caso en `MigrationTest`; DataStore Preferences solo para ajustes locales; AlarmManager para los avisos locales (D-029, `data/reminders` y `reminders/`); `kotlinx-coroutines`, `kotlinx-datetime`.
 - Sin framework de DI: `AppContainer` (`AppContainer.kt`, creado en `IsitekiApp`); cada feature crea sus ViewModels con la `Factory` de su `feature/<x>/XFeature.kt`, registrado en `Features.kt` (navegación en `navigation/`, rutas en `navigation/Routes.kt`).
 - Más adelante: **Supabase** con `supabase-kt`.
-- Tests: JUnit 4, `kotlinx-coroutines-test`, Truth. Instrumentados (Room real y migraciones) en `app/src/androidTest`, con `.\gradlew.bat connectedDebugAndroidTest` y el móvil conectado.
+- Tests: JUnit 4, `kotlinx-coroutines-test`, Truth. Instrumentados (Room real y migraciones) en `app/src/androidTest`, con `.\gradlew.bat connectedDebugAndroidTest "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"` y el móvil conectado: sin esa opción, Gradle desinstala la app al terminar y **borra sus datos**. Antes, copia de la base; después, borrar `databases/migration-test.db*` (lo deja `MigrationTest`) y desinstalar `com.isiteki.app.test`.
 
 ## Modo prueba y DEPURACIÓN (D-019)
 
@@ -130,6 +130,7 @@ Cómo aplicarlo:
 - **v0.1 (ahora)**: onboarding de 7 pasos (< 3 min) y Ajustes, pestañas **HOY · MES · PERSONAJE**, revisión matutina, horas y niveles (D-015), racha con escudo, avisos locales.
 - **Orden de las fases** (priorización del pulido, 2026-12-09): **5 Programar el día** (hora por hábito, plan del día, «Solo hoy», avisos, Hoy limpio y sonido) · **6 Mes al estilo del método** (hábitos definidos en Mes, «Prepara el mes» y VIDA) · **7 Enfoque** (temporizador fijado en las notificaciones) · **8 Personaje y celebración grande** (con el ánimo y el tono) · **9 Cuentas** (Supabase) · **10 Amigos** (hasta 5 amigos: racha con cada amigo, compromiso de la semana, empujón, reacciones, hábito privado y avatar o foto; sustituye a «Dúo», y el duelo semanal se aparca en el buzón) · **11 Respirar** (30 s de respiración, saltable, antes de cada enfoque) · después, **onboarding pulido** (orden del 2026-12-09, cuarta versión). APK firmado antes de que el segundo usuario instale la app.
 - **Backlog**: servidor MCP para que asistentes de IA (Claude, Codex) lean y gestionen misiones y progreso.
+- **Observaciones técnicas pendientes**: `docs/OBSERVACIONES.md` (O-001 a O-005). Se revisan antes de cerrar cada fase; la O-001 (permiso de batería del onboarding) bloquea la publicación en Play.
 
 ## Estado
 
