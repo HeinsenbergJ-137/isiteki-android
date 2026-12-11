@@ -35,6 +35,8 @@ import kotlinx.datetime.number
 
 private data class Transient(val notice: SystemNoticeUi? = null)
 
+internal const val SYSTEM_SETTINGS_UNAVAILABLE = "No se pudieron abrir los ajustes."
+
 /**
  * Ajustes (Fase 4, §8): cada fila abre el mismo control del onboarding y, al guardar, baja la
  * ventana `[ SISTEMA ] Ajuste guardado.`. En debug, la sección DEPURACIÓN va al final (D-019).
@@ -127,6 +129,9 @@ class SettingsViewModel(
         exactAlarms.value = reminders?.canScheduleExact() ?: true
         batteryOptimized.value = battery?.isActive() ?: false
     }
+
+    /** Ni la pantalla del sistema pedida ni la ficha de la app se dejaron abrir (D-038). */
+    fun onSystemSettingsUnavailable() = notice(SYSTEM_SETTINGS_UNAVAILABLE)
 
     fun setHardMode(enabled: Boolean) = saveLocal { settings.setHardMode(enabled) }
 

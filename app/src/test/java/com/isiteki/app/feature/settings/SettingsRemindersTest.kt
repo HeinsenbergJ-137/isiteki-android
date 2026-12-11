@@ -111,6 +111,16 @@ class SettingsRemindersTest {
     }
 
     @Test
+    fun `si no se abre ninguna pantalla del sistema se avisa`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+
+        vm.onSystemSettingsUnavailable()
+        assertThat(vm.state.value.notice!!.text).isEqualTo("No se pudieron abrir los ajustes.")
+    }
+
+    @Test
     fun `ver avisos programados despliega una linea por aviso y se pliega`() = runTest(dispatcher) {
         repos.profile.completeOnboarding(onboardingInput())
         val vm = newViewModel()

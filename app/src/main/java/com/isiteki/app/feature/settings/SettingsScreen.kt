@@ -1,10 +1,5 @@
 package com.isiteki.app.feature.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.isiteki.app.navigation.Routes
@@ -80,8 +74,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onMorningReminder = viewModel::setMorningReminder,
                         onEveningReminder = viewModel::setEveningReminder,
                         onHabitAlarms = viewModel::setHabitAlarms,
-                        onExactAlarms = { openExactAlarmSettings(context) },
-                        onBattery = { openBatteryOptimizationSettings(context) },
+                        onExactAlarms = { if (!openExactAlarmSettings(context)) viewModel.onSystemSettingsUnavailable() },
+                        onBattery = { if (!openBatteryOptimizationSettings(context)) viewModel.onSystemSettingsUnavailable() },
                         onHardMode = viewModel::setHardMode,
                         onSounds = viewModel::setSounds,
                     )
@@ -129,38 +123,6 @@ private fun SettingsOverlays(state: SettingsUiState, viewModel: SettingsViewMode
 
     state.debug?.takeIf { it.confirmReset }?.let {
         ResetDialog(onConfirm = viewModel::confirmReset, onDismiss = viewModel::cancelReset)
-    }
-}
-
-/** Abre «Alarmas y recordatorios» de la app (Android 12+; antes no hace falta permiso). */
-private fun openExactAlarmSettings(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val request = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())
-    try {
-        context.startActivity(request)
-    } catch (_: ActivityNotFoundException) {
-        // Algunos fabricantes no tienen esa pantalla: la ficha de la app lleva al mismo permiso.
-        openAppDetails(context)
-    }
-}
-
-/**
- * Lista de optimización de batería del sistema (D-038). No pide la exención directa
- * (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, que Play restringe); si no se puede abrir, la ficha de la app.
- */
-private fun openBatteryOptimizationSettings(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-    } catch (_: ActivityNotFoundException) {
-        openAppDetails(context)
-    }
-}
-
-private fun openAppDetails(context: Context) {
-    try {
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
-    } catch (_: ActivityNotFoundException) {
-        // Sin pantalla de ajustes: no hay nada más que abrir.
     }
 }
 
