@@ -22,6 +22,7 @@ import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomLifeMarkRepository
 import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
@@ -37,6 +38,7 @@ import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.LifeMarkRepository
 import com.isiteki.app.domain.repository.MilestoneRepository
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
@@ -219,6 +221,11 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     /** «Lo mejor del día» (D-031). */
     val dayNoteRepository: DayNoteRepository by lazy {
         RoomDayNoteRepository(database.profileDao(), database.morningReviewDao(), database.dayNoteDao(), tx, dateProvider)
+    }
+
+    /** Fechas marcadas en VIDA (D-039). */
+    val lifeMarkRepository: LifeMarkRepository by lazy {
+        RoomLifeMarkRepository(database.profileDao(), database.lifeMarkDao(), tx, dateProvider)
     }
 
     /** Hitos de la celebración grande (D-034). */

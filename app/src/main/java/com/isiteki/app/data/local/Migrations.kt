@@ -163,6 +163,25 @@ val MIGRATION_7_8: Migration = object : Migration(7, 8) {
     }
 }
 
+/**
+ * v8 → v9 (Fase 8.2, D-039):
+ * 1. `month_plans`: reflexión del mes (`reflection_focus`, `reflection_energy`, `reflection_progress`)
+ *    y hábito protagonista (`lead_habit_id`), todas nulas: los meses ya guardados quedan sin ellas.
+ * 2. Tabla **local** `life_marks` (fechas marcadas en VIDA), sin columnas de sync, vacía.
+ * Ninguna fila existente cambia. La Fase 9 (Cuentas) usará la v10.
+ */
+val MIGRATION_8_9: Migration = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `month_plans` ADD COLUMN `reflection_focus` INTEGER")
+        db.execSQL("ALTER TABLE `month_plans` ADD COLUMN `reflection_energy` INTEGER")
+        db.execSQL("ALTER TABLE `month_plans` ADD COLUMN `reflection_progress` INTEGER")
+        db.execSQL("ALTER TABLE `month_plans` ADD COLUMN `lead_habit_id` TEXT")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `life_marks` (`id` TEXT NOT NULL, `profile_id` TEXT NOT NULL, `date` TEXT NOT NULL, `label` TEXT NOT NULL, `created_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        )
+    }
+}
+
 /** Todas las migraciones manuales, en orden de versión. */
 val ALL_MIGRATIONS: Array<Migration> =
-    arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+    arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)

@@ -136,10 +136,14 @@ fun prepVersionCheck(
     current: MonthPlan?,
     changes: MonthPlanChanges,
     existing: List<HabitWithSchedules>,
+    ending: MonthPlan? = null,
 ): PrepVersion {
     if (current?.preparedAtMillis == prep.openedPreparedAt) return PrepVersion.FRESH
     val same = current != null && preparedPlan(current, prep, 0L).copy(preparedAtMillis = current.preparedAtMillis) == current
-    return if (same && changes.isEmpty && addedMatchStored(prep, existing)) PrepVersion.RETRY else PrepVersion.STALE
+    // Una reflexión del formulario ya guardada tal cual en el mes que se cierra ([ending], D-039).
+    val reflection = prep.reflection?.takeUnless { it.isEmpty }
+    val reflectionStored = reflection == null || ending?.reflection == reflection
+    return if (same && reflectionStored && changes.isEmpty && addedMatchStored(prep, existing)) PrepVersion.RETRY else PrepVersion.STALE
 }
 
 /**
@@ -160,7 +164,8 @@ internal fun addedMatchStored(prep: MonthPrep, existing: List<HabitWithSchedules
  * Formulario de «Prepara el mes» de [month] tal como se abre en [today] (D-031): el mantra y los
  * objetivos ya guardados de [plan], y los hábitos que siguen vivos el día en que valdrían los
  * cambios, con lo ya preparado para ese día (altas, `FUERA`, días y pendientes: [draftOf] en esa
- * fecha). `null` si hoy no toca preparar [month].
+ * fecha). `null` si hoy no toca preparar [month]. Con [ending] (el plan del mes que se cierra,
+ * [reflectionMonth]) se abre con su reflexión, y el protagonista ya elegido si sigue en la lista.
  */
 fun monthPrepDraft(
     month: YearMonth,
@@ -168,18 +173,22 @@ fun monthPrepDraft(
     plan: MonthPlan?,
     today: LocalDate,
     lastReviewedDate: LocalDate?,
+    ending: MonthPlan? = null,
 ): MonthPrep? {
     if (prepareTarget(today) != month) return null
     val from = monthPlanStart(month, today, lastReviewedDate) ?: return null
     val listed = existing.filter { it.habit.archivedOn?.let { a -> a >= from } ?: true }.sortedWith(habitOrder)
+    val habits = listed.map { item ->
+        MonthHabitChoice(item.habit.id, keep = item.habit.archivedOn?.let { it > from } ?: true, draft = draftOf(item, from))
+    }
     return MonthPrep(
         month = month,
         mantra = plan?.mantra,
         goals = (0 until MONTH_GOALS).map { slot -> plan?.goals?.firstOrNull { it.slot == slot }?.text },
-        habits = listed.map { item ->
-            MonthHabitChoice(item.habit.id, keep = item.habit.archivedOn?.let { it > from } ?: true, draft = draftOf(item, from))
-        },
+        habits = habits,
         openedPreparedAt = plan?.preparedAtMillis,
+        reflection = ending?.reflection?.takeIf { reflectionMonth(month, today) == ending.month },
+        lead = plan?.leadHabitId?.takeIf { lead -> habits.any { it.habitId == lead && it.keep } },
     )
 }
 

@@ -15,13 +15,17 @@ import com.isiteki.app.domain.rules.MonthPlanChanges
 import com.isiteki.app.domain.rules.MonthPrep
 import com.isiteki.app.domain.rules.MonthPrepError
 import com.isiteki.app.domain.rules.PrepVersion
+import com.isiteki.app.domain.rules.canLead
 import com.isiteki.app.domain.rules.isMonthPlanEditable
 import com.isiteki.app.domain.rules.isValidMantra
 import com.isiteki.app.domain.rules.monthPlanChanges
 import com.isiteki.app.domain.rules.planWithGoalDone
+import com.isiteki.app.domain.rules.planWithLead
 import com.isiteki.app.domain.rules.planWithMantra
+import com.isiteki.app.domain.rules.planWithReflection
 import com.isiteki.app.domain.rules.prepVersionCheck
 import com.isiteki.app.domain.rules.preparedPlan
+import com.isiteki.app.domain.rules.reflectionMonth
 import com.isiteki.app.domain.rules.validateMonthPrep
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
@@ -62,6 +66,19 @@ class RoomMonthPlanRepository(
         MonthPlanResult.Ok
     }
 
+    override suspend fun setLead(month: YearMonth, habitId: String?): MonthPlanResult = tx.inTransaction {
+        val today = dates.currentDate()
+        if (!isMonthPlanEditable(month, today)) return@inTransaction MonthPlanResult.NotEditable
+        if (habitId != null) {
+            val item = combineHabits(habitDao.getAll(), scheduleDao.getAll()).firstOrNull { it.habit.id == habitId }
+            if (item == null || !canLead(item, month, today)) {
+                return@inTransaction MonthPlanResult.Invalid(setOf(MonthPrepError.UNKNOWN_LEAD))
+            }
+        }
+        monthPlanDao.upsert(MonthPlanEntity.of(planWithLead(monthPlanDao.get(month)?.toDomain(), month, habitId)))
+        MonthPlanResult.Ok
+    }
+
     override suspend fun setGoalDone(month: YearMonth, slot: Int, done: Boolean): MonthPlanResult = tx.inTransaction {
         if (!isMonthPlanEditable(month, dates.currentDate())) return@inTransaction MonthPlanResult.NotEditable
         val plan = planWithGoalDone(monthPlanDao.get(month)?.toDomain(), slot, done)
@@ -80,8 +97,10 @@ class RoomMonthPlanRepository(
         if (errors.isNotEmpty()) return@inTransaction MonthPlanResult.Invalid(errors)
         val changes = monthPlanChanges(prep, existing, today, lastReviewed)
         val current = monthPlanDao.get(prep.month)?.toDomain()
+        val endingMonth = reflectionMonth(prep.month, today)
+        val ending = endingMonth?.let { monthPlanDao.get(it)?.toDomain() }
         // Un reintento de un LISTO ya guardado no escribe nada; un formulario caducado, tampoco.
-        when (prepVersionCheck(prep, current, changes, existing)) {
+        when (prepVersionCheck(prep, current, changes, existing, ending)) {
             PrepVersion.RETRY -> return@inTransaction MonthPlanResult.Ok
             PrepVersion.STALE -> return@inTransaction MonthPlanResult.Invalid(setOf(MonthPrepError.STALE))
             PrepVersion.FRESH -> Unit
@@ -89,6 +108,11 @@ class RoomMonthPlanRepository(
         val now = dates.nowMillis()
         writeHabitChanges(profile.id, changes, now)
         monthPlanDao.upsert(MonthPlanEntity.of(preparedPlan(current, prep, now)))
+        // La reflexión se guarda en el mes que se cierra (validado: existe si hay reflexión). `SALTAR` no toca nada.
+        val reflection = prep.reflection?.takeUnless { it.isEmpty }
+        if (reflection != null && endingMonth != null) {
+            monthPlanDao.upsert(MonthPlanEntity.of(planWithReflection(ending, endingMonth, reflection)))
+        }
         MonthPlanResult.Ok
     }
 

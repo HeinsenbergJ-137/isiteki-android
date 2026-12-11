@@ -116,4 +116,7 @@ internal fun prepErrorText(error: MonthPrepError): String = when (error) {
     MonthPrepError.INVALID_HABIT -> "Revisa la hoja de un hábito."
     MonthPrepError.DUPLICATE_NAME -> "Dos hábitos se llaman igual. Cambia uno."
     MonthPrepError.UNKNOWN_HABIT -> "Un hábito ya no está. Vuelve a abrirlo."
+    MonthPrepError.REFLECTION_OUT_OF_RANGE -> "Cada valor va de 1 a 10."
+    MonthPrepError.REFLECTION_NOT_ALLOWED -> "La reflexión es del mes que se cierra. Sáltala."
+    MonthPrepError.UNKNOWN_LEAD -> "El protagonista ya no sigue. Elige otro."
 }
