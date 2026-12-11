@@ -3,6 +3,7 @@ package com.isiteki.app.feature.prepare
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
+import com.isiteki.app.domain.model.MonthReflection
 import com.isiteki.app.domain.rules.MonthHabitChoice
 import com.isiteki.app.domain.rules.MonthPrep
 import com.isiteki.app.domain.rules.draftOf
@@ -220,5 +221,75 @@ class PrepareViewModelTest {
             assertThat(finished).isNull()
         }
         assertThat(repos.monthPlan.observePlans().first()).isEmpty()
+    }
+
+    // ---- Reflexión y protagonista (D-039) ----
+
+    @Test
+    fun `al preparar el mes siguiente el primer paso es la reflexion y SALTAR pasa al formulario sin guardarla`() = runTest(dispatcher) {
+        onboard()
+        val vm = prepare()
+        with(vm.state.value) {
+            assertThat(reflectionStep).isTrue()
+            assertThat(reflection?.label).isEqualTo("CIERRA DICIEMBRE")
+            assertThat(reflection?.values?.values?.toSet()).containsExactly(null)
+        }
+        vm.setReflection(ReflectionField.FOCUS, 7)
+        vm.skipReflection()
+        assertThat(vm.state.value.reflectionStep).isFalse()
+        assertThat(vm.state.value.reflection?.summary).isEqualTo("Sin reflexión.")
+        vm.done()
+        advanceUntilIdle()
+        assertThat(repos.monthPlan.observePlans().first().firstOrNull { it.month == YearMonth(2026, 12) }?.reflection).isNull()
+    }
+
+    @Test
+    fun `la reflexion rellenada se guarda en diciembre y tocar el mismo valor lo quita`() = runTest(dispatcher) {
+        onboard()
+        val vm = prepare()
+        vm.setReflection(ReflectionField.FOCUS, 7)
+        vm.setReflection(ReflectionField.ENERGY, 5)
+        vm.setReflection(ReflectionField.ENERGY, 5)
+        vm.setReflection(ReflectionField.PROGRESS, 8)
+        vm.finishReflection()
+        assertThat(vm.state.value.reflection?.summary).isEqualTo("[FOCO 7 · ENERGÍA — · AVANCE 8]")
+        vm.openReflection()
+        assertThat(vm.state.value.reflectionStep).isTrue()
+        vm.finishReflection()
+        vm.done()
+        advanceUntilIdle()
+        val december = repos.monthPlan.observePlans().first().single { it.month == YearMonth(2026, 12) }
+        assertThat(december.reflection).isEqualTo(MonthReflection(7, null, 8))
+    }
+
+    @Test
+    fun `preparar el mes en curso no ofrece la reflexion`() = runTest(dispatcher) {
+        onboard()
+        dates.set(LocalDate(2027, 1, 3))
+        val s = prepare().state.value
+        assertThat(s.reflection).isNull()
+        assertThat(s.reflectionStep).isFalse()
+    }
+
+    @Test
+    fun `el protagonista se elige con un toque, se quita con otro y FUERA lo quita`() = runTest(dispatcher) {
+        val train = onboard()
+        val vm = prepare()
+        vm.skipReflection()
+        assertThat(vm.state.value.leadOptions.map { it.title to it.selected }).containsExactly("Entrenar" to false)
+        vm.toggleLead(train)
+        assertThat(vm.state.value.leadOptions.single().selected).isTrue()
+        vm.toggleLead(train)
+        assertThat(vm.state.value.leadOptions.single().selected).isFalse()
+        vm.toggleLead(train)
+        vm.add("Leer")
+        vm.toggleKeep(train)
+        assertThat(vm.state.value.leadOptions).isEmpty()
+        vm.toggleKeep(train)
+        assertThat(vm.state.value.leadOptions.single { it.id == train }.selected).isFalse()
+        vm.toggleLead(train)
+        vm.done()
+        advanceUntilIdle()
+        assertThat(repos.monthPlan.observePlans().first().single { it.month == jan }.leadHabitId).isEqualTo(train)
     }
 }

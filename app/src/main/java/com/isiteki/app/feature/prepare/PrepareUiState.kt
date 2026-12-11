@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.prepare
 
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.model.MonthReflection
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.MONTH_GOALS
 import com.isiteki.app.domain.rules.MonthPrep
@@ -8,6 +9,7 @@ import com.isiteki.app.domain.rules.MonthPrepError
 import com.isiteki.app.domain.rules.habitDetailText
 import com.isiteki.app.domain.rules.isPrepCrowded
 import com.isiteki.app.domain.rules.prepCounterText
+import com.isiteki.app.domain.rules.reflectionLine
 import com.isiteki.app.domain.rules.validateMonthPrep
 import com.isiteki.app.ui.components.EditorUi
 import com.isiteki.app.ui.formatTime
@@ -23,6 +25,21 @@ data class PrepareHabitUi(
     val detail: String,
     val keep: Boolean,
     val isNew: Boolean,
+)
+
+/** Hábito que se puede elegir protagonista (D-039): uno que sigue este mes. */
+data class LeadOptionUi(val id: String, val title: String, val selected: Boolean)
+
+/** Valor de la reflexión del mes (D-039). */
+enum class ReflectionField(val label: String) { FOCUS("FOCO"), ENERGY("ENERGÍA"), PROGRESS("AVANCE") }
+
+/** Reflexión del mes que se cierra: un valor de 1 a 10 (o ninguno) por campo. */
+data class ReflectionUi(
+    /** `CIERRA DICIEMBRE`. */
+    val label: String,
+    val values: Map<ReflectionField, Int?>,
+    /** `[FOCO 7 · ENERGÍA 5 · AVANCE 8]` o `Sin reflexión.`, la línea que la reabre desde el formulario. */
+    val summary: String,
 )
 
 data class PrepareUiState(
@@ -47,6 +64,12 @@ data class PrepareUiState(
     val stale: Boolean = false,
     val error: String? = null,
     val editor: EditorUi? = null,
+    /** Reflexión del mes que se cierra; `null` si no se ofrece (preparar el mes en curso). */
+    val reflection: ReflectionUi? = null,
+    /** Primer paso: la ventana de la reflexión, antes del formulario. */
+    val reflectionStep: Boolean = false,
+    /** `PROTAGONISTA (opcional)`: los hábitos que siguen, con el elegido marcado. */
+    val leadOptions: List<LeadOptionUi> = emptyList(),
     /** Efecto de un solo uso: guardado; texto del aviso para Mes (`Enero preparado.`). */
     val finished: String? = null,
 )
@@ -62,6 +85,8 @@ internal data class PrepareForm(
     val today: LocalDate,
     val lastReviewed: LocalDate?,
     val suggestion: String?,
+    /** Mes que se cierra y recibe la reflexión (`reflectionMonth`), o `null`. */
+    val closing: YearMonth? = null,
 )
 
 /** Estado efímero: el formulario (o `null` si hoy no toca) y lo que pasa encima. */
@@ -74,6 +99,8 @@ internal data class PrepareModel(
     val stale: Boolean = false,
     val writeError: String? = null,
     val finished: String? = null,
+    /** En la ventana de la reflexión (primer paso). */
+    val reflectionStep: Boolean = false,
 )
 
 /** Clave de un hábito nuevo del formulario (su posición en [MonthPrep.added]). */
@@ -100,8 +127,21 @@ internal fun prepareUiState(m: PrepareModel): PrepareUiState {
         error = m.writeError ?: live,
         editor = m.editor,
         finished = m.finished,
+        reflection = form.closing?.let { reflectionUi(it, prep.reflection) },
+        reflectionStep = m.reflectionStep && form.closing != null,
+        leadOptions = prep.habits.filter { it.keep }.map { LeadOptionUi(it.habitId, it.draft.name, it.habitId == prep.lead) },
     )
 }
+
+private fun reflectionUi(closing: YearMonth, reflection: MonthReflection?) = ReflectionUi(
+    label = "CIERRA ${monthName(closing.month).uppercase()}",
+    values = mapOf(
+        ReflectionField.FOCUS to reflection?.focus,
+        ReflectionField.ENERGY to reflection?.energy,
+        ReflectionField.PROGRESS to reflection?.progress,
+    ),
+    summary = reflectionLine(reflection) ?: "Sin reflexión.",
+)
 
 private fun detail(draft: HabitDraft): String = habitDetailText(draft) + (draft.startTime?.let { " · ${formatTime(it)}" } ?: "")
 
