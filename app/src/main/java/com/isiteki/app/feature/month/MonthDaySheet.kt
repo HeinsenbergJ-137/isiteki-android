@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -75,7 +76,8 @@ private fun DayHabitRow(habit: DayHabitUi, onClick: () -> Unit) {
         Modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clickable(enabled = habit.markable, role = Role.Checkbox, onClick = onClick),
+            // `toggleable`: TalkBack dice si está marcado antes de tocar.
+            .toggleable(value = habit.done, enabled = habit.markable, role = Role.Checkbox, onValueChange = { onClick() }),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.m),
     ) {

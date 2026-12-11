@@ -18,6 +18,9 @@ object Routes {
     const val MONTH_FOCUS_HABITS = "habits"
 
     fun month(focus: String) = "month?$MONTH_FOCUS_ARG=$focus"
+
+    /** Mes abierto en HÁBITOS: desde Hoy sin hábitos (`IR A MES`) y desde Ajustes > Hábitos. */
+    fun monthHabits() = month(MONTH_FOCUS_HABITS)
     const val CHARACTER = "character"
     const val SETTINGS = "settings"
 

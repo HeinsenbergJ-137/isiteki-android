@@ -88,25 +88,37 @@ data class FixedTally(val done: Int, val due: Int) {
     val percent: Int? get() = if (due == 0) null else Math.round(done * 100f / due)
 }
 
-/** [FixedTally] de [days], solo desde el primer día en la app y hasta hoy. */
+/**
+ * [FixedTally] de [days], solo desde el primer día en la app y hasta hoy. Es la suma de lo que cuenta
+ * `monthPercent` hábito a hábito (las mismas celdas): así el resumen, la tarjeta y la hoja del hábito
+ * nunca se contradicen, tampoco con un registro en un día que dejó de tocar tras editar los días.
+ */
 fun fixedTally(days: Iterable<LocalDate>, facts: MonthFacts): FixedTally {
-    var done = 0
-    var due = 0
-    for (date in days) {
-        if (date > facts.today || date < facts.startDate) continue
-        val ids = facts.doneByDate[date].orEmpty()
-        val open = isDayOpen(date, facts.today, facts.reviewedDates)
-        scheduledOn(facts.habits, date).forEach { item ->
-            when {
-                item.habit.id in ids -> {
-                    done++
-                    due++
-                }
-                !open -> due++
-            }
+    val range = days.filter { it >= facts.startDate && it <= facts.today }
+    var tally = FixedTally(0, 0)
+    facts.habits.forEach { item -> tally += habitFixedTally(item, range, facts) }
+    return tally
+}
+
+private operator fun FixedTally.plus(o: FixedTally) = FixedTally(done + o.done, due + o.due)
+
+/**
+ * Días fijos de [item] en [days] (ya recortados a la app y a hoy), como `monthPercent`: cuenta lo
+ * hecho, lo fallado y lo quitado ya cerrado; un día abierto sin marcar y un día semanal, no.
+ */
+private fun habitFixedTally(item: HabitWithSchedules, days: List<LocalDate>, facts: MonthFacts): FixedTally {
+    val id = item.habit.id
+    val done = facts.earned.filter { it.habitId == id }.map { it.localDate }.toSet()
+    val skipped = facts.dayPlans.filter { it.habitId == id && it.skipped }.map { it.localDate }.toSet()
+    var tally = FixedTally(0, 0)
+    days.filter { cadenceOn(item, it) is Cadence.Days }.forEach { date ->
+        val cell = monthCell(item, date, facts.today, done, skipped, facts.reviewedDates)
+        val closed = !isDayOpen(date, facts.today, facts.reviewedDates)
+        if (cell == MonthCell.DONE || cell == MonthCell.MISSED || (cell == MonthCell.SKIPPED && closed)) {
+            tally += FixedTally(if (cell == MonthCell.DONE) 1 else 0, 1)
         }
     }
-    return FixedTally(done, due)
+    return tally
 }
 
 /** `S1` … `S5`: semana de [month] que empieza en [monday] (las que cruzan van al mes de su lunes). */
@@ -197,16 +209,13 @@ data class HabitMonthCard(
 fun habitMonthCard(item: HabitWithSchedules, month: YearMonth, facts: MonthFacts, leadId: String?): HabitMonthCard {
     val days = month.days.toList()
     val cells = monthCells(item, month, facts.today, facts.earned, facts.dayPlans, facts.reviews)
-    // Lo anterior al primer día en la app no se exige: se dibuja rayado.
-    val fixed = days.indices.filter { days[it] >= facts.startDate && cadenceOn(item, days[it]) is Cadence.Days }
-    val closed = { i: Int -> days[i] <= facts.today && !isDayOpen(days[i], facts.today, facts.reviewedDates) }
+    // Lo anterior al primer día en la app no se exige: se dibuja rayado. El recuento es el del resumen.
+    val tally = habitFixedTally(item, days.filter { it >= facts.startDate && it <= facts.today }, facts)
     val reference = monthReferenceDate(month, facts.today)
     return HabitMonthCard(
         habitId = item.habit.id,
-        done = fixed.count { cells[it] == MonthCell.DONE },
-        due = fixed.count {
-            cells[it] == MonthCell.DONE || cells[it] == MonthCell.MISSED || (cells[it] == MonthCell.SKIPPED && closed(it))
-        },
+        done = tally.done,
+        due = tally.due,
         weekly = weeklyProgress(item, facts.earned, reference),
         minutes = monthHabitTotals(item.habit.id, month, facts.logs, facts.today).minutes,
         strip = days.mapIndexed { i, date ->
@@ -220,18 +229,6 @@ fun habitMonthCard(item: HabitWithSchedules, month: YearMonth, facts: MonthFacts
         },
         lead = item.habit.id == leadId,
     )
-}
-
-/**
- * Tarjetas de [month] agrupadas por tipo (`CUMPLIR SIEMPRE`, `ME GUSTARÍA`, `EVITAR`), con los
- * mismos hábitos y orden que las columnas de la cuadrícula. El protagonista es el de su día de
- * referencia: si se archivó a mitad de mes, deja de serlo (`leadHabitOn`, D-039).
- */
-fun habitMonthCards(month: YearMonth, facts: MonthFacts, plans: Collection<MonthPlan>): List<Pair<HabitType, List<HabitMonthCard>>> {
-    val lead = leadHabitOn(plans, facts.habits, monthReferenceDate(month, facts.today))
-    return monthColumnGroups(facts.habits, month, facts.logs, facts.today).map { group ->
-        group.type to group.habits.map { habitMonthCard(it, month, facts, lead) }
-    }
 }
 
 /** Si [month] es anterior al mes del primer día en la app (no hay nada que enseñar). */

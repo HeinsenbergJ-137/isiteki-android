@@ -117,7 +117,8 @@ internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
         week = weekUi(s, t, facts),
         overview = overviewUi(s, month, facts, plan),
         habitsGrid = s.settings.habitsGrid,
-        cards = habitCards(s, month, facts),
+        cards = habitCards(s, facts),
+        activeOrder = s.journal.habits.sortedWith(habitOrder).filterNot { isArchivedBy(it, facts.today) }.map { it.habit.id },
         groups = grid.groups.map { g -> MonthGroupUi(g.type.label(), g.habits.map { columnUi(it, ++number, month, today, glowing) }) },
         days = grid.days.mapIndexed { i, d ->
             MonthDayUi(d, "${d.day}", dayLetter(d.dayOfWeek), d == today, d.dayOfWeek == DayOfWeek.SUNDAY, grid.cellsOn(i))
@@ -145,8 +146,10 @@ private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirm
     val canEdit = !isArchivedBy(item, grid.today)
     // Semanal todo el mes: las veces en lugar del % (decisión «% de los días fijos», D-031).
     val weekly = isWeeklyAllMonth(item, grid.month)
-    val month = grid.today.yearMonth
+    // El protagonista que se ve y se cambia es el del mes mostrado; solo el mes en curso se cambia.
+    val month = grid.month
     val plan = s.monthPlans.firstOrNull { it.month == month }
+    val current = month == grid.today.yearMonth
     return HabitSheetUi(
         id = id,
         title = item.habit.title,
@@ -157,7 +160,8 @@ private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirm
         canEdit = canEdit,
         confirmArchive = confirmArchive && canEdit,
         lead = plan?.leadHabitId == id,
-        canLead = plan?.leadHabitId == id || canLead(item, month, grid.today),
+        canLead = current && (plan?.leadHabitId == id || canLead(item, month, grid.today)),
+        month = month,
     )
 }
 

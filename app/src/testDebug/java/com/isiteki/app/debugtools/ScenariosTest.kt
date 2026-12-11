@@ -42,7 +42,9 @@ import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.minus
+import kotlinx.datetime.minusMonth
 import kotlinx.datetime.plus
+import kotlinx.datetime.yearMonth
 import org.junit.Test
 
 /** Cada escenario del modo prueba deja la racha, el récord, el escudo y el % de semana que promete (D-019). */
@@ -271,9 +273,13 @@ class ScenariosTest {
 
     @Test
     fun `mes lleno - Mes de un vistazo llena el calendario, las semanas, la frase de sueño y FRENTE A NOVIEMBRE`() {
-        val data = build(Scenarios.FULL_MONTH, sunday)
+        listOf(sunday, LocalDate(2027, 1, 3), LocalDate(2026, 11, 30)).forEach { real -> fullMonthShowsEverything(real) }
+    }
+
+    private fun fullMonthShowsEverything(real: LocalDate) {
+        val data = build(Scenarios.FULL_MONTH, real)
         val facts = MonthFacts(data.habits, data.logs, data.dayPlans, data.reviews, data.today, data.profile!!.startDate)
-        val december = YearMonth(2026, 12)
+        val december = data.today.yearMonth
         val kinds = monthHeat(december, facts).map { it.kind }.toSet()
         assertThat(kinds).containsAtLeast(DayHeatKind.FULL, DayHeatKind.PARTIAL, DayHeatKind.FUTURE)
         assertThat(monthWeeks(december, facts).map { it.state }).containsAtLeast(WeekState.CURRENT, WeekState.FUTURE)
@@ -281,9 +287,9 @@ class ScenariosTest {
         assertThat(insight).isNotNull()
         assertThat(insight!!.enough - insight.less).isAtLeast(SLEEP_INSIGHT_MIN_GAP)
         val comparison = monthVsPrevious(december, facts)!!
-        assertThat(comparison.previous).isEqualTo(YearMonth(2026, 11))
+        assertThat(comparison.previous).isEqualTo(december.minusMonth())
         assertThat(comparison.previousPercent).isNotNull()
-        assertThat(monthNextStep(december, facts, "noviembre")).isNotNull()
+        assertThat(monthNextStep(december, facts)).isNotNull()
     }
 
     @Test

@@ -43,7 +43,8 @@ internal fun weekUi(s: MonthSources, t: MonthTransient, facts: MonthFacts): Week
             SummaryCellUi(formatDuration(summary.minutes), "HORAS"),
             SummaryCellUi(
                 if (summary.streak == 1) "1 día" else "${summary.streak} días",
-                "RACHA · ESCUDO ${if (summary.shieldFree) "■" else "□"}",
+                // La racha es la de hoy: en una semana pasada se dice, para no leerla como la de entonces.
+                "${if (monday < current) "RACHA ACTUAL" else "RACHA"} · ESCUDO ${if (summary.shieldFree) "■" else "□"}",
             ),
         ),
         nextStep = weekNextStep(week),

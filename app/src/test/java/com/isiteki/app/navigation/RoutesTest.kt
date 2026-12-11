@@ -10,6 +10,7 @@ class RoutesTest {
     @Test
     fun `la fila Habitos de Ajustes abre la pestana Mes bajando a Habitos del mes`() {
         assertThat(Routes.month(Routes.MONTH_FOCUS_HABITS)).isEqualTo("month?focus=habits")
+        assertThat(Routes.monthHabits()).isEqualTo("month?focus=habits") // Hoy y Ajustes abren HÁBITOS
         // La pestaña MES se reconoce por la base de la ruta, sin el argumento opcional.
         assertThat(Routes.MONTH_PATTERN.substringBefore('?')).isEqualTo(Routes.MONTH)
     }

@@ -34,6 +34,12 @@ import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
 import kotlinx.datetime.LocalDate
 
+/**
+ * Margen del calendario: más estrecho que el de la pantalla para que, en un móvil de 360 dp, cada
+ * día mida al menos 44 dp de ancho ((360 − 2 × 12 − 6 × 4) / 7 ≈ 44,6).
+ */
+internal val CalendarMargin = Spacing.m
+
 /** Franja de arriba de cada casilla, la del número: el relleno parcial nunca la tapa. */
 private val NumberBand = 18.dp
 
@@ -48,7 +54,7 @@ private val DayLetters = listOf("L", "M", "X", "J", "V", "S", "D")
 @Composable
 internal fun HeatCalendar(blanks: Int, days: List<HeatDayUi>, onOpen: (LocalDate) -> Unit) {
     val slots: List<HeatDayUi?> = List(blanks) { null } + days
-    Column(Modifier.fillMaxWidth().padding(horizontal = SideMargin), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = CalendarMargin), verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
         Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
             DayLetters.forEach {
                 Text(it, style = monoStyle(10), color = IsitekiColors.Muted, modifier = Modifier.weight(1f).padding(start = 2.dp))
@@ -174,7 +180,7 @@ internal fun WeekStrip(weeks: List<WeekStripUi>) {
             val current = week.state == WeekState.CURRENT
             val description = when (week.state) {
                 WeekState.COUNTED -> "contada"
-                WeekState.CURRENT -> "en curso, ${week.percent ?: 0} %"
+                WeekState.CURRENT -> week.percent?.let { "en curso, $it %" } ?: "en curso"
                 WeekState.FUTURE -> "aún no ha llegado"
                 WeekState.BEFORE_APP -> "antes de la app"
                 WeekState.NOT_COUNTED, WeekState.UNLOGGED -> "no contada"
@@ -190,9 +196,10 @@ internal fun WeekStrip(weeks: List<WeekStripUi>) {
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(week.label, style = monoStyle(10), color = if (counted) IsitekiColors.Black else IsitekiColors.Secondary)
+                // Sin nada esperado el % no existe: `—` y sin barra, como en SEMANA.
                 if (current) {
-                    Text("${week.percent ?: 0} %", style = monoStyle(10), color = IsitekiColors.White)
-                    GoalBar((week.percent ?: 0) / 100f)
+                    Text(week.percent?.let { "$it %" } ?: "—", style = monoStyle(10), color = IsitekiColors.White)
+                    week.percent?.let { GoalBar(it / 100f) }
                 }
             }
         }

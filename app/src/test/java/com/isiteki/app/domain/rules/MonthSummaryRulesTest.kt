@@ -13,6 +13,8 @@ import com.isiteki.app.testing.WEEKDAYS
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.habit
 import com.isiteki.app.testing.logOf
+import com.isiteki.app.testing.reschedule
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import org.junit.Test
@@ -184,14 +186,25 @@ class MonthSummaryRulesTest {
     }
 
     @Test
-    fun `tarjetas - protagonista archivado a mitad de mes deja de serlo y sigue en la lista`() {
+    fun `tarjeta - protagonista archivado a mitad de mes deja de serlo y conserva lo hecho`() {
         val lead = habit("a", archivedOn = dec(5))
         val other = habit("b", type = HabitType.ASPIRATIONAL)
         val plans = listOf(MonthPlan(dec2026, leadHabitId = "a"))
-        val groups = habitMonthCards(dec2026, facts(listOf(lead, other), listOf(logOf(lead, dec(2)))), plans)
-        assertThat(groups.map { it.first }).containsExactly(HabitType.NON_NEGOTIABLE, HabitType.ASPIRATIONAL).inOrder()
-        assertThat(groups.first().second.single().lead).isFalse()
-        val active = habitMonthCards(dec2026, facts(listOf(habit("a"), other)), plans)
-        assertThat(active.first().second.single().lead).isTrue()
+        val f = facts(listOf(lead, other), listOf(logOf(lead, dec(2))))
+        val card = habitMonthCard(lead, dec2026, f, leadHabitOn(plans, f.habits, f.today))
+        assertThat(card.lead).isFalse()
+        assertThat(card.done).isEqualTo(1)
+        val active = facts(listOf(habit("a"), other))
+        assertThat(habitMonthCard(active.habits.first(), dec2026, active, leadHabitOn(plans, active.habits, active.today)).lead).isTrue()
+    }
+
+    @Test
+    fun `resumen y tarjeta cuentan igual un registro en un dia que dejo de tocar tras editar los dias`() {
+        // Alta el viernes 4, marcado ese día y, el mismo día, pasa a «solo lunes».
+        val h = habit("a", createdOn = dec(4)).let { it.copy(schedules = reschedule(it.schedules, "a", setOf(DayOfWeek.MONDAY), dec(4))) }
+        val f = facts(listOf(h), listOf(logOf(h, dec(4))), start = dec(4))
+        val card = habitMonthCard(h, dec2026, f, leadId = null)
+        assertThat(fixedTally(dec2026.days, f)).isEqualTo(FixedTally(card.done, card.due))
+        assertThat(fixedTally(dec2026.days, f)).isEqualTo(FixedTally(done = 1, due = 2)) // el viernes 4 hecho, el lunes 7 no
     }
 }

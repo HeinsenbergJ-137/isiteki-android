@@ -6,6 +6,7 @@ import com.isiteki.app.domain.rules.MonthCell
 import com.isiteki.app.domain.rules.MonthFacts
 import com.isiteki.app.domain.rules.checkDayNote
 import com.isiteki.app.domain.rules.checkLog
+import com.isiteki.app.domain.rules.dayTally
 import com.isiteki.app.domain.rules.formatDuration
 import com.isiteki.app.domain.rules.habitOn
 import com.isiteki.app.domain.rules.habitOrder
@@ -30,9 +31,13 @@ internal fun daySheet(s: MonthSources, facts: MonthFacts, date: LocalDate): DayS
     val done = facts.earned.filter { it.localDate == date }.map { it.habitId }.toSet()
     val skipped = s.dayPlans.filter { it.localDate == date && it.skipped }.map { it.habitId }.toSet()
     val items = facts.habits.sortedWith(habitOrder).filter { isDueOn(it, date) || it.habit.id in done }
-    val habits = items.map { item ->
+    val cells = items.map { item ->
         val id = item.habit.id
-        val cell = monthCell(item, date, today, dateIf(id in done, date), dateIf(id in skipped, date), facts.reviewedDates)
+        monthCell(item, date, today, dateIf(id in done, date), dateIf(id in skipped, date), facts.reviewedDates)
+    }
+    val habits = items.mapIndexed { i, item ->
+        val id = item.habit.id
+        val cell = cells[i]
         DayHabitUi(
             id = id,
             title = habitOn(item.habit, date).title,
@@ -44,11 +49,12 @@ internal fun daySheet(s: MonthSources, facts: MonthFacts, date: LocalDate): DayS
             future = future,
         )
     }
-    val fixed = habits.filter { it.weekly == null }
+    // Como la hoja de antes (`dayTally`): cuenta todo lo que tocaba, también un semanal de ese día.
+    val tally = dayTally(cells)
     return DaySheetUi(
         date = date,
         title = dayTitle(date, today),
-        tally = if (future) null else "${fixed.count { it.done }} DE ${fixed.size} · ${formatDuration(minutesOn(facts.earned, date))}",
+        tally = if (future) null else "${tally.done} DE ${tally.due} · ${formatDuration(minutesOn(facts.earned, date))}",
         sleep = sleepByWakeDate(facts.reviews)[date]?.takeIf { !future }?.let(::formatSleepHours),
         bestOfDay = s.journal.notes.firstOrNull { it.date == date }?.bestOfDay,
         bestOfDayEditable = checkDayNote(date, today, facts.reviewedDates) == DayNoteCheck.OK,

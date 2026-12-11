@@ -128,14 +128,9 @@ class MonthViewModel(
     /** HÁBITOS en CUADRÍCULA o en TARJETAS; se guarda en DataStore (la última elegida). */
     fun setHabitsGrid(grid: Boolean) {
         if (state.value.habitsGrid == grid) return
-        viewModelScope.launch {
-            try {
-                settings.setHabitsGrid(grid)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                notice(SAVE_FAILED)
-            }
+        write {
+            settings.setHabitsGrid(grid)
+            true
         }
     }
 
@@ -200,7 +195,8 @@ class MonthViewModel(
      */
     fun toggleLeadFromSheet() {
         val sheet = state.value.habitSheet?.takeIf { it.canLead } ?: return
-        val month = dates.currentDate().yearMonth
+        // Solo el mes que muestra la hoja, y solo si sigue siendo el mes en curso (pasada la medianoche, no).
+        val month = sheet.month?.takeIf { it == dates.currentDate().yearMonth } ?: return
         write { monthPlans.setLead(month, if (sheet.lead) null else sheet.id) == MonthPlanResult.Ok }
     }
 
@@ -221,14 +217,17 @@ class MonthViewModel(
     // ---- Hábitos del mes ----
 
     /**
-     * Reordena las tarjetas de un grupo ([groupIds], en su orden nuevo). Se guarda el orden completo,
-     * con los otros grupos en su sitio, para que Hoy (que no agrupa por tipo) siga el orden del usuario.
+     * Reordena las tarjetas de un grupo ([groupIds], en su orden nuevo). Se guarda el orden completo:
+     * los del grupo ocupan las mismas posiciones que tenían y los demás no se mueven, así Hoy (que no
+     * agrupa por tipo) solo cambia lo que el usuario movió.
      */
     fun reorderGroup(groupIds: List<String>) {
-        val groups = state.value.cards.map { group -> group.cards.map { it.id } }
-        val full = groups.flatMap { ids -> if (ids.toSet() == groupIds.toSet()) groupIds else ids }
-        if (full == groups.flatten()) return
-        reorder(full)
+        val order = state.value.activeOrder
+        val members = groupIds.toSet()
+        if (!order.containsAll(members)) return
+        val moved = groupIds.iterator()
+        val full = order.map { if (it in members) moved.next() else it }
+        if (full != order) reorder(full)
     }
 
     fun reorder(habitIds: List<String>) = write(onDone = { ok ->

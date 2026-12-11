@@ -39,7 +39,7 @@ internal fun LazyListScope.weekContent(week: WeekUi, actions: MonthActions) {
     item(key = "week-summary") { QuickSummary(week.summary) }
     week.nextStep?.let { line -> item(key = "week-line") { SystemLine(line, week.progress) } }
     item(key = "week-days") {
-        HeatRow(week.days, actions.onOpenDay, Modifier.padding(horizontal = SideMargin, vertical = Spacing.s))
+        HeatRow(week.days, actions.onOpenDay, Modifier.padding(horizontal = CalendarMargin, vertical = Spacing.s))
     }
     if (week.commitments.isNotEmpty()) {
         item(key = "week-commitments") { SectionTitle("COMPROMISOS DE LA SEMANA") }

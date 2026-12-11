@@ -24,6 +24,8 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -133,7 +135,7 @@ class MonthGlanceViewModelTest {
         mark(train, listOf(1, 2, 3, 5, 6, 7, 8), today = 9) // el jueves 4 se cierra sin marcar: lo salva el escudo
         val vm = monthViewModel()
         vm.previousWeek()
-        assertThat(vm.state.value.week.summary[2].label).isEqualTo("RACHA · ESCUDO □")
+        assertThat(vm.state.value.week.summary[2].label).isEqualTo("RACHA ACTUAL · ESCUDO □") // semana pasada: la racha es la de hoy
     }
 
     @Test
@@ -152,7 +154,7 @@ class MonthGlanceViewModelTest {
             assertThat(weeks.map { it.label }).containsExactly("S1", "S2", "S3", "S4").inOrder()
             assertThat(hours.bars.first().area).isEqualTo("Cuerpo")
             assertThat(hours.closest).isEqualTo("Cuerpo: faltan 1 h para NV 2 · E")
-            assertThat(nextStep).isEqualTo("8 de 8 días fijos cumplidos.")
+            assertThat(nextStep).isEqualTo("Hoy llevas 0 de 1. Con 4 hábitos más, esta semana cuenta.")
             assertThat(comparison).isNull() // noviembre sin datos
         }
     }
@@ -180,7 +182,7 @@ class MonthGlanceViewModelTest {
     }
 
     @Test
-    fun `HABITOS - reordenar un grupo guarda el orden completo con los demas en su sitio`() = runTest(dispatcher) {
+    fun `HABITOS - reordenar un grupo solo mueve los suyos, en sus mismas posiciones`() = runTest(dispatcher) {
         val (train, _) = onboard()
         repos.habit.create(HabitDraft("Correr", Area.BODY, HabitType.NON_NEGOTIABLE, 30, Cadence.Days(EVERY_DAY)))
         val vm = monthViewModel()
@@ -189,6 +191,53 @@ class MonthGlanceViewModelTest {
         vm.reorderGroup(ids.reversed())
         advanceUntilIdle()
         val order = repos.habit.observeHabits().first().sortedBy { it.habit.sortOrder }.map { it.habit.title }
-        assertThat(order).containsExactly("Correr", "Entrenar", "Leer").inOrder()
+        // Antes: Entrenar, Leer, Correr. «Leer» (otro tipo) no se mueve aunque esté entre los dos.
+        assertThat(order).containsExactly("Correr", "Leer", "Entrenar").inOrder()
     }
+
+    @Test
+    fun `hoja del dia - un registro que ya hizo un aviso no se celebra otra vez`() = runTest(dispatcher) {
+        val (train, _) = onboard()
+        val vm = monthViewModel()
+        vm.day.open(dec(1))
+        repos.log.setDone(train, dec(1), done = true) // lo marca el aviso mientras la hoja está abierta
+        vm.day.toggle(train, done = true) // la hoja aún lo veía sin marcar
+        advanceUntilIdle()
+        assertThat(vm.state.value.notice).isNull()
+        assertThat(repos.log.observeLogs().first().count { it.habitId == train }).isEqualTo(1)
+    }
+
+    @Test
+    fun `hoja del dia - un semanal hecho cuenta en el total del dia`() = runTest(dispatcher) {
+        val (train, read) = onboard()
+        mark(train, listOf(8), today = 9)
+        mark(read, listOf(8), today = 9)
+        val vm = monthViewModel()
+        vm.day.open(dec(8))
+        assertThat(vm.state.value.daySheet!!.tally).isEqualTo("2 DE 2 · 50 min")
+    }
+
+    @Test
+    fun `hoja del habito en un mes pasado - no cambia el protagonista del actual, y las tarjetas siguen en el mes en curso`() =
+        runTest(dispatcher) {
+            val (train, _) = onboard()
+            repos.monthPlan.setLead(YearMonth(2026, 12), train)
+            dates.set(LocalDate(2027, 1, 10))
+            val vm = monthViewModel()
+            vm.previousMonth()
+            vm.openHabitSheet(train)
+            with(vm.state.value.habitSheet!!) {
+                assertThat(lead).isTrue() // el de diciembre
+                assertThat(canLead).isFalse()
+            }
+            vm.toggleLeadFromSheet()
+            advanceUntilIdle()
+            val plans = repos.monthPlan.observePlans().first()
+            assertThat(plans.single { it.month == YearMonth(2026, 12) }.leadHabitId).isEqualTo(train)
+            assertThat(plans.none { it.month == YearMonth(2027, 1) && it.leadHabitId != null }).isTrue()
+            with(vm.state.value.cards.first().cards.single()) {
+                assertThat(todayIndex).isEqualTo(9) // enero, aunque la cuadrícula muestre diciembre
+                assertThat(lead).isFalse()
+            }
+        }
 }

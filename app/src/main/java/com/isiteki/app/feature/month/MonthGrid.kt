@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -35,6 +37,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.isiteki.app.ui.formatDayOfMonth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
@@ -135,6 +138,7 @@ private fun DayColumn(days: List<MonthDayUi>, onOpenDay: (Int) -> Unit) {
                     .height(CellHeight)
                     .weekLine(day.endsWeek)
                     .clickable(role = Role.Button) { onOpenDay(index) }
+                    .semantics { contentDescription = formatDayOfMonth(day.date) }
                     .padding(start = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -211,11 +215,15 @@ private fun ColumnName(column: MonthColumnUi, onClick: () -> Unit) {
 private fun GridBody(state: MonthUiState, onOpenDay: (Int) -> Unit) {
     val sizes = state.groups.map { it.columns.size }
     val width = gridWidth(sizes.sum(), sizes.size)
+    val currentOpen by rememberUpdatedState(onOpenDay)
+    val currentLast by rememberUpdatedState(state.days.lastIndex)
     Canvas(
         Modifier
             .size(width, CellHeight * state.days.size)
-            .pointerInput(state.days.size) {
-                detectTapGestures { onOpenDay((it.y / CellHeight.toPx()).toInt().coerceIn(0, state.days.lastIndex)) }
+            // El detector vive mientras no cambie la clave: con el mes en ella y el callback al día, un
+            // toque nunca abre un día de otro mes (enero y diciembre tienen los mismos 31 días).
+            .pointerInput(state.month) {
+                detectTapGestures { tap -> currentOpen((tap.y / CellHeight.toPx()).toInt().coerceIn(0, currentLast)) }
             },
     ) {
         drawGrid(state.days, sizes)

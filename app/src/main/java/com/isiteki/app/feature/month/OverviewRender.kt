@@ -52,7 +52,7 @@ internal fun overviewUi(s: MonthSources, month: YearMonth, facts: MonthFacts, pl
             SummaryCellUi(formatDuration(summary.minutes), "HORAS"),
             SummaryCellUi(if (summary.goalsTotal == 0) "—" else "${summary.goalsDone} de ${summary.goalsTotal}", "OBJETIVOS"),
         ),
-        nextStep = monthNextStep(month, facts, previousName),
+        nextStep = monthNextStep(month, facts),
         leadingBlanks = month.firstDay.dayOfWeek.isoDayNumber - 1,
         heat = monthHeat(month, facts).map { heatDayUi(it, facts.today, it.date in noteDates) },
         weeks = monthWeeks(month, facts).map { WeekStripUi("S${it.number}", it.state, it.percent) },
@@ -72,12 +72,13 @@ internal fun overviewUi(s: MonthSources, month: YearMonth, facts: MonthFacts, pl
 
 /**
  * HÁBITOS > TARJETAS: los hábitos activos hoy (el único sitio donde se editan, D-031), agrupados por
- * tipo con su contador y con las cifras de [month]. El protagonista es el de su día de referencia.
+ * tipo con su contador y con las cifras **del mes en curso**, aunque la cuadrícula muestre otro: una
+ * tarjeta es el hábito tal como es hoy, y su línea dice «este mes». El protagonista es el de hoy.
  */
-internal fun habitCards(s: MonthSources, month: YearMonth, facts: MonthFacts): List<HabitCardGroupUi> {
+internal fun habitCards(s: MonthSources, facts: MonthFacts): List<HabitCardGroupUi> {
     val today = facts.today
-    val reference = monthReferenceDate(month, today)
-    val lead = leadHabitOn(s.monthPlans, s.journal.habits, reference)
+    val month = today.yearMonth
+    val lead = leadHabitOn(s.monthPlans, s.journal.habits, today)
     val active = s.journal.habits.sortedWith(habitOrder).filterNot { isArchivedBy(it, today) }
     return MONTH_GROUP_ORDER.mapNotNull { type ->
         val cards = active.filter { habitOn(it.habit, today).type == type }.map { cardUi(it, month, facts, lead) }

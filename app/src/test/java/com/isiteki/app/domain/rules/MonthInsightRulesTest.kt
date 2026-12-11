@@ -29,40 +29,48 @@ class MonthInsightRulesTest {
     private val daily = habit("a", createdOn = nov(1))
     private val halfOfNovember = (1..30 step 2).map { logOf(daily, nov(it)) }
 
-    // ---- monthNextStep ----
+    // ---- monthNextStep y weekNextStep ----
 
     @Test
-    fun `linea del mes - por encima del mes anterior dice los puntos`() {
-        val f = facts(listOf(daily), halfOfNovember + (1..9).map { logOf(daily, dec(it)) })
-        assertThat(monthNextStep(dec2026, f, "noviembre")).isEqualTo("Vas 50 puntos por encima de noviembre.")
+    fun `linea del mes - cuanto llevas hoy y lo que falta para que la semana cuente, y cambia al completar el dia`() {
+        val week = listOf(7, 8).map { logOf(daily, dec(it)) } // hoy es el jueves 10; el 9 sigue abierto
+        assertThat(monthNextStep(dec2026, facts(listOf(daily), week)))
+            .isEqualTo("Hoy llevas 0 de 1. Con 3 hábitos más, esta semana cuenta.")
+        assertThat(monthNextStep(dec2026, facts(listOf(daily), week + logOf(daily, dec(10)))))
+            .isEqualTo("Día completo hoy. Con 2 hábitos más, esta semana cuenta.")
     }
 
     @Test
-    fun `linea del mes - por debajo solo dice lo que queda, y cambia al completar el dia`() {
-        val all = (1..30).map { logOf(daily, nov(it)) }
-        val f = facts(listOf(daily), all + listOf(logOf(daily, dec(2))))
-        assertThat(monthNextStep(dec2026, f, "noviembre")).isEqualTo("Quedan 21 días. Hoy toca 1 hábito.")
-        val done = facts(listOf(daily), all + listOf(logOf(daily, dec(2)), logOf(daily, dec(10))))
-        assertThat(monthNextStep(dec2026, done, "noviembre")).isEqualTo("Quedan 21 días. Día completo hoy.")
+    fun `linea del mes - con la semana ya contada dice su porcentaje`() {
+        val f = facts(listOf(daily), (7..12).map { logOf(daily, dec(it)) }, today = dec(12))
+        assertThat(monthNextStep(dec2026, f)).startsWith("Día completo hoy. Esta semana cuenta. Vas al ")
     }
 
     @Test
-    fun `linea del mes - igual que el anterior dice los dias que cuentan`() {
-        val f = facts(listOf(daily), (1..30).map { logOf(daily, nov(it)) } + (1..9).map { logOf(daily, dec(it)) })
-        assertThat(monthNextStep(dec2026, f, "noviembre")).isEqualTo("Llevas 9 días que cuentan este mes.")
+    fun `linea de la semana - nunca promete lo imposible - ayer abierto suma, ayer cerrado por la revision no`() {
+        val logs = (7..9).map { logOf(daily, dec(it)) } // domingo 13: faltan 2 para el 70 %
+        val open = weekOverview(dec(7), facts(listOf(daily), logs, today = dec(13)))
+        assertThat(open.reachable).isEqualTo(2) // el sábado 12 (abierto) y hoy
+        assertThat(weekNextStep(open)).isEqualTo("Con 2 hábitos más, esta semana cuenta.")
+        val closed = weekOverview(dec(7), facts(listOf(daily), logs, today = dec(13), reviews = listOf(review(dec(12)))))
+        assertThat(closed.reachable).isEqualTo(1)
+        assertThat(weekNextStep(closed)).isEqualTo("Hoy puedes marcar 1 hábito.")
+        // En Mes no se repite «Hoy…»: basta con lo de hoy.
+        assertThat(monthNextStep(dec2026, facts(listOf(daily), logs, today = dec(13), reviews = listOf(review(dec(12))))))
+            .isEqualTo("Hoy llevas 0 de 1.")
     }
 
     @Test
-    fun `linea del mes - primer mes de uso dice lo cumplido`() {
-        val f = facts(listOf(daily), listOf(1, 2, 3, 5, 8).map { logOf(daily, dec(it)) }, start = dec(1))
-        assertThat(monthNextStep(dec2026, f, "noviembre")).isEqualTo("5 de 8 días fijos cumplidos.")
+    fun `linea de la semana - si ya no llega y hoy no queda nada, el siguiente paso es el lunes`() {
+        val f = facts(listOf(daily), listOf(logOf(daily, dec(13))), today = dec(13), reviews = listOf(review(dec(12))))
+        assertThat(weekNextStep(weekOverview(dec(7), f))).isEqualTo("El lunes empieza otra semana.")
     }
 
     @Test
     fun `linea del mes - mes pasado o sin nada, no se muestra`() {
         val f = facts(listOf(daily), halfOfNovember)
-        assertThat(monthNextStep(YearMonth(2026, 11), f, "octubre")).isNull()
-        assertThat(monthNextStep(dec2026, facts(emptyList(), emptyList()), "noviembre")).isNull()
+        assertThat(monthNextStep(YearMonth(2026, 11), f)).isNull()
+        assertThat(monthNextStep(dec2026, facts(emptyList(), emptyList()))).isNull()
     }
 
     // ---- sleepInsight ----

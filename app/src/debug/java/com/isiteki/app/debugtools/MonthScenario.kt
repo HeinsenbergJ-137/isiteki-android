@@ -33,6 +33,19 @@ private val BestOfDay = listOf(
 )
 
 /**
+ * Domingo del escenario: el de la semana de [realToday], o uno o dos más tarde si cae antes del día 13,
+ * para que el mes ya tenga noches de sobra para la frase de sueño (D-040) y un mes anterior con datos.
+ */
+internal fun fullMonthSunday(realToday: LocalDate): LocalDate {
+    var sunday = sundayOf(realToday)
+    while (sunday.day < FULL_MONTH_MIN_DAY) sunday = sunday.plusDays(7)
+    return sunday
+}
+
+/** Día del mes desde el que el domingo de «Mes lleno» tiene 10 noches cerradas en su mes. */
+private const val FULL_MONTH_MIN_DAY = 13
+
+/**
  * Domingo, con 5 semanas de historia desde el lunes de hace 4 semanas (día 0) y hoy (día 34) sin
  * marcar. 6 hábitos de los 3 tipos, de días fijos y semanales, con huecos; los días 9 a 11 sin nada
  * (rompen la racha: un escudo salva como mucho uno). Racha 22 (días 12 a 33), récord 22, escudo
@@ -43,7 +56,7 @@ private val BestOfDay = listOf(
  * del mes (el primero logrado) y «Entrenar» quitado el jueves de esta semana.
  */
 internal fun fullMonth(realToday: LocalDate): ScenarioData {
-    val today = sundayOf(realToday)
+    val today = fullMonthSunday(realToday)
     val start = weekStart(today).minusDays(28)
     val habits = listOf(
         habit("Planificar el día", Area.MIND, 10, start, EVERY_DAY, order = 0),

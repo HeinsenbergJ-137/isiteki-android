@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -45,7 +46,8 @@ internal fun MonthTabs(selected: MonthTab, onSelect: (MonthTab) -> Unit) {
                 Column(
                     Modifier
                         .heightIn(min = 44.dp)
-                        .clickable(role = Role.Tab) { onSelect(tab) }
+                        // `selectable`: TalkBack dice cuál es la pestaña activa.
+                        .selectable(selected = active, role = Role.Tab) { onSelect(tab) }
                         .padding(horizontal = Spacing.m),
                 ) {
                     Text(

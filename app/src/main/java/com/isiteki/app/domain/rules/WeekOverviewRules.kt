@@ -20,6 +20,10 @@ data class WeekCommitment(
     val target: Int,
     val weekly: Boolean,
     val partial: Boolean,
+    /** Cuánto puede sumar aún al contador: días que tocan, sin marcar y todavía marcables o por llegar. */
+    val possible: Int,
+    /** Hoy toca y aún se puede marcar (un semanal, solo si le falta algo). */
+    val openToday: Boolean,
 ) {
     /** Aún le falta algo esta semana. */
     val missing: Boolean get() = done < target
@@ -39,7 +43,13 @@ data class WeekOverview(
     val days: List<DayHeat>,
     val commitments: List<WeekCommitment>,
     val areaMinutes: List<Pair<Area, Long>>,
-)
+) {
+    /** Cumplimientos que aún caben esta semana (hoy, ayer abierto y los días que faltan). */
+    val reachable: Int get() = commitments.sumOf { it.possible }
+
+    /** Hábitos que hoy tocan y aún se pueden marcar. */
+    val openToday: Int get() = commitments.count { it.openToday }
+}
 
 /** Cumplimientos que faltan para llegar al 70 % de [week]; 0 si ya cuenta, `null` si no se espera nada. */
 fun neededToCount(week: WeekCompletion): Int? {
@@ -77,6 +87,10 @@ private fun weekCommitment(item: HabitWithSchedules, monday: LocalDate, facts: M
     val fixedDays = days.filter { isScheduled(item, it) }
     val target = weeklyTarget(item, monday)
     val weeklyDone = target?.let { minOf(weeklyDone(item, facts.earned, monday), it.required) } ?: 0
+    // Un día suma si aún no ha llegado o sigue abierto (hoy y ayer sin revisión), y no está marcado.
+    val stillOpen = { d: LocalDate -> d !in done && (d > facts.today || isDayOpen(d, facts.today, facts.reviewedDates)) }
+    val weeklyLeft = target?.let { t -> minOf(t.required - weeklyDone, days.count { isWeeklyOn(item, it) && stillOpen(it) }) } ?: 0
+    val today = facts.today
     return WeekCommitment(
         habitId = id,
         cells = days.map { monthCell(item, it, facts.today, done, skipped, facts.reviewedDates) },
@@ -84,6 +98,12 @@ private fun weekCommitment(item: HabitWithSchedules, monday: LocalDate, facts: M
         target = fixedDays.size + (target?.required ?: 0),
         weekly = target != null,
         partial = target?.isPartial == true,
+        possible = fixedDays.count(stillOpen) + weeklyLeft,
+        openToday = today in days && today !in done && when {
+            isScheduled(item, today) -> true
+            isWeeklyOn(item, today) -> weeklyLeft > 0
+            else -> false
+        },
     )
 }
 

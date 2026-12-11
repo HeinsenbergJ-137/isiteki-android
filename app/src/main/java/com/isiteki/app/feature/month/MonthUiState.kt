@@ -76,6 +76,8 @@ data class HabitSheetUi(
     val lead: Boolean = false,
     /** `MARCAR COMO PROTAGONISTA` (o quitarlo): solo el mes en curso y si puede serlo (`canLead`). */
     val canLead: Boolean = false,
+    /** Mes cuyas cifras y protagonista muestra la hoja: solo se cambia el protagonista de este mes. */
+    val month: YearMonth? = null,
 )
 
 /** Hábito archivado, plegado al final de HÁBITOS. */
@@ -160,6 +162,8 @@ data class MonthUiState(
     /** HÁBITOS en CUADRÍCULA (se recuerda en DataStore) o en TARJETAS. */
     val habitsGrid: Boolean = false,
     val cards: List<HabitCardGroupUi> = emptyList(),
+    /** Orden del usuario de todos los hábitos activos (el de Hoy): reordenar un grupo solo mueve los suyos. */
+    val activeOrder: List<String> = emptyList(),
     val groups: List<MonthGroupUi> = emptyList(),
     val days: List<MonthDayUi> = emptyList(),
     val daySheet: DaySheetUi? = null,

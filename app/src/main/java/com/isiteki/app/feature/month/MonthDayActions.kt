@@ -2,6 +2,7 @@ package com.isiteki.app.feature.month
 
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayNoteResult
+import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LogResult
@@ -48,9 +49,18 @@ internal class MonthDayActions(
         if (!inFlight.add(habitId)) return
         scope.launch {
             try {
-                val result = logs.setDone(habitId, sheet.date, done)
-                if (result is LogResult.Rejected) notice(logCheckText(result.reason))
-                if (result == LogResult.Ok && done) markedLine(habitId, sheet.date)?.let(notice)
+                if (done) {
+                    // Solo un registro nuevo se celebra: si ya lo marcó un aviso u otra pantalla, no suma nada.
+                    when (val result = logs.markDone(habitId, sheet.date)) {
+                        is DoneResult.Created -> markedLine(habitId, sheet.date)?.let(notice)
+                        is DoneResult.Rejected -> notice(logCheckText(result.reason))
+                        DoneResult.AlreadyDone -> Unit
+                        DoneResult.UnknownHabit -> notice(SAVE_FAILED)
+                    }
+                } else {
+                    val result = logs.setDone(habitId, sheet.date, done = false)
+                    if (result is LogResult.Rejected) notice(logCheckText(result.reason))
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

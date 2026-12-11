@@ -130,14 +130,16 @@ class ToneRulesTest {
             MonthFacts(listOf(h), logs, emptyList(), emptyList(), dec(10), start)
         }
         val decLogs = (1..9).map { com.isiteki.app.testing.logOf(h, dec(it)) }
+        val commitment = { possible: Int, openToday: Boolean -> WeekCommitment("a", emptyList(), 0, 7, false, false, possible, openToday) }
         val lines = listOf(
-            monthNextStep(month, facts(nov.filterIndexed { i, _ -> i % 2 == 0 } + decLogs, LocalDate(2026, 11, 1)), "noviembre"),
-            monthNextStep(month, facts(nov + decLogs.take(1), LocalDate(2026, 11, 1)), "noviembre"),
-            monthNextStep(month, facts(nov + decLogs, LocalDate(2026, 11, 1)), "noviembre"),
-            monthNextStep(month, facts(decLogs.take(3), dec(1)), "noviembre"),
+            monthNextStep(month, facts(nov + decLogs, LocalDate(2026, 11, 1))),
+            monthNextStep(month, facts(nov + decLogs.take(8), LocalDate(2026, 11, 1))),
+            monthNextStep(month, facts(decLogs.take(3), dec(1))),
         ) + WeekState.entries.flatMap { state ->
-            listOf(0, 1, 3).map { needed ->
-                weekNextStep(WeekOverview(dec(7), state, WeekCompletion(7, 10, true), needed, 0, emptyList(), emptyList(), emptyList()))
+            listOf(0, 1, 3).flatMap { needed ->
+                listOf(commitment(5, true), commitment(0, true), commitment(0, false)).map { c ->
+                    weekNextStep(WeekOverview(dec(7), state, WeekCompletion(7, 10, true), needed, 0, emptyList(), listOf(c), emptyList()))
+                }
             }
         } + listOf(
             sleepInsightText(SleepInsight(82, 55)),

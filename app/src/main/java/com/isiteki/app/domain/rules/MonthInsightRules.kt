@@ -2,7 +2,6 @@ package com.isiteki.app.domain.rules
 
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
-import kotlinx.datetime.daysUntil
 import kotlinx.datetime.minusMonth
 import kotlinx.datetime.yearMonth
 
@@ -11,61 +10,40 @@ import kotlinx.datetime.yearMonth
 // prohibidas de ToneRulesTest.
 
 /**
- * Línea del sistema de MES, solo en el mes en curso ([previousName]: `noviembre`). Por encima del
- * mes anterior, cuántos puntos; igual, los días que cuentan; por debajo, solo lo que queda. Sin mes
- * anterior, lo cumplido. `null` si no hay nada útil que decir.
+ * Línea del sistema de MES, solo en el mes en curso: cuánto llevas hoy y qué falta para que la semana
+ * cuente (`Hoy llevas 2 de 5. Con 3 hábitos más, esta semana cuenta.`); cambia al completar el día
+ * (`Día completo hoy. …`). `null` si no hay nada útil que decir.
  */
-fun monthNextStep(month: YearMonth, facts: MonthFacts, previousName: String): String? {
+fun monthNextStep(month: YearMonth, facts: MonthFacts): String? {
     if (month != facts.today.yearMonth) return null
-    val now = fixedTally(month.days, facts)
-    val previous = fixedTally(month.minusMonth().days, facts).percent
-    val counted = month.days.count { it <= facts.today && facts.doneByDate[it].orEmpty().isNotEmpty() }
-    val diff = now.percent?.let { p -> previous?.let { p - it } }
-    // Sin hábitos ni registros no hay nada útil que decir.
-    if (now.due == 0 && counted == 0 && scheduledOn(facts.habits, facts.today).isEmpty()) return null
-    return when {
-        diff != null && diff > 0 -> "Vas ${plural(diff, "punto", "puntos")} por encima de $previousName."
-        diff != null && diff < 0 -> remainingLine(facts)
-        diff != null && counted > 0 -> "Llevas ${plural(counted, "día que cuenta", "días que cuentan")} este mes."
-        previous == null && now.due > 0 -> "${now.done} de ${now.due} días fijos cumplidos."
-        counted > 0 -> "Llevas ${plural(counted, "día que cuenta", "días que cuentan")} este mes."
-        else -> remainingLine(facts)
+    val due = scheduledOn(facts.habits, facts.today)
+    val doneToday = facts.doneByDate[facts.today].orEmpty()
+    val todayLine = when {
+        due.isEmpty() -> null
+        due.all { it.habit.id in doneToday } -> "Día completo hoy."
+        else -> "Hoy llevas ${due.count { it.habit.id in doneToday }} de ${due.size}."
     }
-}
-
-/** `Quedan 20 días. Hoy tocan 5 hábitos.` (o `Día completo hoy.`); `null` si no queda nada. */
-private fun remainingLine(facts: MonthFacts): String? {
-    val today = facts.today
-    val left = today.daysUntil(today.yearMonth.lastDay)
-    val due = scheduledOn(facts.habits, today)
-    val doneToday = facts.doneByDate[today].orEmpty()
-    val parts = listOfNotNull(
-        when (left) {
-            0 -> null
-            1 -> "Queda 1 día."
-            else -> "Quedan $left días."
-        },
-        when {
-            due.isEmpty() -> null
-            due.all { it.habit.id in doneToday } -> "Día completo hoy."
-            due.size == 1 -> "Hoy toca 1 hábito."
-            else -> "Hoy tocan ${due.size} hábitos."
-        },
-    )
-    return parts.joinToString(" ").ifEmpty { null }
+    val week = weekOverview(weekStart(facts.today), facts)
+    // Si la semana ya no llega, lo de hoy ya es la siguiente acción: no se repite «Hoy…».
+    val unreachable = (week.needed ?: 0) > week.reachable
+    val weekLine = weekNextStep(week).takeUnless { unreachable && todayLine != null }
+    return listOfNotNull(todayLine, weekLine).joinToString(" ").ifEmpty { null }
 }
 
 /**
- * Línea del sistema de SEMANA. La actual: si ya cuenta, su %; si no, cuántos cumplimientos faltan
- * para el 70 %. Una pasada: solo `Semana contada.` o `Semana no contada.`. `null` sin nada esperado.
+ * Línea del sistema de SEMANA. La actual: si ya cuenta, su %; si aún puede contar, cuántos
+ * cumplimientos faltan para el 70 %; si ya no llega, lo que hoy se puede marcar (nunca una promesa
+ * imposible ni un reproche). Una pasada: `Semana contada.` o `Semana no contada.`. `null` sin nada
+ * esperado.
  */
 fun weekNextStep(week: WeekOverview): String? {
     val needed = week.needed ?: return null
     return when (week.state) {
-        WeekState.CURRENT -> if (needed == 0) {
-            "Esta semana cuenta. Vas al ${week.completion.percent} %."
-        } else {
-            "Con ${plural(needed, "hábito", "hábitos")} más, esta semana cuenta."
+        WeekState.CURRENT -> when {
+            needed == 0 -> "Esta semana cuenta. Vas al ${week.completion.percent} %."
+            needed <= week.reachable -> "Con ${plural(needed, "hábito", "hábitos")} más, esta semana cuenta."
+            week.openToday > 0 -> "Hoy puedes marcar ${plural(week.openToday, "hábito", "hábitos")}."
+            else -> "El lunes empieza otra semana."
         }
         WeekState.COUNTED -> "Semana contada."
         WeekState.NOT_COUNTED, WeekState.UNLOGGED -> "Semana no contada."
