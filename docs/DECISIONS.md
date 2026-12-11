@@ -35,7 +35,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
   4. **Dónde vive la comprobación**: el contrato `BatteryOptimization` está en `domain/repository` y la implementación con `PowerManager` (`PowerBatteryOptimization`) en `data/reminders`. La especificación pedía la interfaz en `data/reminders`, pero entonces `SettingsViewModel` no podría importarla (`ArchitectureTest`: las features no importan `data`, ARCHITECTURE.md §3.1). El ViewModel se prueba con `FakeBatteryOptimization`.
 - **Alternativas descartadas**: pedir la exención con el diálogo del sistema (restringido por Play y ya usado en el onboarding, ver la consecuencia); comprobar la batería solo al abrir Ajustes (no vería el cambio al volver de `AJUSTAR`); avisar en Hoy (reglas de interfaz: Hoy limpio, D-030).
 - **Consecuencias**: no cambia la versión de Room ni ninguna regla de `domain/rules`. **Queda abierto**: el paso de avisos del onboarding (solo en HONOR y Huawei) sigue usando `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` y el manifiesto declara ese permiso; antes de publicar en Play habrá que decidir si se cambia por la lista general, como en Ajustes.
-- **Revisado por**: equipo humano (especificación de la Fase 8.1) + Claude (Opus 5.5).
+- **Revisado por**: equipo humano (especificación de la Fase 8.1) + Claude (Opus 5.5) + Codex (2026-12-11, `gpt-6.2-sol`, esfuerzo medio, solo lectura: 3 hallazgos corregidos; el de `AJUSTAR`, una `SecurityException` que cerraba la app, ahora prueba la ficha de la app y avisa si no se abre ninguna pantalla; `docs/audit/codex-fase8b-review-2026-12-11.md`).
 
 ### D-037 · Modo sereno automático y ánimo bajo sostenido
 
