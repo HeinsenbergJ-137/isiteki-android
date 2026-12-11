@@ -22,6 +22,21 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-038 · Observaciones del 11 de diciembre
+
+- **Fecha**: 2026-12-11
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada (Fase 8.1, especificación pegada en la sesión; el aviso de batería lo aprueba Jesús en ella)
+- **Contexto**: tras fusionar la Fase 8 (PR #10) quedaban observaciones: los tests instrumentados nunca se habían ejecutado en el móvil desde la Fase 4, enlaces de las auditorías que solo se abrían en un ordenador, un archivo por encima de 300 líneas y avisos que en el HONOR 400 llegan tarde porque la capa del fabricante cierra la app en segundo plano.
+- **Decisión**:
+  1. **Tests instrumentados en el dispositivo** (HONOR 400, Android 16, `connectedDebugAndroidTest` con la base de Room v8): **14 de 14 en verde a la primera, sin correcciones**. `MigrationTest` (8): la cadena continua desde la v2, cada migración de la 2 → 3 a la 7 → 8 y la apertura de una base v2 sin borrado automático. `RoomContractTest` (6): índices únicos y claves foráneas, vuelta atrás de `confirm` si falla a mitad, dos onboardings simultáneos crean un solo perfil, dos confirmaciones simultáneas dan un `Ok` y un `Rejected`, `observeHabits` sin hábitos sin programación y `latestConfirmedDate`. Se ejecutan con `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true`, para que Gradle no desinstale la app (y sus datos) al terminar, y con una copia de la base hecha antes. Después se borra `databases/migration-test.db*`, que deja `MigrationTest`.
+  2. **Limpiezas**: los enlaces de `docs/audit/*.md` pasan de `C:/Users/LENOVO/isiteki/…:N` a rutas relativas (`../../app/…#LN`) para que se abran en GitHub; no cambia el texto ni a qué archivo apuntan (los de archivos movidos en refactors anteriores siguen apuntando a su ruta de entonces). `MorningReviewScreen.kt` (304 líneas) se parte: el editor pasa a `MorningReviewEditor.kt`. Como el aviso de batería hace crecer `AppContainer.kt` (299), sus dos vigilantes del modo activo (`startReminders`, `startMilestones`) pasan a `AppWatchers.kt`. Ningún otro archivo de `app/src/main` pasa de 300 líneas.
+  3. **Aviso de batería en Ajustes > Avisos**: si `PowerManager.isIgnoringBatteryOptimizations(packageName)` es falso, la línea en mono `[Optimización de batería activa. Los avisos pueden llegar tarde.]` y el botón `AJUSTAR`, que abre `Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS` (la lista general del sistema) y, si no se puede abrir, la ficha de la app. **No** pide la exención directa (`ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, que Play restringe). Al volver a la app, Ajustes la vuelve a leer, junto con «Avisos puntuales». Nada en Hoy: ni texto ni popups.
+  4. **Dónde vive la comprobación**: el contrato `BatteryOptimization` está en `domain/repository` y la implementación con `PowerManager` (`PowerBatteryOptimization`) en `data/reminders`. La especificación pedía la interfaz en `data/reminders`, pero entonces `SettingsViewModel` no podría importarla (`ArchitectureTest`: las features no importan `data`, ARCHITECTURE.md §3.1). El ViewModel se prueba con `FakeBatteryOptimization`.
+- **Alternativas descartadas**: pedir la exención con el diálogo del sistema (restringido por Play y ya usado en el onboarding, ver la consecuencia); comprobar la batería solo al abrir Ajustes (no vería el cambio al volver de `AJUSTAR`); avisar en Hoy (reglas de interfaz: Hoy limpio, D-030).
+- **Consecuencias**: no cambia la versión de Room ni ninguna regla de `domain/rules`. **Queda abierto**: el paso de avisos del onboarding (solo en HONOR y Huawei) sigue usando `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` y el manifiesto declara ese permiso; antes de publicar en Play habrá que decidir si se cambia por la lista general, como en Ajustes.
+- **Revisado por**: equipo humano (especificación de la Fase 8.1) + Claude (Opus 5.5).
+
 ### D-037 · Modo sereno automático y ánimo bajo sostenido
 
 - **Fecha**: 2026-12-09

@@ -133,7 +133,7 @@ Cómo aplicarlo:
 
 ## Estado
 
-- **En `main`: Fases 1, 2, 3, 3.1, 4, 5, 6 y 7.**
+- **En `main`: Fases 1, 2, 3, 3.1, 4, 5, 6, 7 y 8.**
   - **Fase 1**: proyecto base, tema, dominio con tests.
   - **Fase 2**: Room preparado para sync, onboarding de 1 pantalla, Hoy, revisión matutina atómica, Mes (cuadrícula, sueño, momento memorable) y Personaje con datos reales; refactor de arquitectura completo (`docs/ARCHITECTURE.md` §9, D-012 a D-014) y revisión de Codex de `domain/rules` (`docs/audit/`).
   - **Fase 3**: tiempo invertido en vez de XP, 4 áreas, cadencia semanal, semana al 70 %, reloj de vida y nueva pantalla Hoy (D-015 a D-018, `docs/audit/codex-fase3-review-2026-12-08.md`).
@@ -142,7 +142,8 @@ Cómo aplicarlo:
   - **Fase 5**: hora por hábito y plan del día con Room v6, «Solo hoy», avisos con AlarmManager, Hoy limpio y celebraciones con sonido (D-028 a D-030; revisión de Codex en `docs/audit/codex-fase5-review-2026-12-09.md`).
   - **Fase 6**: Mes al estilo del método con Room v7: hábitos del mes, cuadrícula días × hábitos, sueño en vertical, lo mejor del día, mantra y tres objetivos, «Prepara el mes», VIDA; Ajustes y Hoy enlazan a Mes; escenario de DEPURACIÓN «Mes lleno»; D-031, revisión de Codex en `docs/audit/codex-fase6-review-2026-12-09.md`.
   - **Fase 7**: Enfoque: `FocusRules.kt`, sesión con id y revisión en DataStore, pantalla de enfoque, `EMPEZAR ENFOQUE` en «Solo hoy» y en el aviso de hábito, franja en Hoy, notificación fijada sin servicio (`FocusSync`, actualización en vivo en Android 16+), alarma de fin con `HECHO` y `+5 MIN`, y `Enfoque de 1 minuto` en DEPURACIÓN; D-032, revisión de Codex en `docs/audit/codex-fase7-review-2026-12-09.md`.
-- **En la rama `feat/fase8-personaje`, pendiente de la «Prueba en el móvil»: Fase 8** (Personaje y celebración grande). Personaje frente al yo futuro con siluetas y partículas (D-033), hitos y celebración grande con sonido `hito` y Room v8 (`mood`, `milestones`, `milestone_seeds`; D-034), ánimo obligatorio en la revisión (D-035), tono por momento (D-036), modo sereno y tarjeta de ánimo bajo (D-037), y escenario de DEPURACIÓN «A punto de subir» y `Simular hito`. Revisión de Codex en `docs/audit/codex-fase8-review-2026-12-09.md`, con sus 7 hallazgos corregidos.
+  - **Fase 8** (Personaje y celebración grande, PR #10): Personaje frente al yo futuro con siluetas y partículas (D-033), hitos y celebración grande con sonido `hito` y Room v8 (`mood`, `milestones`, `milestone_seeds`; D-034), ánimo obligatorio en la revisión (D-035), tono por momento (D-036), modo sereno y tarjeta de ánimo bajo (D-037), y escenario de DEPURACIÓN «A punto de subir» y `Simular hito`. Revisión de Codex en `docs/audit/codex-fase8-review-2026-12-09.md`, con sus 7 hallazgos corregidos.
+- **En la rama `feat/fase8b-observaciones`, pendiente de la «Prueba en el móvil»: Fase 8.1** (observaciones, D-038): `MigrationTest` y `RoomContractTest` en verde en el HONOR 400 (14 de 14), enlaces relativos en `docs/audit`, `MorningReviewScreen.kt` partido, vigilantes del modo activo en `AppWatchers.kt` y el aviso de optimización de batería en Ajustes > Avisos (`BatteryOptimization`). Revisión de Codex en `docs/audit/codex-fase8b-review-2026-12-11.md`.
 
 ### Ramas y fusión
 
