@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.ui.components.drawCross
+import com.isiteki.app.ui.components.leadBorder
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.SpaceGrotesk
@@ -233,11 +234,4 @@ private fun FloatingBadge(text: String, id: Long, modifier: Modifier = Modifier)
             .offset(y = (-24).dp * progress.value)
             .alpha(1f - progress.value),
     )
-}
-
-/** Protagonista del mes (D-039): borde blanco de 2 dp a la izquierda de la fila, sin texto. También en «Quitados de hoy». */
-internal fun Modifier.leadBorder(show: Boolean): Modifier = if (!show) {
-    this
-} else {
-    drawBehind { drawRect(IsitekiColors.White, size = Size(2.dp.toPx(), size.height)) }
 }

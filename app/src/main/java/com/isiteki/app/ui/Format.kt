@@ -101,6 +101,27 @@ fun formatCountdown(millis: Long): String {
 fun formatClock(epochMillis: Long, zone: TimeZone): String =
     formatTime(Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone).time)
 
+/** `6 h 30`, `7 h` (Mes de un vistazo, D-040), o `—` sin dato. */
+fun formatSleepHours(hours: Float?): String {
+    if (hours == null) return "—"
+    val minutes = Math.round(hours * 60)
+    return if (minutes % 60 == 0) "${minutes / 60} h" else "${minutes / 60} h ${twoDigits(minutes % 60)}"
+}
+
+/** `7–13 DIC`, `30 NOV–6 DIC` o `28 DIC–3 ENE`: lunes a domingo. */
+fun formatWeekRange(monday: LocalDate, sunday: LocalDate): String =
+    if (monday.month == sunday.month) {
+        "${monday.day}–${sunday.day} ${MonthShort[sunday.month.ordinal]}"
+    } else {
+        "${monday.day} ${MonthShort[monday.month.ordinal]}–${sunday.day} ${MonthShort[sunday.month.ordinal]}"
+    }
+
+/** `10 de diciembre`. */
+fun formatDayOfMonth(date: LocalDate): String = "${date.day} de ${MonthLong[date.month.ordinal].lowercase()}"
+
+/** `JUE 10`, la etiqueta corta de una línea de «Lo mejor». */
+fun formatDayTag(date: LocalDate): String = "${DayShort.getValue(date.dayOfWeek)} ${date.day}"
+
 /** `7.5 H`, `8 H`, `-- H`. */
 fun formatSleep(hours: Float?): String = when {
     hours == null -> "-- H"

@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.isiteki.app.ui.components.DayPlanControls
 import com.isiteki.app.ui.components.LinkLabel
 import com.isiteki.app.ui.components.PrimaryButton
+import com.isiteki.app.ui.components.leadBorder
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.SpaceGrotesk
