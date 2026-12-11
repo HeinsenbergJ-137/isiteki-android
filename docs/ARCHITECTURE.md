@@ -30,6 +30,7 @@ com.isiteki.app/
 ├── IsitekiApp.kt            Application (elige el contenedor del modo de datos, D-019)
 ├── MainActivity.kt
 ├── AppContainer.kt          dependencias manuales
+├── AppWatchers.kt           vigilantes del modo activo (avisos e hitos), en appScope
 ├── Features.kt              REGISTRO: la lista de features activas
 │
 ├── navigation/              cáscara de la app
@@ -44,7 +45,8 @@ com.isiteki.app/
 │   │                        PlanRules, ReminderRules, CelebrationRules, FocusRules, ToneRules, HabitRules,
 │   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids
 │   ├── repository/          contratos y resultados tipados (un archivo por repositorio o sistema
-│   │                        externo: ReminderScheduler, SoundPlayer, FocusNotificationPoster, DebugTools)
+│   │                        externo: ReminderScheduler, BatteryOptimization, SoundPlayer,
+│   │                        FocusNotificationPoster, DebugTools)
 │   ├── usecase/             las excepciones de §3.3 (RescheduleReminders, ReminderActions)
 │   └── time/                DateProvider.kt, Ticker.kt (cuenta atrás del enfoque)
 │
@@ -52,7 +54,8 @@ com.isiteki.app/
 │   ├── local/               IsitekiDatabase, Entities, Daos, Converters, Migrations, TransactionRunner
 │   ├── repository/          Room<Nombre>Repository.kt (un archivo por repositorio)
 │   ├── preferences/         PreferencesStore (ajustes locales, no se sincronizan)
-│   ├── reminders/           AlarmReminderScheduler, ReminderNotifier (AlarmManager y notificaciones)
+│   ├── reminders/           AlarmReminderScheduler, ReminderNotifier (AlarmManager y notificaciones),
+│   │                        PowerBatteryOptimization (optimización de batería, D-038)
 │   ├── sound/               SoundPoolPlayer (sonidos de las celebraciones)
 │   ├── focus/               DataStoreFocusRepository (sesión de enfoque, D-032)
 │   ├── mode/                DataMode (base real o de prueba)
