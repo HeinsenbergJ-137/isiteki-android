@@ -3,6 +3,7 @@ package com.isiteki.app.domain.rules
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MonthGoal
 import com.isiteki.app.domain.model.MonthPlan
+import com.isiteki.app.domain.model.MonthReflection
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.YearMonth
 import kotlinx.datetime.plusMonth
@@ -87,7 +88,24 @@ data class MonthPrep(
     val habits: List<MonthHabitChoice>,
     val added: List<HabitDraft> = emptyList(),
     val openedPreparedAt: Long? = null,
-)
+    /**
+     * Reflexión del mes que se cierra ([reflectionMonth], D-039). `null` (`SALTAR`): no se toca la
+     * guardada. Una vacía (todo desmarcado y `SIGUIENTE`) la borra (Codex 8.2, hallazgo 4).
+     */
+    val reflection: MonthReflection? = null,
+    /** Mes que se cerraba al abrir el formulario: reconoce un reintento ya pasado el día 1 (Codex 8.2, hallazgo 2). */
+    val closing: YearMonth? = null,
+    /** Hábito protagonista de [month] (D-039): uno de [prepLeadCandidates], o `null`. */
+    val lead: String? = null,
+    /**
+     * Protagonista al abrir el formulario. Si [lead] sigue igual, `LISTO` conserva el vigente (pudo
+     * cambiarse en Mes mientras tanto); si los dos cambiaron a valores distintos, `STALE` (Codex 8.2, hallazgo 1).
+     */
+    val openedLead: String? = null,
+) {
+    /** El usuario cambió el protagonista en este formulario. */
+    val leadChanged: Boolean get() = lead != openedLead
+}
 
 enum class MonthPrepError {
     /** Hoy no toca preparar ese mes ([prepareTarget]): p. ej., un formulario del 7 guardado el 8. */
@@ -110,6 +128,15 @@ enum class MonthPrepError {
 
     /** Un hábito de la lista no existe o ya estaba archivado antes de que valgan los cambios. */
     UNKNOWN_HABIT,
+
+    /** Algún valor de la reflexión está fuera de 1 a 10. */
+    REFLECTION_OUT_OF_RANGE,
+
+    /** Hay reflexión, pero no se está cerrando ningún mes ([reflectionMonth]). */
+    REFLECTION_NOT_ALLOWED,
+
+    /** El protagonista no es un hábito que sigue este mes. */
+    UNKNOWN_LEAD,
 }
 
 /** Si [text] (ya en una línea) pasa de [max] grafemas. */
@@ -159,6 +186,23 @@ fun validateMonthPrep(
     val others = existing.filter { it.habit.id !in listed && it.habit.archivedOn == null }
         .map { habitOn(it.habit, from ?: today).title }
     if (hasDuplicateTitles(kept.map { it.name } + others)) add(MonthPrepError.DUPLICATE_NAME)
+    val reflection = prep.reflection?.takeUnless { it.isEmpty }
+    if (reflection != null && !isValidReflection(reflection)) add(MonthPrepError.REFLECTION_OUT_OF_RANGE)
+    if (reflection != null && reflectionMonth(prep.month, today) == null) add(MonthPrepError.REFLECTION_NOT_ALLOWED)
+    if (prep.leadChanged && prep.lead != null && prep.lead !in prepLeadCandidates(prep, existing, today)) add(MonthPrepError.UNKNOWN_LEAD)
+}
+
+/**
+ * Hábitos que se pueden elegir protagonista en [prep]: los que siguen y existen algún día de su mes
+ * ([canLead]) tal como los deja el formulario (`SIGUE` deshace un archivo que aún no vale). Una alta
+ * posterior a todo el mes no vale (Codex 8.2, hallazgo 3).
+ */
+fun prepLeadCandidates(prep: MonthPrep, existing: List<HabitWithSchedules>, today: LocalDate): List<String> {
+    val byId = existing.associateBy { it.habit.id }
+    return prep.habits.filter { it.keep }.mapNotNull { choice ->
+        val item = byId[choice.habitId] ?: return@mapNotNull null
+        choice.habitId.takeIf { canLead(item.copy(habit = item.habit.copy(archivedOn = null)), prep.month, today) }
+    }
 }
 
 /** Si el mantra y los objetivos de [month] se pueden tocar en [today]: solo los del mes en curso. */
@@ -177,6 +221,10 @@ fun preparedPlan(current: MonthPlan?, prep: MonthPrep, nowMillis: Long): MonthPl
         }
     },
     preparedAtMillis = nowMillis,
+    // La reflexión de este mes se escribe al cerrarlo, no al prepararlo: se conserva la que hubiera.
+    reflection = current?.reflection,
+    // Sin tocarlo en el formulario se conserva el vigente, que pudo elegirse en Mes después de abrirlo.
+    leadHabitId = if (prep.leadChanged) prep.lead else current?.leadHabitId,
 )
 
 /** [current] (o un plan vacío de [month]) con el mantra [mantra] normalizado; `null` lo quita. */
@@ -187,4 +235,34 @@ fun planWithMantra(current: MonthPlan?, month: YearMonth, mantra: String?): Mont
 fun planWithGoalDone(current: MonthPlan?, slot: Int, done: Boolean): MonthPlan? {
     if (current == null || current.goals.none { it.slot == slot }) return null
     return current.copy(goals = current.goals.map { if (it.slot == slot) it.copy(done = done) else it })
+}
+
+// ---- Reflexión del mes (idea 12, D-039) ----
+
+/** Valor mínimo y máximo de Foco, Energía y Avance. */
+const val REFLECTION_MIN = 1
+const val REFLECTION_MAX = 10
+
+/** Si cada valor de [reflection] es `null` o está entre [REFLECTION_MIN] y [REFLECTION_MAX]. */
+fun isValidReflection(reflection: MonthReflection?): Boolean =
+    reflection == null ||
+        listOf(reflection.focus, reflection.energy, reflection.progress).all { it == null || it in REFLECTION_MIN..REFLECTION_MAX }
+
+/**
+ * Mes que se cierra al preparar [month] en [today] y en el que se escribe la reflexión: el mes en
+ * curso, solo cuando se prepara el siguiente (del día [PREPARE_FROM_DAY] a fin de mes). Preparar el
+ * mes en curso (del 1 al [PREPARE_UNTIL_DAY]) no ofrece reflexión (D-039): `null`.
+ */
+fun reflectionMonth(month: YearMonth, today: LocalDate): YearMonth? =
+    today.yearMonth.takeIf { prepareTarget(today) == month && month == today.yearMonth.plusMonth() }
+
+/** [current] (o un plan vacío de [month]) con la reflexión [reflection]; una vacía (o `null`) la quita. */
+fun planWithReflection(current: MonthPlan?, month: YearMonth, reflection: MonthReflection?): MonthPlan =
+    (current ?: MonthPlan(month)).copy(reflection = reflection?.takeUnless { it.isEmpty })
+
+/** `[FOCO 7 · ENERGÍA 5 · AVANCE 8]`; un valor sin escribir sale como `—`. `null` sin reflexión. */
+fun reflectionLine(reflection: MonthReflection?): String? {
+    val r = reflection?.takeUnless { it.isEmpty } ?: return null
+    fun v(n: Int?) = n?.toString() ?: "—"
+    return "[FOCO ${v(r.focus)} · ENERGÍA ${v(r.energy)} · AVANCE ${v(r.progress)}]"
 }

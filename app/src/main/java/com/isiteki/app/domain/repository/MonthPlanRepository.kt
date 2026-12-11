@@ -52,13 +52,21 @@ interface MonthPlanRepository {
     /** Mantra del mes en curso (`null` o vacío lo quita). Como mucho 40 grafemas. */
     suspend fun setMantra(month: YearMonth, mantra: String?): MonthPlanResult
 
+    /**
+     * Protagonista del mes en curso (D-039): un hábito que existe algún día de lo que queda del mes
+     * (`canLead`), o `null` para quitarlo. Otro mes da `NotEditable`; un hábito que no vale,
+     * `Invalid(UNKNOWN_LEAD)`.
+     */
+    suspend fun setLead(month: YearMonth, habitId: String?): MonthPlanResult
+
     /** Marca o desmarca el objetivo [slot] del mes en curso. No da horas ni toca la racha. */
     suspend fun setGoalDone(month: YearMonth, slot: Int, done: Boolean): MonthPlanResult
 
     /**
      * `LISTO` de «Prepara el mes» en **una transacción**: valida ([com.isiteki.app.domain.rules.validateMonthPrep]),
      * aplica los cambios de hábitos que decide `monthPlanChanges` (altas, archivos, versiones y
-     * cambios pendientes) y guarda mantra, objetivos y `prepared_at`. Si algo falla no escribe nada.
+     * cambios pendientes) y guarda mantra, objetivos, protagonista y `prepared_at`; la reflexión, si
+     * la hay, va al plan del mes que se cierra (`reflectionMonth`, D-039). Si algo falla no escribe nada.
      * Solo el mes que toca hoy; un reintento del mismo `LISTO` ya guardado da `Ok` sin escribir, y un
      * formulario abierto antes de otra preparación da `STALE` (`prepVersionCheck`).
      */

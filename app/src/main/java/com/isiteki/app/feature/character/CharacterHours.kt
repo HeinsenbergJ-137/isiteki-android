@@ -24,11 +24,10 @@ import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
-import com.isiteki.app.ui.twoDigits
 
 // ---- 2.2 Tus horas y 2.3 récords e hitos (D-033) ----
 
-/** Fila de un área: nombre, `NV 04` o `DOMINIO`, la línea de progreso y la barra. Un toque la despliega. */
+/** Fila de un área: nombre, `NV 04 · D` o `DOMINIO` (D-039), la línea de progreso y la barra. Un toque la despliega. */
 @Composable
 internal fun AreaRow(row: AreaRowUi, onToggle: () -> Unit, onAddPhrase: () -> Unit) {
     Column(
@@ -45,10 +44,10 @@ internal fun AreaRow(row: AreaRowUi, onToggle: () -> Unit, onAddPhrase: () -> Un
                 modifier = Modifier.width(120.dp),
             )
             Text(
-                if (row.isMastery) "DOMINIO" else "NV ${twoDigits(row.level)}",
+                row.levelLabel,
                 style = MaterialTheme.typography.labelMedium,
                 color = IsitekiColors.White,
-                modifier = Modifier.width(72.dp),
+                modifier = Modifier.width(104.dp),
             )
             ProgressBar(row.progress, Modifier.weight(1f), height = 2.dp)
         }

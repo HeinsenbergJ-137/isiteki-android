@@ -154,6 +154,24 @@ interface DayNoteDao {
     suspend fun upsert(note: DayNoteEntity)
 }
 
+/** Fechas marcadas en VIDA (v9, D-039): tabla local, sin sync. Las filas vacías son marcas borradas. */
+@Dao
+interface LifeMarkDao {
+    @Query("SELECT * FROM life_marks WHERE label <> '' ORDER BY date, created_at")
+    fun observeAll(): Flow<List<LifeMarkEntity>>
+
+    /** Marcas vivas de [profileId] (para el tope de 100). */
+    @Query("SELECT COUNT(*) FROM life_marks WHERE profile_id = :profileId AND label <> ''")
+    suspend fun count(profileId: String): Int
+
+    /** Incluye una marca borrada (etiqueta vacía). */
+    @Query("SELECT * FROM life_marks WHERE id = :id")
+    suspend fun find(id: String): LifeMarkEntity?
+
+    @Upsert
+    suspend fun upsert(mark: LifeMarkEntity)
+}
+
 /** Hitos (v8, D-034): tabla local, sin sync. Nunca se borra una fila: un hito es para toda la vida. */
 @Dao
 interface MilestoneDao {

@@ -92,7 +92,7 @@ fun weekDays(monday: LocalDate): List<LocalDate> = (0 until 7).map { monday.plus
  * Veces que cuentan para [item] en la semana de [monday]: registros en días en que el hábito era
  * semanal y estaba activo. Las marcas de días fijos de antes de un cambio de cadencia no cuentan.
  */
-private fun weeklyDone(item: HabitWithSchedules, logs: Collection<HabitLog>, monday: LocalDate): Int {
+internal fun weeklyDone(item: HabitWithSchedules, logs: Collection<HabitLog>, monday: LocalDate): Int {
     val sunday = monday.plus(6, DateTimeUnit.DAY)
     return logs.count { it.habitId == item.habit.id && it.localDate in monday..sunday && isWeeklyOn(item, it.localDate) }
 }

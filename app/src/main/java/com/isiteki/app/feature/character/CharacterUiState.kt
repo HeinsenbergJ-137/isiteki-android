@@ -12,6 +12,8 @@ data class AreaRowUi(
     val label: String,
     val level: Int,
     val isMastery: Boolean,
+    /** `NV 07 · C`: el nivel con su rango (D-039); con 1.000 h o más, solo `DOMINIO`. */
+    val levelLabel: String,
     /** `0 h · te faltan 5 h para el 2`: sin repetir el nombre del área. */
     val progressText: String,
     val progress: Float,

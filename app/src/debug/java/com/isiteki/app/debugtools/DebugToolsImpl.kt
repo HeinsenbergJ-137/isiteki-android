@@ -101,6 +101,15 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
 }
 
 /**
+ * Tablas que vacía un escenario, hijas antes que padres por las claves foráneas. Tiene que estar
+ * **cada** tabla del esquema: `ScenarioTablesTest` la compara con el JSON exportado (Codex 8.2, hallazgo 8).
+ */
+internal val SCENARIO_TABLES = listOf(
+    "habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self",
+    "month_plans", "day_notes", "milestones", "milestone_seeds", "life_marks",
+)
+
+/**
  * Vacía la base de prueba y escribe el escenario directamente en Room, sin pasar por la ventana de
  * registro, **en una sola transacción**: si la carga falla o se cancela, el escenario anterior sigue
  * entero. Los hitos se siembran con `data.today` en la misma transacción, antes de publicar el
@@ -110,12 +119,7 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
 private suspend fun writeScenario(database: IsitekiDatabase, data: ScenarioData, dates: DateProvider) {
     check(database.openHelper.databaseName == IsitekiDatabase.TEST_NAME) { "Escenarios solo en la base de prueba" }
     RoomTransactionRunner(database).inTransaction {
-        // Hijas antes que padres, por las claves foráneas.
-        listOf(
-            "habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self",
-            "month_plans", "day_notes", "milestones", "milestone_seeds",
-        )
-            .forEach { database.openHelper.writableDatabase.execSQL("DELETE FROM `$it`") }
+        SCENARIO_TABLES.forEach { database.openHelper.writableDatabase.execSQL("DELETE FROM `$it`") }
         insertScenario(ScenarioDaos.of(database, dates), data)
     }
 }

@@ -30,7 +30,7 @@ import com.isiteki.app.ui.theme.monoStyle
 /** Hoja recta y negra, sin asa, como la de editar hábito. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun MonthSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun MonthSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -49,51 +49,11 @@ private fun MonthSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.(
 }
 
 /**
- * Hoja del día (sustituye al pie HUD): fecha, `3/4`, sueño, lo mejor del día y los hábitos que
- * tocaban, marcables solo con la ventana abierta (`checkLog`, el mismo registro que Hoy).
+ * Hoja del hábito (al tocar una tarjeta o un número de la cuadrícula): `% este mes`, veces, minutos,
+ * EDITAR, `MARCAR COMO PROTAGONISTA` (D-039, solo el mes en curso) y ARCHIVAR.
  */
 @Composable
-internal fun DaySheet(sheet: DaySheetUi, onToggle: (String, Boolean) -> Unit, onDismiss: () -> Unit) {
-    MonthSheet(onDismiss) {
-        SectionLabel("// ${sheet.title}")
-        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xl)) {
-            Text(sheet.tally, style = monoStyle(20), color = IsitekiColors.White)
-            Text(
-                "SUEÑO ${sheet.sleep}",
-                style = monoStyle(12),
-                color = IsitekiColors.Secondary,
-                modifier = Modifier.align(Alignment.Bottom),
-            )
-        }
-        Text(
-            sheet.bestOfDay ?: "—",
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (sheet.bestOfDay != null) IsitekiColors.White else IsitekiColors.Muted,
-        )
-        if (sheet.habits.isEmpty()) SectionLabel("// NADA QUE HACER ESE DÍA")
-        sheet.habits.forEach { habit ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .clickable(enabled = habit.markable, role = Role.Checkbox) { onToggle(habit.id, !habit.done) }
-                    .padding(vertical = Spacing.s),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.m),
-            ) {
-                DoneBox(habit.done, size = 20.dp)
-                Text(
-                    habit.title,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = if (habit.markable || habit.done) IsitekiColors.White else IsitekiColors.Muted,
-                )
-            }
-        }
-    }
-}
-
-/** Hoja del hábito (al tocar el nombre de una columna): `% este mes`, veces, minutos, EDITAR y ARCHIVAR. */
-@Composable
-internal fun HabitSheet(sheet: HabitSheetUi, onEdit: () -> Unit, onArchive: () -> Unit, onDismiss: () -> Unit) {
+internal fun HabitSheet(sheet: HabitSheetUi, onEdit: () -> Unit, onLead: () -> Unit, onArchive: () -> Unit, onDismiss: () -> Unit) {
     MonthSheet(onDismiss) {
         Text(sheet.title, style = MaterialTheme.typography.titleLarge, color = IsitekiColors.White)
         StatRow(sheet.percentLabel, sheet.percent)
@@ -101,6 +61,17 @@ internal fun HabitSheet(sheet: HabitSheetUi, onEdit: () -> Unit, onArchive: () -
         StatRow("MINUTOS", sheet.minutes)
         if (sheet.canEdit) {
             PrimaryButton("EDITAR", onClick = onEdit, modifier = Modifier.padding(top = Spacing.s))
+            if (sheet.canLead) {
+                Text(
+                    if (sheet.lead) "QUITAR COMO PROTAGONISTA" else "MARCAR COMO PROTAGONISTA",
+                    style = monoStyle(12),
+                    color = IsitekiColors.White,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clickable(role = Role.Button, onClick = onLead)
+                        .padding(Spacing.m),
+                )
+            }
             Text(
                 if (sheet.confirmArchive) "ARCHIVAR · TOCA OTRA VEZ" else "ARCHIVAR",
                 style = monoStyle(12),

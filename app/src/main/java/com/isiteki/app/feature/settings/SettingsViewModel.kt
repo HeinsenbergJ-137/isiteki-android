@@ -6,6 +6,7 @@ import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.DEFAULT_LIFE_HORIZON_YEARS
 import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.model.MilestoneType
+import com.isiteki.app.domain.repository.BatteryOptimization
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.ProfileRepository
@@ -34,6 +35,8 @@ import kotlinx.datetime.number
 
 private data class Transient(val notice: SystemNoticeUi? = null)
 
+internal const val SYSTEM_SETTINGS_UNAVAILABLE = "No se pudieron abrir los ajustes."
+
 /**
  * Ajustes (Fase 4, §8): cada fila abre el mismo control del onboarding y, al guardar, baja la
  * ventana `[ SISTEMA ] Ajuste guardado.`. En debug, la sección DEPURACIÓN va al final (D-019).
@@ -46,6 +49,7 @@ class SettingsViewModel(
     private val journal: JournalRepository,
     private val version: String,
     private val reminders: ReminderScheduler? = null,
+    private val battery: BatteryOptimization? = null,
 ) : ViewModel() {
 
     private val debugTransient = MutableStateFlow(DebugTransient())
@@ -57,8 +61,11 @@ class SettingsViewModel(
 
     private val debugState: Flow<DebugUi?> = debugUiFlow(debug, journal, debugTransient)
 
-    /** «Avisos puntuales» (D-029): se vuelve a leer al volver a Ajustes ([refreshExactAlarms]). */
+    /** «Avisos puntuales» (D-029): se vuelve a leer al volver a Ajustes ([refreshSystemSettings]). */
     private val exactAlarms = MutableStateFlow(reminders?.canScheduleExact() ?: true)
+
+    /** Optimización de batería activa (D-038): también se vuelve a leer al volver a Ajustes. */
+    private val batteryOptimized = MutableStateFlow(battery?.isActive() ?: false)
 
     private val main: Flow<SettingsUiState> = combine(
         profiles.observeProfile(),
@@ -87,8 +94,8 @@ class SettingsViewModel(
         )
     }
 
-    val state: StateFlow<SettingsUiState> = combine(main, transient, debugState, exactAlarms) { m, t, d, exact ->
-        m.copy(notice = t.notice, debug = d, exactAlarms = exact)
+    val state: StateFlow<SettingsUiState> = combine(main, transient, debugState, exactAlarms, batteryOptimized) { m, t, d, exact, saver ->
+        m.copy(notice = t.notice, debug = d, exactAlarms = exact, batteryOptimized = saver)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(debug = debug?.let { DebugUi(it.isTestMode) }))
 
     // ---- Tú ----
@@ -117,10 +124,14 @@ class SettingsViewModel(
 
     fun setHabitAlarms(enabled: Boolean) = saveLocal { settings.setHabitAlarmsEnabled(enabled) }
 
-    /** Al volver de los ajustes del sistema: «Avisos puntuales» pudo cambiar. */
-    fun refreshExactAlarms() {
+    /** Al volver de los ajustes del sistema: «Avisos puntuales» y la optimización de batería pudieron cambiar. */
+    fun refreshSystemSettings() {
         exactAlarms.value = reminders?.canScheduleExact() ?: true
+        batteryOptimized.value = battery?.isActive() ?: false
     }
+
+    /** Ni la pantalla del sistema pedida ni la ficha de la app se dejaron abrir (D-038). */
+    fun onSystemSettingsUnavailable() = notice(SYSTEM_SETTINGS_UNAVAILABLE)
 
     fun setHardMode(enabled: Boolean) = saveLocal { settings.setHardMode(enabled) }
 

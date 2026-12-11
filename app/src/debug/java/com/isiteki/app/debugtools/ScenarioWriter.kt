@@ -10,6 +10,8 @@ import com.isiteki.app.data.local.HabitLogDao
 import com.isiteki.app.data.local.HabitLogEntity
 import com.isiteki.app.data.local.HabitScheduleDao
 import com.isiteki.app.data.local.IsitekiDatabase
+import com.isiteki.app.data.local.LifeMarkDao
+import com.isiteki.app.data.local.LifeMarkEntity
 import com.isiteki.app.data.local.MonthPlanDao
 import com.isiteki.app.data.local.MonthPlanEntity
 import com.isiteki.app.data.local.MorningReviewDao
@@ -44,6 +46,7 @@ internal class ScenarioDaos(
     val dayNote: DayNoteDao,
     val monthPlan: MonthPlanDao,
     val ledger: MilestoneLedger,
+    val lifeMark: LifeMarkDao,
 ) {
     companion object {
         fun of(db: IsitekiDatabase, dates: DateProvider) = ScenarioDaos(
@@ -64,6 +67,7 @@ internal class ScenarioDaos(
                 db.milestoneDao(),
                 dates,
             ),
+            lifeMark = db.lifeMarkDao(),
         )
     }
 }
@@ -103,6 +107,7 @@ internal suspend fun insertScenario(daos: ScenarioDaos, data: ScenarioData) {
         )
     }
     writeMonthData(daos, data)
+    data.lifeMarks.forEach { daos.lifeMark.upsert(LifeMarkEntity(it.id, profileId, it.date, it.label, millisAtNoon(data.today))) }
     data.reviews.forEach {
         daos.review.upsert(
             MorningReviewEntity(

@@ -9,6 +9,7 @@ import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitSchedule
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.model.LifeMark
 import com.isiteki.app.domain.model.MonthPlan
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.domain.repository.ScenarioInfo
@@ -50,6 +51,8 @@ data class ScenarioData(
     val dayPlans: List<DayPlan> = emptyList(),
     val dayNotes: List<DayNote> = emptyList(),
     val monthPlans: List<MonthPlan> = emptyList(),
+    /** Fechas marcadas en VIDA (D-039). */
+    val lifeMarks: List<LifeMark> = emptyList(),
 )
 
 class Scenario(val info: ScenarioInfo, val build: (realToday: LocalDate) -> ScenarioData)
@@ -64,6 +67,7 @@ object Scenarios {
     const val FORGOTTEN_YESTERDAY = "ayer_olvidado"
     const val FULL_MONTH = "mes_lleno"
     const val ABOUT_TO_LEVEL_UP = "a_punto_de_subir"
+    const val RANKS_AND_MARKS = "rangos_y_marcas"
     const val EMPTY = "vacio"
 
     val all: List<Scenario> = listOf(
@@ -93,6 +97,10 @@ object Scenarios {
         Scenario(
             ScenarioInfo(ABOUT_TO_LEVEL_UP, "A punto de subir", "Racha 6 y Cuerpo a 10 min del nivel 2: marca Entrenar."),
             ::aboutToLevelUp,
+        ),
+        Scenario(
+            ScenarioInfo(RANKS_AND_MARKS, "Rangos y marcas", "Cuerpo en DOMINIO, Leer protagonista, 3 fechas en VIDA y reflexión."),
+            ::ranksAndMarks,
         ),
         Scenario(ScenarioInfo(EMPTY, "Vacío", "Sin perfil: se abre la configuración inicial."), {
             ScenarioData(today = it, profile = null)

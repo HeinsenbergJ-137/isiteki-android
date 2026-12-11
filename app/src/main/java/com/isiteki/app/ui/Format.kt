@@ -8,6 +8,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.Month
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.number
 import kotlinx.datetime.toLocalDateTime
 
 // Formato de presentación (mayúsculas, mono). Solo texto: sin reglas de negocio.
@@ -43,6 +44,9 @@ fun twoDigits(n: Int): String = n.toString().padStart(2, '0')
 /** `LUN 07 DIC 2026`. */
 fun formatDay(date: LocalDate): String =
     "${DayShort.getValue(date.dayOfWeek)} ${twoDigits(date.day)} ${MonthShort[date.month.ordinal]} ${date.year}"
+
+/** `12/03/2027`. */
+fun formatNumericDate(date: LocalDate): String = "${twoDigits(date.day)}/${twoDigits(date.month.number)}/${date.year}"
 
 /** `MAR 08 DIC`. */
 fun formatShortDay(date: LocalDate): String =
@@ -96,6 +100,27 @@ fun formatCountdown(millis: Long): String {
 /** Hora local `07:45` de un instante en epoch ms (el final de un enfoque, D-032). */
 fun formatClock(epochMillis: Long, zone: TimeZone): String =
     formatTime(Instant.fromEpochMilliseconds(epochMillis).toLocalDateTime(zone).time)
+
+/** `6 h 30`, `7 h` (Mes de un vistazo, D-040), o `—` sin dato. */
+fun formatSleepHours(hours: Float?): String {
+    if (hours == null) return "—"
+    val minutes = Math.round(hours * 60)
+    return if (minutes % 60 == 0) "${minutes / 60} h" else "${minutes / 60} h ${twoDigits(minutes % 60)}"
+}
+
+/** `7–13 DIC`, `30 NOV–6 DIC` o `28 DIC–3 ENE`: lunes a domingo. */
+fun formatWeekRange(monday: LocalDate, sunday: LocalDate): String =
+    if (monday.month == sunday.month) {
+        "${monday.day}–${sunday.day} ${MonthShort[sunday.month.ordinal]}"
+    } else {
+        "${monday.day} ${MonthShort[monday.month.ordinal]}–${sunday.day} ${MonthShort[sunday.month.ordinal]}"
+    }
+
+/** `10 de diciembre`. */
+fun formatDayOfMonth(date: LocalDate): String = "${date.day} de ${MonthLong[date.month.ordinal].lowercase()}"
+
+/** `JUE 10`, la etiqueta corta de una línea de «Lo mejor». */
+fun formatDayTag(date: LocalDate): String = "${DayShort.getValue(date.dayOfWeek)} ${date.day}"
 
 /** `7.5 H`, `8 H`, `-- H`. */
 fun formatSleep(hours: Float?): String = when {

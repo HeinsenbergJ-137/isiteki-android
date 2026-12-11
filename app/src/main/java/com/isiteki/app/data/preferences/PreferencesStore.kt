@@ -49,6 +49,7 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
             habitAlarmsEnabled = prefs[HABIT_ALARMS_ENABLED] ?: true,
             plannedDates = plannedDates(prefs),
             lowMoodDismissed = lowMoodDismissed(prefs),
+            habitsGrid = prefs[HABITS_GRID] ?: false,
         )
     }
 
@@ -86,6 +87,10 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
 
     override suspend fun setHabitAlarmsEnabled(enabled: Boolean) {
         dataStore.edit { it[HABIT_ALARMS_ENABLED] = enabled }
+    }
+
+    override suspend fun setHabitsGrid(grid: Boolean) {
+        dataStore.edit { it[HABITS_GRID] = grid }
     }
 
     override suspend fun markDayPlanned(date: LocalDate, today: LocalDate) {
@@ -151,5 +156,6 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
         val HABIT_ALARMS_ENABLED = booleanPreferencesKey("habit_alarms_enabled")
         val PLANNED_DATES = stringSetPreferencesKey("planned_dates")
         val LOW_MOOD_DISMISSED = stringSetPreferencesKey("low_mood_dismissed_weeks")
+        val HABITS_GRID = booleanPreferencesKey("month_habits_grid")
     }
 }

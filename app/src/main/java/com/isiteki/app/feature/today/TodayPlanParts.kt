@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.isiteki.app.ui.components.DayPlanControls
 import com.isiteki.app.ui.components.LinkLabel
 import com.isiteki.app.ui.components.PrimaryButton
+import com.isiteki.app.ui.components.leadBorder
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.SpaceGrotesk
@@ -72,7 +73,8 @@ internal fun LazyListScope.skippedSection(state: TodayUiState, actions: TodayAct
 private fun SkippedRow(row: HabitRowUi, onRestore: () -> Unit) {
     Column {
         Row(
-            Modifier.fillMaxWidth().height(56.dp).padding(start = SideMargin),
+            // El protagonista conserva su borde aunque se quite de hoy (Codex 8.2, hallazgo 10).
+            Modifier.fillMaxWidth().height(56.dp).leadBorder(row.lead).padding(start = SideMargin),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(

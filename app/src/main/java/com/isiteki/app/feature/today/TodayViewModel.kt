@@ -12,6 +12,7 @@ import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.LogResult
+import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.PlanResult
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
@@ -42,6 +43,7 @@ class TodayViewModel(
     dates: DateProvider,
     focus: FocusRepository,
     startFocus: StartFocus,
+    monthPlans: MonthPlanRepository,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(Transient())
@@ -62,15 +64,15 @@ class TodayViewModel(
     val state: StateFlow<TodayUiState> = combine(
         journal.observe(),
         settings.observe(),
-        plans.observePlans(),
+        combine(plans.observePlans(), monthPlans.observePlans(), ::Pair),
         dates.timeOfDay,
         combine(transient, focusSnapshots(focus, dates), ::Pair),
-    ) { j, prefs, dayPlans, now, (t, f) ->
+    ) { j, prefs, (dayPlans, months), now, (t, f) ->
         latestSettings = prefs
         latestHabits = j.habits
         latestPlans = dayPlans
         latestProfileId = j.profile?.id
-        todayUiState(TodaySources(j, prefs, dayPlans, now, f), t)
+        todayUiState(TodaySources(j, prefs, dayPlans, now, f, months), t)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TodayUiState())
 
     // ---- Marcar y desmarcar ----

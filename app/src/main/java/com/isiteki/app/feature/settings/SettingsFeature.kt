@@ -32,6 +32,7 @@ object SettingsFeature : Feature {
                 journal = c.journalRepository,
                 version = BuildConfig.VERSION_NAME,
                 reminders = c.reminderScheduler,
+                battery = c.batteryOptimization,
             )
         }
     }
@@ -61,7 +62,7 @@ object SettingsFeature : Feature {
             }
             SettingsScreen(
                 viewModel,
-                onOpenHabits = { nav.openTab(Routes.month(Routes.MONTH_FOCUS_HABITS)) },
+                onOpenHabits = { nav.openTab(Routes.monthHabits()) },
                 focus = entry.arguments?.getString(Routes.SETTINGS_FOCUS_ARG),
             )
         }

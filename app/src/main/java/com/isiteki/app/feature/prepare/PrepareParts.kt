@@ -20,9 +20,10 @@ import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
 
-/** Mantra, tres objetivos y «Tus hábitos», de arriba abajo. */
+/** Reflexión (si se cierra un mes), mantra, tres objetivos, «Tus hábitos» y protagonista, de arriba abajo. */
 @Composable
 internal fun ColumnScope.PrepareForm(state: PrepareUiState, actions: PrepareActions) {
+    state.reflection?.let { ReflectionSummary(it, actions.onOpenReflection) }
     Heading("MANTRA")
     IsitekiTextField(value = state.mantra, onValueChange = actions.onMantra, placeholder = state.mantraHint)
     Heading("TRES OBJETIVOS")
@@ -52,6 +53,7 @@ internal fun ColumnScope.PrepareForm(state: PrepareUiState, actions: PrepareActi
     if (state.crowded) {
         Text(CROWDED_TEXT, style = monoStyle(12), color = IsitekiColors.Muted, modifier = Modifier.padding(top = Spacing.xs))
     }
+    LeadSection(state.leadOptions, actions.onLead)
 }
 
 @Composable

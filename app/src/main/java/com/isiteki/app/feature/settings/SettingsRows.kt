@@ -1,9 +1,12 @@
 package com.isiteki.app.feature.settings
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -129,6 +132,27 @@ internal fun Label(text: String) {
         color = IsitekiColors.Muted,
         modifier = Modifier.padding(start = SideMargin, end = SideMargin, top = Spacing.l, bottom = Spacing.s),
     )
+    Divider()
+}
+
+/**
+ * Optimización de batería activa (D-038): la línea del sistema, en mono y entre corchetes, y `AJUSTAR`,
+ * que abre los ajustes de batería.
+ */
+@Composable
+internal fun BatteryRow(onAdjust: () -> Unit) {
+    Column(Modifier.padding(horizontal = SideMargin, vertical = Spacing.m)) {
+        Text("[Optimización de batería activa. Los avisos pueden llegar tarde.]", style = monoStyle(12), color = IsitekiColors.Secondary)
+        Spacer(Modifier.height(Spacing.s))
+        Box(
+            Modifier
+                .border(BorderWidth, IsitekiColors.White)
+                .clickable(role = Role.Button, onClick = onAdjust)
+                .padding(horizontal = Spacing.l, vertical = Spacing.s),
+        ) {
+            Text("AJUSTAR", style = monoStyle(13), color = IsitekiColors.White)
+        }
+    }
     Divider()
 }
 

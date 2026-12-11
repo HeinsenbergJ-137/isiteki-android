@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.prepare
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -11,7 +12,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.isiteki.app.ui.components.HabitEditorSheet
@@ -29,6 +32,9 @@ internal class PrepareActions(
     val onToggleKeep: (String) -> Unit,
     val onOpenHabit: (String) -> Unit,
     val onNewHabit: () -> Unit,
+    val onReflection: (ReflectionField, Int) -> Unit,
+    val onOpenReflection: () -> Unit,
+    val onLead: (String) -> Unit,
 )
 
 /**
@@ -50,8 +56,23 @@ fun PrepareScreen(
         onToggleKeep = viewModel::toggleKeep,
         onOpenHabit = viewModel::openHabit,
         onNewHabit = viewModel::openNewHabit,
+        onReflection = viewModel::setReflection,
+        onOpenReflection = viewModel::openReflection,
+        onLead = viewModel::toggleLead,
     )
-    PrepareContent(state, actions, onDone = viewModel::done, onReload = viewModel::reload, onBack = onBack, modifier = modifier)
+    // Atrás siempre sale sin guardar (D-031); la reflexión se reabre desde su línea del formulario.
+    PrepareContent(
+        state,
+        actions,
+        PrepareButtons(
+            onDone = viewModel::done,
+            onReload = viewModel::reload,
+            onBack = onBack,
+            onNextReflection = viewModel::finishReflection,
+            onSkipReflection = viewModel::skipReflection,
+        ),
+        modifier = modifier,
+    )
     state.editor?.let { editor ->
         HabitEditorSheet(
             editor = editor,
@@ -62,24 +83,27 @@ fun PrepareScreen(
     }
 }
 
+/** Acciones de los botones del pie. */
+private class PrepareButtons(
+    val onDone: () -> Unit,
+    val onReload: () -> Unit,
+    val onBack: () -> Unit,
+    val onNextReflection: () -> Unit,
+    val onSkipReflection: () -> Unit,
+)
+
 @Composable
-private fun PrepareContent(
-    state: PrepareUiState,
-    actions: PrepareActions,
-    onDone: () -> Unit,
-    onReload: () -> Unit,
-    onBack: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
+private fun PrepareContent(state: PrepareUiState, actions: PrepareActions, buttons: PrepareButtons, modifier: Modifier = Modifier) {
+    val reflection = state.reflection?.takeIf { state.reflectionStep && !state.unavailable }
     Column(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         ScreenHeader(state.title)
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(Spacing.l)) {
             if (!state.loading) {
-                SystemWindow(Modifier.fillMaxWidth(), label = state.label) {
-                    if (state.unavailable) {
-                        Text("Hoy no toca preparar este mes.", style = monoStyle(13), color = IsitekiColors.Secondary)
-                    } else {
-                        PrepareForm(state, actions)
+                SystemWindow(Modifier.fillMaxWidth(), label = reflection?.label ?: state.label) {
+                    when {
+                        state.unavailable -> Text("Hoy no toca preparar este mes.", style = monoStyle(13), color = IsitekiColors.Secondary)
+                        reflection != null -> ReflectionStep(reflection, actions.onReflection)
+                        else -> PrepareForm(state, actions)
                     }
                 }
             }
@@ -89,9 +113,21 @@ private fun PrepareContent(
         }
         val button = Modifier.padding(Spacing.l)
         when {
-            state.unavailable -> PrimaryButton("VOLVER A MES", onClick = onBack, modifier = button)
-            state.stale -> PrimaryButton("VOLVER A ABRIR", onClick = onReload, modifier = button)
-            else -> PrimaryButton("LISTO", onClick = onDone, enabled = state.canFinish, modifier = button)
+            state.unavailable -> PrimaryButton("VOLVER A MES", onClick = buttons.onBack, modifier = button)
+            reflection != null -> Column {
+                PrimaryButton("SIGUIENTE", onClick = buttons.onNextReflection, modifier = Modifier.padding(horizontal = Spacing.l))
+                Text(
+                    "SALTAR",
+                    style = monoStyle(12),
+                    color = IsitekiColors.Secondary,
+                    modifier = Modifier
+                        .align(Alignment.CenterHorizontally)
+                        .clickable(role = Role.Button, onClick = buttons.onSkipReflection)
+                        .padding(Spacing.l),
+                )
+            }
+            state.stale -> PrimaryButton("VOLVER A ABRIR", onClick = buttons.onReload, modifier = button)
+            else -> PrimaryButton("LISTO", onClick = buttons.onDone, enabled = state.canFinish, modifier = button)
         }
     }
 }
