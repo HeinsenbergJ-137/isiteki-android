@@ -22,6 +22,31 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-039 · Revisión del buzón
+
+- **Fecha**: 2026-12-11
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (Fase 8.2, especificación pegada en la sesión; decisiones de Jesús)
+- **Contexto**: el buzón (`IDEAS_INBOX.md`) acumulaba 13 ideas en PROPUESTA. Antes de la Fase 9 (Cuentas, aparcada), Jesús las revisa de una vez: cuatro entran ahora, tres esperan a Amigos y seis se conversan.
+- **Decisión** (una línea por idea):
+  - **4 · Cola «Próximo Mes»**: EN EVALUACIÓN. Recomendación de Claude: descartar («Prepara el mes» ya cubre lo que no cabe).
+  - **6 · Rangos por área**: APROBADA. Se implementa en la Fase 8.2.
+  - **7 · Ventana de estado en la pestaña Yo**: EN EVALUACIÓN. Recomendación de Claude: descartar (Personaje ya muestra las horas por área, D-033).
+  - **8 · Títulos ganados por hitos reales**: APLAZADA (sigue en PROPUESTA), después de la Fase 10 (Amigos): se diseña junto con la 10 y los hitos de D-034, para no tener tres sistemas de premios.
+  - **10 · Misiones ocultas**: APLAZADA (sigue en PROPUESTA), después de la Fase 10, junto con la 8.
+  - **11 · Hábitos con número**: APLAZADA (sigue en PROPUESTA), después de la Fase 10: cambia horas, semana y racha; va cuando el resto esté estable.
+  - **12 · Reflexión del mes**: APROBADA como paso opcional de «Prepara el mes». Se implementa en la Fase 8.2.
+  - **13 · Hábito protagonista del mes**: APROBADA. Se implementa en la Fase 8.2.
+  - **14 · Fondo de pantalla con la vida en semanas**: EN EVALUACIÓN. Recomendación de Claude: descartar (VIDA en Mes ya cumple esa función; un fondo fijo se vuelve invisible).
+  - **15 · Calendarios de objetivos e hitos**: APROBADA como fechas marcadas en Mes > VIDA. Se implementa en la Fase 8.2.
+  - **16 · Minutos reales del temporizador**: EN EVALUACIÓN. Recomendación de Claude: descartar (rompe D-015 y permite inflar horas).
+  - **17 · Bloquear apps durante el enfoque**: EN EVALUACIÓN. Recomendación de Claude: descartar (Android ya trae el «Modo concentración»; los permisos son delicados en Play).
+  - **18 · Alarma a pantalla completa por hábito**: EN EVALUACIÓN. Recomendación de Claude: descartar (genera presión; Android 14 limita la pantalla completa a alarmas y llamadas).
+- **Reglas comunes de las cuatro aprobadas**: ninguna da horas ni toca la racha, la semana o los hitos; todo lo nuevo es local y sin sync (como `month_plans` y `future_self`). Las columnas y la tabla nuevas suben Room a la **v9** (`MIGRATION_8_9`); **la Fase 9 (Cuentas) pasará a usar Room v10**.
+- **Alternativas descartadas**: implementar las seis «pendientes de conversar» sin hablarlas (el protocolo del buzón exige aprobación); descartarlas ya (Jesús prefiere conversarlas antes).
+- **Consecuencias**: el buzón queda sin ideas en PROPUESTA salvo la 8, la 10 y la 11, que esperan a Amigos.
+- **Revisado por**: equipo humano (Jesús) + Claude (Opus 5.5).
+
 ### D-038 · Observaciones del 11 de diciembre
 
 - **Fecha**: 2026-12-11
