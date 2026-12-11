@@ -8,9 +8,13 @@ import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.domain.rules.AreaRank
 import com.isiteki.app.domain.rules.DayCompletion
+import com.isiteki.app.domain.rules.DayHeatKind
 import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.MonthFacts
 import com.isiteki.app.domain.rules.ProgressSnapshot
+import com.isiteki.app.domain.rules.SLEEP_INSIGHT_MIN_GAP
+import com.isiteki.app.domain.rules.WeekState
 import com.isiteki.app.domain.rules.achievedMilestones
 import com.isiteki.app.domain.rules.areaRank
 import com.isiteki.app.domain.rules.celebrationQueue
@@ -21,9 +25,14 @@ import com.isiteki.app.domain.rules.isScheduled
 import com.isiteki.app.domain.rules.leadHabitOn
 import com.isiteki.app.domain.rules.lifeMarksByWeek
 import com.isiteki.app.domain.rules.milestonesToStore
+import com.isiteki.app.domain.rules.monthHeat
+import com.isiteki.app.domain.rules.monthNextStep
+import com.isiteki.app.domain.rules.monthVsPrevious
+import com.isiteki.app.domain.rules.monthWeeks
 import com.isiteki.app.domain.rules.nextDay
 import com.isiteki.app.domain.rules.previousDay
 import com.isiteki.app.domain.rules.reflectionLine
+import com.isiteki.app.domain.rules.sleepInsight
 import com.isiteki.app.domain.rules.validateLifeMark
 import com.isiteki.app.domain.rules.weekCompletion
 import com.isiteki.app.domain.rules.weekStart
@@ -258,6 +267,23 @@ class ScenariosTest {
             assertThat(data.monthPlans.single().goals).hasSize(3)
             assertThat(data.dayPlans.single().skipped).isTrue()
         }
+    }
+
+    @Test
+    fun `mes lleno - Mes de un vistazo llena el calendario, las semanas, la frase de sueño y FRENTE A NOVIEMBRE`() {
+        val data = build(Scenarios.FULL_MONTH, sunday)
+        val facts = MonthFacts(data.habits, data.logs, data.dayPlans, data.reviews, data.today, data.profile!!.startDate)
+        val december = YearMonth(2026, 12)
+        val kinds = monthHeat(december, facts).map { it.kind }.toSet()
+        assertThat(kinds).containsAtLeast(DayHeatKind.FULL, DayHeatKind.PARTIAL, DayHeatKind.FUTURE)
+        assertThat(monthWeeks(december, facts).map { it.state }).containsAtLeast(WeekState.CURRENT, WeekState.FUTURE)
+        val insight = sleepInsight(december.days, facts)
+        assertThat(insight).isNotNull()
+        assertThat(insight!!.enough - insight.less).isAtLeast(SLEEP_INSIGHT_MIN_GAP)
+        val comparison = monthVsPrevious(december, facts)!!
+        assertThat(comparison.previous).isEqualTo(YearMonth(2026, 11))
+        assertThat(comparison.previousPercent).isNotNull()
+        assertThat(monthNextStep(december, facts, "noviembre")).isNotNull()
     }
 
     @Test
