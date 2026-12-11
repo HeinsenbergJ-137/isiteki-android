@@ -3,6 +3,7 @@ package com.isiteki.app.feature.month
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitWithSchedules
+import com.isiteki.app.domain.model.LifeMark
 import com.isiteki.app.domain.model.MonthPlan
 import com.isiteki.app.domain.repository.Journal
 import com.isiteki.app.domain.repository.LocalSettings
@@ -57,6 +58,8 @@ internal data class MonthSources(
     val dayPlans: List<DayPlan>,
     val monthPlans: List<MonthPlan>,
     val settings: LocalSettings,
+    /** Fechas marcadas en VIDA (D-039). */
+    val lifeMarks: List<LifeMark> = emptyList(),
 )
 
 /** Cuadrícula del mes ya calculada: columnas en orden de grupos y sus celdas (una por día). */
@@ -124,7 +127,7 @@ internal fun monthUiState(s: MonthSources, t: MonthTransient): MonthUiState {
         reorderFailures = t.reorderFailures,
         editor = t.editor,
         notice = t.notice,
-        life = lifeUi(s),
+        life = lifeUi(s, t),
     )
 }
 
@@ -197,22 +200,4 @@ private fun habitUi(item: HabitWithSchedules, today: LocalDate): MonthHabitUi {
         }
     }
     return MonthHabitUi(habit.id, habit.title, detail, habit.type, upcoming)
-}
-
-private fun lifeUi(s: MonthSources): LifeUi {
-    val profile = s.journal.profile ?: return LifeUi()
-    val life = lifeWeeks(profile.birthDate, s.journal.today, profile.lifeHorizonYears) ?: return LifeUi()
-    val line = when {
-        s.settings.hardMode -> "Esta semana no vuelve."
-        life.left == 1 -> "Te queda 1 semana."
-        else -> "Te quedan ${formatThousands(life.left)} semanas."
-    }
-    return LifeUi(
-        hasBirth = true,
-        total = life.total,
-        lived = life.lived,
-        current = (life.current - 1).takeIf { life.currentInGrid },
-        summary = "SEMANA ${formatThousands(life.current)} DE ${formatThousands(life.total)} · ${formatTenths(life.percentTenths)} %",
-        line = line,
-    )
 }

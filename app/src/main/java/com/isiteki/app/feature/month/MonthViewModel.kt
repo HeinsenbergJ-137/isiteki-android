@@ -9,6 +9,7 @@ import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.HabitWriteResult
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.LifeMarkRepository
 import com.isiteki.app.domain.repository.LogResult
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MonthPlanResult
@@ -55,18 +56,39 @@ class MonthViewModel(
     private val logs: HabitLogRepository,
     private val habits: HabitRepository,
     settings: SettingsRepository,
+    lifeMarks: LifeMarkRepository,
 ) : ViewModel() {
 
     private val transient = MutableStateFlow(MonthTransient())
     private var noticeId = 0L
     private val inFlight = mutableSetOf<String>()
 
-    private val sources = combine(journal.observe(), dayPlans.observePlans(), monthPlans.observePlans(), settings.observe()) { j, p, m, s ->
-        MonthSources(j, p, m, s)
+    private val sources = combine(
+        journal.observe(),
+        dayPlans.observePlans(),
+        monthPlans.observePlans(),
+        settings.observe(),
+        lifeMarks.observeMarks(),
+    ) { j, p, m, s, marks ->
+        MonthSources(j, p, m, s, marks).also { latest = it }
     }
+
+    /** Datos del último estado (marcas y nacimiento para VIDA). */
+    private var latest: MonthSources? = null
 
     val state: StateFlow<MonthUiState> = combine(sources, transient, ::monthUiState)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MonthUiState())
+
+    /** Fechas marcadas en VIDA (D-039). */
+    internal val marks = MonthLifeMarks(
+        scope = viewModelScope,
+        marks = lifeMarks,
+        transient = transient,
+        life = { state.value.life },
+        current = { latest?.lifeMarks.orEmpty() },
+        birthDate = { latest?.journal?.profile?.birthDate },
+        notice = ::notice,
+    )
 
     // ---- Navegación ----
 

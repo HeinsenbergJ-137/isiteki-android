@@ -9,6 +9,7 @@ import com.isiteki.app.domain.rules.MonthCell
 import com.isiteki.app.domain.rules.MonthHabitChoice
 import com.isiteki.app.domain.rules.MonthPrep
 import com.isiteki.app.domain.rules.draftOf
+import com.isiteki.app.domain.rules.lifeMarkWeekIndex
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
@@ -64,7 +65,17 @@ class MonthViewModelTest {
     }
 
     private fun TestScope.monthViewModel(): MonthViewModel {
-        val vm = MonthViewModel(dates, repos.journal, repos.plan, repos.monthPlan, repos.dayNote, repos.log, repos.habit, settings)
+        val vm = MonthViewModel(
+            dates,
+            repos.journal,
+            repos.plan,
+            repos.monthPlan,
+            repos.dayNote,
+            repos.log,
+            repos.habit,
+            settings,
+            repos.lifeMark,
+        )
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
         return vm
@@ -343,5 +354,59 @@ class MonthViewModelTest {
         vm.nextMonth()
         assertThat(vm.state.value.reflection).isNull()
         assertThat(vm.state.value.lead).isNull()
+    }
+
+    @Test
+    fun `VIDA - tocar una semana, marcar una fecha, ver su contorno y su linea, y borrarla (D-039)`() = runTest(dispatcher) {
+        val birth = LocalDate(1995, 6, 15)
+        onboard(birthDate = birth)
+        val vm = monthViewModel()
+        val week = lifeMarkWeekIndex(birth, LocalDate(2027, 3, 12))
+        vm.marks.selectWeek(week)
+        with(vm.state.value.life) {
+            assertThat(selected).isEqualTo(week)
+            assertThat(selectedTitle).isEqualTo("SEMANA 1.657 · 08/03/2027")
+            assertThat(selectedMarks).isEmpty()
+        }
+        vm.marks.openNew()
+        assertThat(vm.state.value.life.editor?.date).isEqualTo(LocalDate(2027, 3, 8))
+        assertThat(vm.state.value.life.editor?.canSave).isFalse()
+        vm.marks.setDate(LocalDate(2027, 3, 12))
+        vm.marks.setLabel("Cumpleaños de mamá")
+        vm.marks.save()
+        with(vm.state.value.life) {
+            assertThat(editor).isNull()
+            assertThat(marked).containsExactly(week)
+            assertThat(selectedMarks.map { it.line }).containsExactly("[12/03/2027 · Cumpleaños de mamá]")
+        }
+        val id = vm.state.value.life.selectedMarks.single().id
+        vm.marks.open(id)
+        assertThat(vm.state.value.life.editor?.label).isEqualTo("Cumpleaños de mamá")
+        vm.marks.delete()
+        assertThat(vm.state.value.life.editor?.confirmDelete).isTrue()
+        vm.marks.delete()
+        with(vm.state.value.life) {
+            assertThat(marked).isEmpty()
+            assertThat(selectedMarks).isEmpty()
+        }
+        // Tocar otra vez la misma semana la deja sin elegir.
+        vm.marks.selectWeek(week)
+        assertThat(vm.state.value.life.selected).isNull()
+    }
+
+    @Test
+    fun `VIDA - una etiqueta de mas de 30 se recorta al escribir y una fecha fuera del horizonte no se guarda`() = runTest(dispatcher) {
+        val birth = LocalDate(1995, 6, 15)
+        onboard(birthDate = birth)
+        val vm = monthViewModel()
+        vm.marks.selectWeek(0)
+        vm.marks.openNew()
+        vm.marks.setLabel("a".repeat(40))
+        assertThat(vm.state.value.life.editor?.label).hasLength(30)
+        vm.marks.setDate(LocalDate(1990, 1, 1))
+        assertThat(vm.state.value.life.editor?.canSave).isFalse()
+        assertThat(vm.state.value.life.editor?.error).isEqualTo("Elige una fecha dentro de tu vida en semanas.")
+        vm.marks.save()
+        assertThat(repos.lifeMark.observeMarks().first()).isEmpty()
     }
 }

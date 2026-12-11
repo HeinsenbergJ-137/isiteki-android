@@ -46,6 +46,7 @@ internal class MonthActions(
     val onReorder: (List<String>) -> Unit,
     val onSetBirthDate: () -> Unit,
     val onOpenLead: () -> Unit,
+    val life: LifeMarkActions,
 )
 
 /** Id del aviso que deja otra pantalla al volver: uno a la vez, se consume al mostrarse. */
@@ -82,6 +83,19 @@ fun MonthScreen(
         onReorder = viewModel::reorder,
         onSetBirthDate = onSetBirthDate,
         onOpenLead = viewModel::openLeadPicker,
+        life = viewModel.marks.let { m ->
+            LifeMarkActions(
+                onSelectWeek = m::selectWeek,
+                onNew = m::openNew,
+                onOpen = m::open,
+                onLabel = m::setLabel,
+                onPickDate = m::pickDate,
+                onDate = m::setDate,
+                onSave = m::save,
+                onDelete = m::delete,
+                onClose = m::close,
+            )
+        },
     )
     Box(modifier.fillMaxSize().background(IsitekiColors.Black)) {
         MonthContent(state, actions, focusHabits)
@@ -116,7 +130,7 @@ private fun MonthContent(state: MonthUiState, actions: MonthActions, focusHabits
         MonthTabs(state.tab, actions.onTab)
         if (state.loading) return@Column
         when (state.tab) {
-            MonthTab.LIFE -> LifeView(state.life, actions.onSetBirthDate)
+            MonthTab.LIFE -> LifeView(state.life, actions.onSetBirthDate, actions.life)
             MonthTab.MONTH -> LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(bottom = Spacing.xxl)) {
                 monthTop(state, actions)
                 item(key = "grid") { MonthGrid(state, actions.onOpenDay, actions.onOpenHabitSheet) }
