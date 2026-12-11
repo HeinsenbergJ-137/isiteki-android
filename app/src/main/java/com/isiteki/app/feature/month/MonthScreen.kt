@@ -94,6 +94,7 @@ fun MonthScreen(
                 onSave = m::save,
                 onDelete = m::delete,
                 onClose = m::close,
+                onSelectCurrent = m::selectCurrentWeek,
             )
         },
     )

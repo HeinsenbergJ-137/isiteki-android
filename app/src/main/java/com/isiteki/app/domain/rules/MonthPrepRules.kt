@@ -138,11 +138,15 @@ fun prepVersionCheck(
     existing: List<HabitWithSchedules>,
     ending: MonthPlan? = null,
 ): PrepVersion {
-    if (current?.preparedAtMillis == prep.openedPreparedAt) return PrepVersion.FRESH
+    if (current?.preparedAtMillis == prep.openedPreparedAt) {
+        // El protagonista cambió en el formulario y también en Mes, a otro: no se pisa (Codex 8.2, hallazgo 1).
+        val vigente = current?.leadHabitId
+        val clash = prep.leadChanged && vigente != prep.openedLead && vigente != prep.lead
+        return if (clash) PrepVersion.STALE else PrepVersion.FRESH
+    }
     val same = current != null && preparedPlan(current, prep, 0L).copy(preparedAtMillis = current.preparedAtMillis) == current
-    // Una reflexión del formulario ya guardada tal cual en el mes que se cierra ([ending], D-039).
-    val reflection = prep.reflection?.takeUnless { it.isEmpty }
-    val reflectionStored = reflection == null || ending?.reflection == reflection
+    // La reflexión del formulario ya guardada tal cual en el mes que se cerraba ([ending], D-039).
+    val reflectionStored = prep.reflection == null || ending?.reflection == prep.reflection.takeUnless { it.isEmpty }
     return if (same && reflectionStored && changes.isEmpty && addedMatchStored(prep, existing)) PrepVersion.RETRY else PrepVersion.STALE
 }
 
@@ -181,15 +185,39 @@ fun monthPrepDraft(
     val habits = listed.map { item ->
         MonthHabitChoice(item.habit.id, keep = item.habit.archivedOn?.let { it > from } ?: true, draft = draftOf(item, from))
     }
-    return MonthPrep(
+    val closing = reflectionMonth(month, today)
+    val base = MonthPrep(
         month = month,
         mantra = plan?.mantra,
         goals = (0 until MONTH_GOALS).map { slot -> plan?.goals?.firstOrNull { it.slot == slot }?.text },
         habits = habits,
         openedPreparedAt = plan?.preparedAtMillis,
-        reflection = ending?.reflection?.takeIf { reflectionMonth(month, today) == ending.month },
-        lead = plan?.leadHabitId?.takeIf { lead -> habits.any { it.habitId == lead && it.keep } },
+        reflection = ending?.reflection?.takeIf { closing == ending.month },
+        closing = closing,
     )
+    val lead = plan?.leadHabitId?.takeIf { it in prepLeadCandidates(base, existing, today) }
+    return base.copy(lead = lead, openedLead = lead)
+}
+
+/**
+ * Si [prep], rechazado solo porque su reflexión ya no cabe (`REFLECTION_NOT_ALLOWED`: se guardó el 31
+ * y se reenvía el 1), es la repetición exacta de un `LISTO` ya guardado: plan, cambios, altas y la
+ * reflexión en [ending] (el plan de [MonthPrep.closing]). Entonces se da por bueno sin escribir nada
+ * (Codex 8.2, hallazgo 2). Una reflexión distinta nunca toca el mes cerrado.
+ */
+fun isRetryAfterClosing(
+    prep: MonthPrep,
+    current: MonthPlan?,
+    existing: List<HabitWithSchedules>,
+    today: LocalDate,
+    lastReviewedDate: LocalDate?,
+    ending: MonthPlan?,
+): Boolean {
+    if (prep.closing == null || prep.reflection == null) return false
+    val bare = prep.copy(reflection = null)
+    if (validateMonthPrep(bare, existing, today, lastReviewedDate).isNotEmpty()) return false
+    val changes = monthPlanChanges(bare, existing, today, lastReviewedDate)
+    return prepVersionCheck(prep, current, changes, existing, ending) == PrepVersion.RETRY
 }
 
 /** Hábitos que quedan tras `LISTO`: los que siguen ([MonthHabitChoice.keep]) y los nuevos. */

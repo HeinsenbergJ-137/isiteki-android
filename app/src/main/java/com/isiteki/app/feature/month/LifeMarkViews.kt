@@ -36,6 +36,7 @@ internal class LifeMarkActions(
     val onSave: () -> Unit,
     val onDelete: () -> Unit,
     val onClose: () -> Unit,
+    val onSelectCurrent: () -> Unit,
 )
 
 /** Semana tocada: `SEMANA 1.651 · 08/03/2027`, sus líneas `[12/03/2027 · Cumpleaños de mamá]` y `MARCAR FECHA`. */
@@ -59,6 +60,25 @@ internal fun LifeSelection(life: LifeUi, actions: LifeMarkActions) {
         LinkLabel("MARCAR FECHA", actions.onNew, Modifier.padding(top = Spacing.s))
     } else {
         Text(lifeMarkErrorText(LifeMarkError.TOO_MANY), style = monoStyle(12), color = IsitekiColors.Muted)
+    }
+}
+
+/** Marcas fuera de la cuadrícula (se acortó el horizonte): se pueden mover o borrar desde aquí. */
+@Composable
+internal fun LifeOutsideMarks(life: LifeUi, actions: LifeMarkActions) {
+    if (life.outsideMarks.isEmpty()) return
+    Spacer(Modifier.height(Spacing.l))
+    Text("FUERA DE TU HORIZONTE", style = monoStyle(11), color = IsitekiColors.Muted)
+    life.outsideMarks.forEach { mark ->
+        Text(
+            mark.line,
+            style = monoStyle(12),
+            color = IsitekiColors.Secondary,
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button) { actions.onOpen(mark.id) }
+                .padding(vertical = Spacing.s),
+        )
     }
 }
 

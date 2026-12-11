@@ -15,6 +15,7 @@ import com.isiteki.app.domain.rules.mantraInput
 import com.isiteki.app.domain.rules.mantraSuggestion
 import com.isiteki.app.domain.rules.monthGoalInput
 import com.isiteki.app.domain.rules.monthPrepDraft
+import com.isiteki.app.domain.rules.prepLeadCandidates
 import com.isiteki.app.domain.rules.reflectionMonth
 import com.isiteki.app.domain.rules.validateHabitDraft
 import com.isiteki.app.navigation.Routes
@@ -67,7 +68,7 @@ class PrepareViewModel(
             val prep = monthPrepDraft(month, snap.habits, snap.plan, snap.today, snap.lastReviewed, ending = snap.currentPlan)
             val suggestion = mantraSuggestion(listOfNotNull(snap.currentPlan), snap.today)
             val closing = reflectionMonth(month, snap.today)
-            val form = prep?.let { PrepareForm(it, snap.habits, snap.today, snap.lastReviewed, suggestion, closing) }
+            val form = prep?.let { PrepareForm(it, snap.habits, snap.today, snap.lastReviewed, suggestion, closing, it.reflection) }
             model.update { it.copy(loading = false, form = form, reflectionStep = form?.closing != null) }
         }
     }
@@ -85,14 +86,15 @@ class PrepareViewModel(
 
     /** Toca la casilla [value] de [field]; tocar la ya elegida la deja vacía. */
     fun setReflection(field: ReflectionField, value: Int) = edit { prep ->
-        val r = prep.reflection ?: MonthReflection()
+        val r = prep.reflection ?: model.value.form?.openedReflection ?: MonthReflection()
         val pick = { old: Int? -> if (old == value) null else value }
         val next = when (field) {
             ReflectionField.FOCUS -> r.copy(focus = pick(r.focus))
             ReflectionField.ENERGY -> r.copy(energy = pick(r.energy))
             ReflectionField.PROGRESS -> r.copy(progress = pick(r.progress))
         }
-        prep.copy(reflection = next.takeUnless { it.isEmpty })
+        // Vacía no es lo mismo que `SALTAR`: con `SIGUIENTE` borra la guardada (Codex 8.2, hallazgo 4).
+        prep.copy(reflection = next)
     }
 
     /** `SIGUIENTE`: guarda los valores en el formulario (no en la base) y pasa al resto. */
@@ -110,9 +112,10 @@ class PrepareViewModel(
     // ---- Protagonista (D-039) ----
 
     /** Un toque elige [habitId] protagonista; otro toque en el mismo lo quita. */
-    fun toggleLead(habitId: String) = edit { prep ->
-        if (prep.habits.none { it.habitId == habitId && it.keep }) return@edit prep
-        prep.copy(lead = if (prep.lead == habitId) null else habitId)
+    fun toggleLead(habitId: String) {
+        val form = model.value.form ?: return
+        if (habitId !in prepLeadCandidates(form.prep, form.existing, form.today)) return
+        edit { prep -> prep.copy(lead = if (prep.lead == habitId) null else habitId) }
     }
 
     // ---- Hábitos ----

@@ -3,8 +3,11 @@ package com.isiteki.app.feature.month
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.MonthReflection
+import com.isiteki.app.domain.repository.LifeMarkRepository
+import com.isiteki.app.domain.repository.LifeMarkResult
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.ReviewDraft
+import com.isiteki.app.domain.rules.LifeMarkError
 import com.isiteki.app.domain.rules.MonthCell
 import com.isiteki.app.domain.rules.MonthHabitChoice
 import com.isiteki.app.domain.rules.MonthPrep
@@ -408,5 +411,69 @@ class MonthViewModelTest {
         assertThat(vm.state.value.life.editor?.error).isEqualTo("Elige una fecha dentro de tu vida en semanas.")
         vm.marks.save()
         assertThat(repos.lifeMark.observeMarks().first()).isEmpty()
+    }
+
+    // ---- Regresiones de Codex 8.2 ----
+
+    @Test
+    fun `Codex 8_2 hallazgo 5 - las marcas que quedan fuera al acortar el horizonte se listan y se pueden borrar`() = runTest(dispatcher) {
+        val birth = LocalDate(1995, 6, 15)
+        onboard(birthDate = birth)
+        repos.lifeMark.add(LocalDate(2060, 1, 1), "A los 64")
+        val vm = monthViewModel()
+        assertThat(vm.state.value.life.outsideMarks).isEmpty()
+        repos.profile.updateLifeHorizon(50)
+        val outside = vm.state.value.life.outsideMarks.single()
+        assertThat(outside.line).isEqualTo("[01/01/2060 · A los 64]")
+        assertThat(vm.state.value.life.marked).isEmpty()
+        vm.marks.open(outside.id)
+        assertThat(vm.state.value.life.editor?.label).isEqualTo("A los 64")
+        vm.marks.delete()
+        vm.marks.delete()
+        assertThat(vm.state.value.life.outsideMarks).isEmpty()
+        assertThat(repos.lifeMark.observeMarks().first()).isEmpty()
+    }
+
+    @Test
+    fun `Codex 8_2 hallazgo 6 - sin tocar el lienzo se elige la semana actual y se llega a MARCAR FECHA`() = runTest(dispatcher) {
+        onboard(birthDate = LocalDate(1995, 6, 15))
+        val vm = monthViewModel()
+        vm.marks.selectCurrentWeek()
+        val life = vm.state.value.life
+        assertThat(life.selected).isEqualTo(life.current)
+        vm.marks.openNew()
+        assertThat(vm.state.value.life.editor).isNotNull()
+    }
+
+    @Test
+    fun `Codex 8_2 hallazgo 7 - si Room rechaza el guardado el borrador sigue abierto con el motivo y el reintento guarda`() = runTest(
+        dispatcher,
+    ) {
+        onboard(birthDate = LocalDate(1995, 6, 15))
+        var fail = true
+        val flaky = object : LifeMarkRepository by repos.lifeMark {
+            override suspend fun add(date: LocalDate, label: String): LifeMarkResult =
+                if (fail) {
+                    fail = false
+                    LifeMarkResult.Invalid(setOf(LifeMarkError.TOO_MANY))
+                } else {
+                    repos.lifeMark.add(date, label)
+                }
+        }
+        val vm = MonthViewModel(dates, repos.journal, repos.plan, repos.monthPlan, repos.dayNote, repos.log, repos.habit, settings, flaky)
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        advanceUntilIdle()
+        vm.marks.selectWeek(100)
+        vm.marks.openNew()
+        vm.marks.setLabel("Viaje")
+        vm.marks.save()
+        with(vm.state.value.life.editor!!) {
+            assertThat(label).isEqualTo("Viaje")
+            assertThat(error).isEqualTo("Ya tienes 100 fechas. Borra una.")
+            assertThat(saving).isFalse()
+        }
+        vm.marks.save()
+        assertThat(vm.state.value.life.editor).isNull()
+        assertThat(repos.lifeMark.observeMarks().first().single().label).isEqualTo("Viaje")
     }
 }

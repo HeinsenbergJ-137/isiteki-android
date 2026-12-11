@@ -43,19 +43,44 @@ internal class MonthLifeMarks(
         transient.update { it.copy(markDraft = MarkDraft(mark.id, mark.date, mark.label)) }
     }
 
-    fun setLabel(text: String) = draft { it.copy(label = lifeMarkLabelInput(text), confirmDelete = false) }
+    fun setLabel(text: String) = draft { it.copy(label = lifeMarkLabelInput(text), confirmDelete = false, writeError = null) }
 
     fun pickDate(open: Boolean) = draft { it.copy(pickingDate = open) }
 
-    fun setDate(date: LocalDate) = draft { it.copy(date = date, pickingDate = false, confirmDelete = false) }
+    fun setDate(date: LocalDate) = draft { it.copy(date = date, pickingDate = false, confirmDelete = false, writeError = null) }
+
+    /** Elegir semana sin tocar el lienzo (lectores de pantalla): la semana actual (Codex 8.2, hallazgo 6). */
+    fun selectCurrentWeek() {
+        val current = life().current ?: return
+        transient.update { it.copy(lifeWeek = current, markDraft = null) }
+    }
 
     fun close() = transient.update { it.copy(markDraft = null) }
 
+    /** Guarda y cierra solo si Room lo acepta; si no, el borrador sigue con el motivo (Codex 8.2, hallazgo 7). */
     fun save() {
         val draft = transient.value.markDraft ?: return
         if (life().editor?.canSave != true) return
-        close()
-        write { draft.id?.let { marks.update(it, draft.date, draft.label) } ?: marks.add(draft.date, draft.label) }
+        draft { it.copy(saving = true, writeError = null) }
+        scope.launch {
+            val result = try {
+                draft.id?.let { marks.update(it, draft.date, draft.label) } ?: marks.add(draft.date, draft.label)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                null
+            }
+            when (result) {
+                LifeMarkResult.Ok -> close()
+                is LifeMarkResult.Invalid -> draft {
+                    it.copy(saving = false, writeError = result.errors.minByOrNull { e -> e.ordinal }?.let(::lifeMarkErrorText))
+                }
+                else -> {
+                    draft { it.copy(saving = false) }
+                    notice("No se pudo guardar.")
+                }
+            }
+        }
     }
 
     /** `BORRAR`: el primer toque pide confirmación, el segundo borra. */

@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -69,12 +70,13 @@ internal fun LifeView(life: LifeUi, onSetBirthDate: () -> Unit, actions: LifeMar
             PrimaryButton("PONER FECHA", onClick = onSetBirthDate)
             return@Column
         }
-        LifeCanvas(life, actions.onSelectWeek)
+        LifeCanvas(life, actions.onSelectWeek, actions.onSelectCurrent)
         Spacer(Modifier.height(Spacing.l))
         Text(life.summary, style = monoStyle(12), color = IsitekiColors.White)
         Spacer(Modifier.height(Spacing.xs))
         Text(life.line, style = body, color = IsitekiColors.Secondary)
         LifeSelection(life, actions)
+        LifeOutsideMarks(life, actions)
     }
     life.editor?.let { LifeMarkEditor(it, actions) }
 }
@@ -97,7 +99,7 @@ private fun rememberPulse(): State<Float> {
  * del pulso solo repinta esos dos trazos y el halo. Sin un composable por semana.
  */
 @Composable
-private fun LifeCanvas(life: LifeUi, onSelectWeek: (Int) -> Unit) {
+private fun LifeCanvas(life: LifeUi, onSelectWeek: (Int) -> Unit, onSelectCurrent: () -> Unit) {
     val rows = (life.total + WEEKS_PER_ROW - 1) / WEEKS_PER_ROW
     val pulse = rememberPulse()
     val measurer = rememberTextMeasurer()
@@ -109,7 +111,14 @@ private fun LifeCanvas(life: LifeUi, onSelectWeek: (Int) -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .height(height)
-                .semantics { contentDescription = life.summary }
+                .semantics {
+                    contentDescription = life.summary
+                    // Sin tocar coordenadas: elegir la semana actual abre sus marcas y MARCAR FECHA.
+                    onClick(label = "Elegir esta semana") {
+                        onSelectCurrent()
+                        true
+                    }
+                }
                 .pointerInput(life.total, cell) {
                     val geometry = LifeGeometry(AgeLabelWidth.toPx(), cell.toPx(), WeekGap.toPx())
                     detectTapGestures { offset -> geometry.weekAt(offset)?.takeIf { it < life.total }?.let(onSelectWeek) }
@@ -122,6 +131,7 @@ private fun LifeCanvas(life: LifeUi, onSelectWeek: (Int) -> Unit) {
                     val stroke = 1.dp.toPx()
                     val marked = Path().apply { life.marked.forEach { addRect(geometry.rect(it).deflate(stroke / 2)) } }
                     val markedFill = geometry.path(life.marked.filter { it != life.current })
+                    val currentMarked = life.current in life.marked
                     val labels = (LABEL_EVERY until rows step LABEL_EVERY).map { it to measurer.measure("$it", labelStyle) }
                     val current = life.current?.let { geometry.rect(it) }
                     val selected = life.selected?.let { geometry.rect(it).inflate(WeekGap.toPx()) }
@@ -132,7 +142,7 @@ private fun LifeCanvas(life: LifeUi, onSelectWeek: (Int) -> Unit) {
                         drawPath(markedFill, IsitekiColors.Black)
                         drawPath(marked, IsitekiColors.White, style = Stroke(stroke))
                         labels.forEach { (age, text) -> drawText(text, topLeft = Offset(0f, geometry.y(age) - text.size.height / 4f)) }
-                        current?.let { drawCurrentWeek(it, halo, pulse.value) }
+                        current?.let { drawCurrentWeek(it, halo, pulse.value, if (currentMarked) stroke else null) }
                         selected?.let { drawRect(IsitekiColors.Glow, it.topLeft, it.size, style = Stroke(stroke)) }
                     }
                 },
@@ -140,11 +150,20 @@ private fun LifeCanvas(life: LifeUi, onSelectWeek: (Int) -> Unit) {
     }
 }
 
-/** Semana actual: blanca, con un halo `Glow` de [halo] px cuya opacidad sigue al pulso. */
-private fun DrawScope.drawCurrentWeek(week: Rect, halo: Float, pulse: Float) {
+/**
+ * Semana actual: blanca, con un halo `Glow` de [halo] px cuya opacidad sigue al pulso. Si está
+ * marcada ([markStroke]), hueca con su contorno blanco: no se confunde con una sin marcar (Codex 8.2, hallazgo 9).
+ */
+private fun DrawScope.drawCurrentWeek(week: Rect, halo: Float, pulse: Float, markStroke: Float?) {
     val glow = IsitekiColors.Glow.copy(alpha = IsitekiColors.Glow.alpha * pulse)
     drawRect(glow, week.topLeft - Offset(halo, halo), Size(week.width + 2 * halo, week.height + 2 * halo))
-    drawRect(IsitekiColors.White, week.topLeft, week.size)
+    if (markStroke == null) {
+        drawRect(IsitekiColors.White, week.topLeft, week.size)
+    } else {
+        drawRect(IsitekiColors.Black, week.topLeft, week.size)
+        val inner = week.deflate(markStroke / 2)
+        drawRect(IsitekiColors.White, inner.topLeft, inner.size, style = Stroke(markStroke))
+    }
 }
 
 /** Dónde cae cada semana (índice 0) en píxeles: filas de 52 tras la columna de edades. */

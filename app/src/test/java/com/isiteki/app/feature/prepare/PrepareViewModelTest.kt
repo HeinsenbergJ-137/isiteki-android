@@ -292,4 +292,31 @@ class PrepareViewModelTest {
         advanceUntilIdle()
         assertThat(repos.monthPlan.observePlans().first().single { it.month == jan }.leadHabitId).isEqualTo(train)
     }
+
+    @Test
+    fun `Codex 8_2 hallazgo 4 - al reabrir, SALTAR conserva la reflexion guardada y vaciarla la borra`() = runTest(dispatcher) {
+        onboard()
+        val first = prepare()
+        first.setReflection(ReflectionField.FOCUS, 7)
+        first.finishReflection()
+        first.done()
+        advanceUntilIdle()
+
+        val skip = prepare()
+        assertThat(skip.state.value.reflection?.values?.get(ReflectionField.FOCUS)).isEqualTo(7)
+        skip.skipReflection()
+        assertThat(skip.state.value.reflection?.summary).isEqualTo("[FOCO 7 · ENERGÍA — · AVANCE —]")
+        skip.done()
+        advanceUntilIdle()
+        assertThat(repos.monthPlan.observePlans().first().single { it.month == YearMonth(2026, 12) }.reflection)
+            .isEqualTo(MonthReflection(focus = 7))
+
+        val clear = prepare()
+        clear.setReflection(ReflectionField.FOCUS, 7)
+        clear.finishReflection()
+        assertThat(clear.state.value.reflection?.summary).isEqualTo("Sin reflexión.")
+        clear.done()
+        advanceUntilIdle()
+        assertThat(repos.monthPlan.observePlans().first().single { it.month == YearMonth(2026, 12) }.reflection).isNull()
+    }
 }

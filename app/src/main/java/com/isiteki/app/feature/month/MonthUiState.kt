@@ -95,6 +95,8 @@ data class LifeMarkEditorUi(
     val error: String? = null,
     val canSave: Boolean = false,
     val confirmDelete: Boolean = false,
+    /** Guardando: el borrador sigue abierto hasta que Room responde (Codex 8.2, hallazgo 7). */
+    val saving: Boolean = false,
 )
 
 /** VIDA: [summary] y [line] solo con fecha de nacimiento ([hasBirth]). */
@@ -118,6 +120,11 @@ data class LifeUi(
     /** Quedan huecos (menos de 100 marcas): `MARCAR FECHA` activo. */
     val canMark: Boolean = true,
     val editor: LifeMarkEditorUi? = null,
+    /**
+     * Marcas que quedaron fuera de la cuadrícula (se acortó el horizonte o cambió el nacimiento): se
+     * listan aparte para moverlas o borrarlas, y siguen contando para el tope (Codex 8.2, hallazgo 5).
+     */
+    val outsideMarks: List<LifeMarkUi> = emptyList(),
 )
 
 data class MonthUiState(
@@ -185,4 +192,7 @@ internal data class MarkDraft(
     val label: String,
     val pickingDate: Boolean = false,
     val confirmDelete: Boolean = false,
+    val saving: Boolean = false,
+    /** Por qué no se guardó la última vez (p. ej., otra marca ocupó la plaza 100). */
+    val writeError: String? = null,
 )

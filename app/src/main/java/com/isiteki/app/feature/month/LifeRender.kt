@@ -37,6 +37,9 @@ internal fun lifeUi(s: MonthSources, t: MonthTransient): LifeUi {
         selectedTitle = selected?.let { "SEMANA ${formatThousands(it + 1)} · ${formatNumericDate(lifeWeekFirstDay(birth, it))}" }.orEmpty(),
         selectedMarks = selected?.let { byWeek[it] }.orEmpty().map { LifeMarkUi(it.id, "[${formatNumericDate(it.date)} · ${it.label}]") },
         canMark = s.lifeMarks.size < LIFE_MARKS_MAX,
+        outsideMarks = s.lifeMarks.filter { it.date !in birth..lifeHorizonEnd(birth, profile.lifeHorizonYears) }
+            .sortedBy { it.date }
+            .map { LifeMarkUi(it.id, "[${formatNumericDate(it.date)} · ${it.label}]") },
         editor = draft?.let {
             val others = s.lifeMarks.count { m -> m.id != it.id }
             val errors = validateLifeMark(it.date, it.label, birth, profile.lifeHorizonYears, others)
@@ -48,9 +51,12 @@ internal fun lifeUi(s: MonthSources, t: MonthTransient): LifeUi {
                 minDate = birth,
                 maxDate = lifeHorizonEnd(birth, profile.lifeHorizonYears),
                 pickingDate = it.pickingDate,
-                error = errors.minByOrNull { e -> e.ordinal }?.takeIf { e -> e != LifeMarkError.EMPTY_LABEL }?.let(::lifeMarkErrorText),
-                canSave = errors.isEmpty(),
+                error =
+                    it.writeError
+                        ?: errors.minByOrNull { e -> e.ordinal }?.takeIf { e -> e != LifeMarkError.EMPTY_LABEL }?.let(::lifeMarkErrorText),
+                canSave = errors.isEmpty() && !it.saving,
                 confirmDelete = it.confirmDelete,
+                saving = it.saving,
             )
         },
     )

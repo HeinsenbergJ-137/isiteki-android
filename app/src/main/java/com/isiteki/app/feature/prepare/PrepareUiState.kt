@@ -9,6 +9,7 @@ import com.isiteki.app.domain.rules.MonthPrepError
 import com.isiteki.app.domain.rules.habitDetailText
 import com.isiteki.app.domain.rules.isPrepCrowded
 import com.isiteki.app.domain.rules.prepCounterText
+import com.isiteki.app.domain.rules.prepLeadCandidates
 import com.isiteki.app.domain.rules.reflectionLine
 import com.isiteki.app.domain.rules.validateMonthPrep
 import com.isiteki.app.ui.components.EditorUi
@@ -87,6 +88,8 @@ internal data class PrepareForm(
     val suggestion: String?,
     /** Mes que se cierra y recibe la reflexión (`reflectionMonth`), o `null`. */
     val closing: YearMonth? = null,
+    /** Reflexión ya guardada al abrir: la que queda si se salta el paso. */
+    val openedReflection: MonthReflection? = null,
 )
 
 /** Estado efímero: el formulario (o `null` si hoy no toca) y lo que pasa encima. */
@@ -127,9 +130,12 @@ internal fun prepareUiState(m: PrepareModel): PrepareUiState {
         error = m.writeError ?: live,
         editor = m.editor,
         finished = m.finished,
-        reflection = form.closing?.let { reflectionUi(it, prep.reflection) },
+        // Sin tocar (o con `SALTAR`) queda la guardada: es la que se enseña.
+        reflection = form.closing?.let { reflectionUi(it, prep.reflection ?: form.openedReflection) },
         reflectionStep = m.reflectionStep && form.closing != null,
-        leadOptions = prep.habits.filter { it.keep }.map { LeadOptionUi(it.habitId, it.draft.name, it.habitId == prep.lead) },
+        leadOptions = prepLeadCandidates(prep, form.existing, form.today).let { ids ->
+            prep.habits.filter { it.habitId in ids }.map { LeadOptionUi(it.habitId, it.draft.name, it.habitId == prep.lead) }
+        },
     )
 }
 

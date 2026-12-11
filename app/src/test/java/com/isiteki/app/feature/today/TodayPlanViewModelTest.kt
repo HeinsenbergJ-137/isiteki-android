@@ -191,4 +191,14 @@ class TodayPlanViewModelTest {
         repos.monthPlan.setLead(YearMonth(2026, 12), null)
         assertThat(vm.state.value.habits.none { it.lead }).isTrue()
     }
+
+    @Test
+    fun `Codex 8_2 hallazgo 10 - el protagonista quitado de hoy conserva su marca en Quitados de hoy`() = runTest(dispatcher) {
+        val (train, _) = seed()
+        val vm = today()
+        collect(vm.state)
+        repos.monthPlan.setLead(YearMonth(2026, 12), train)
+        repos.plan.save(DayPlan(train, dec(9), skipped = true))
+        assertThat(vm.state.value.skipped.single().let { it.id to it.lead }).isEqualTo(train to true)
+    }
 }

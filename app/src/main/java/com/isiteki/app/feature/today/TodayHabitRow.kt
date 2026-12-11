@@ -235,8 +235,8 @@ private fun FloatingBadge(text: String, id: Long, modifier: Modifier = Modifier)
     )
 }
 
-/** Protagonista del mes (D-039): borde blanco de 2 dp a la izquierda de la fila, sin texto. */
-private fun Modifier.leadBorder(show: Boolean): Modifier = if (!show) {
+/** Protagonista del mes (D-039): borde blanco de 2 dp a la izquierda de la fila, sin texto. También en «Quitados de hoy». */
+internal fun Modifier.leadBorder(show: Boolean): Modifier = if (!show) {
     this
 } else {
     drawBehind { drawRect(IsitekiColors.White, size = Size(2.dp.toPx(), size.height)) }

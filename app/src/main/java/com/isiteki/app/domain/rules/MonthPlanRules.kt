@@ -88,11 +88,24 @@ data class MonthPrep(
     val habits: List<MonthHabitChoice>,
     val added: List<HabitDraft> = emptyList(),
     val openedPreparedAt: Long? = null,
-    /** Reflexión del mes que se cierra ([reflectionMonth]); `null` o vacía con `SALTAR` (D-039). */
+    /**
+     * Reflexión del mes que se cierra ([reflectionMonth], D-039). `null` (`SALTAR`): no se toca la
+     * guardada. Una vacía (todo desmarcado y `SIGUIENTE`) la borra (Codex 8.2, hallazgo 4).
+     */
     val reflection: MonthReflection? = null,
-    /** Hábito protagonista de [month] (D-039): uno de [habits] que sigue, o `null`. */
+    /** Mes que se cerraba al abrir el formulario: reconoce un reintento ya pasado el día 1 (Codex 8.2, hallazgo 2). */
+    val closing: YearMonth? = null,
+    /** Hábito protagonista de [month] (D-039): uno de [prepLeadCandidates], o `null`. */
     val lead: String? = null,
-)
+    /**
+     * Protagonista al abrir el formulario. Si [lead] sigue igual, `LISTO` conserva el vigente (pudo
+     * cambiarse en Mes mientras tanto); si los dos cambiaron a valores distintos, `STALE` (Codex 8.2, hallazgo 1).
+     */
+    val openedLead: String? = null,
+) {
+    /** El usuario cambió el protagonista en este formulario. */
+    val leadChanged: Boolean get() = lead != openedLead
+}
 
 enum class MonthPrepError {
     /** Hoy no toca preparar ese mes ([prepareTarget]): p. ej., un formulario del 7 guardado el 8. */
@@ -176,7 +189,20 @@ fun validateMonthPrep(
     val reflection = prep.reflection?.takeUnless { it.isEmpty }
     if (reflection != null && !isValidReflection(reflection)) add(MonthPrepError.REFLECTION_OUT_OF_RANGE)
     if (reflection != null && reflectionMonth(prep.month, today) == null) add(MonthPrepError.REFLECTION_NOT_ALLOWED)
-    if (prep.lead != null && prep.habits.none { it.habitId == prep.lead && it.keep }) add(MonthPrepError.UNKNOWN_LEAD)
+    if (prep.leadChanged && prep.lead != null && prep.lead !in prepLeadCandidates(prep, existing, today)) add(MonthPrepError.UNKNOWN_LEAD)
+}
+
+/**
+ * Hábitos que se pueden elegir protagonista en [prep]: los que siguen y existen algún día de su mes
+ * ([canLead]) tal como los deja el formulario (`SIGUE` deshace un archivo que aún no vale). Una alta
+ * posterior a todo el mes no vale (Codex 8.2, hallazgo 3).
+ */
+fun prepLeadCandidates(prep: MonthPrep, existing: List<HabitWithSchedules>, today: LocalDate): List<String> {
+    val byId = existing.associateBy { it.habit.id }
+    return prep.habits.filter { it.keep }.mapNotNull { choice ->
+        val item = byId[choice.habitId] ?: return@mapNotNull null
+        choice.habitId.takeIf { canLead(item.copy(habit = item.habit.copy(archivedOn = null)), prep.month, today) }
+    }
 }
 
 /** Si el mantra y los objetivos de [month] se pueden tocar en [today]: solo los del mes en curso. */
@@ -197,7 +223,8 @@ fun preparedPlan(current: MonthPlan?, prep: MonthPrep, nowMillis: Long): MonthPl
     preparedAtMillis = nowMillis,
     // La reflexión de este mes se escribe al cerrarlo, no al prepararlo: se conserva la que hubiera.
     reflection = current?.reflection,
-    leadHabitId = prep.lead,
+    // Sin tocarlo en el formulario se conserva el vigente, que pudo elegirse en Mes después de abrirlo.
+    leadHabitId = if (prep.leadChanged) prep.lead else current?.leadHabitId,
 )
 
 /** [current] (o un plan vacío de [month]) con el mantra [mantra] normalizado; `null` lo quita. */
@@ -229,7 +256,7 @@ fun isValidReflection(reflection: MonthReflection?): Boolean =
 fun reflectionMonth(month: YearMonth, today: LocalDate): YearMonth? =
     today.yearMonth.takeIf { prepareTarget(today) == month && month == today.yearMonth.plusMonth() }
 
-/** [current] (o un plan vacío de [month]) con la reflexión [reflection]; una vacía la quita. */
+/** [current] (o un plan vacío de [month]) con la reflexión [reflection]; una vacía (o `null`) la quita. */
 fun planWithReflection(current: MonthPlan?, month: YearMonth, reflection: MonthReflection?): MonthPlan =
     (current ?: MonthPlan(month)).copy(reflection = reflection?.takeUnless { it.isEmpty })
 
