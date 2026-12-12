@@ -34,6 +34,11 @@ class SupabaseAccount(
     /** Sube al salir, al entrar y al perder la sesión: lo que empezó antes no vuelve a guardar nada. */
     private val generation = AtomicLong(0)
 
+    /** Generación, cuenta y credenciales cambian siempre juntas, bajo este cerrojo. */
+    private val lock = Any()
+
+    private data class Credentials(val generation: Long, val token: String?, val expires: Long, val refresh: String?)
+
     override val isConfigured: Boolean get() = config.isConfigured
 
     override fun observe(): Flow<Account?> = account
@@ -57,7 +62,8 @@ class SupabaseAccount(
         val body = JSONObject().put("type", "email").put("email", email).put("token", code).toString()
         val reply = http.request("POST", "/auth/v1/verify", body)
         return when {
-            reply.ok -> if (saveSession(reply.body, generation.incrementAndGet())) AccountResult.OK else AccountResult.FAILED
+            // Entrar es una sesión nueva: lo que estuviera en vuelo con la anterior deja de valer.
+            reply.ok -> if (saveSession(reply.body, expected = null)) AccountResult.OK else AccountResult.FAILED
             reply.code == 0 -> AccountResult.OFFLINE
             reply.code in 400..422 -> AccountResult.INVALID_CODE
             else -> AccountResult.FAILED
@@ -65,31 +71,42 @@ class SupabaseAccount(
     }
 
     override suspend fun signOut() {
-        // Primero se invalida: un refresco o una sincronización en vuelo ya no guarda nada.
-        generation.incrementAndGet()
-        val token = prefs.getString(KEY_ACCESS, null)
-        prefs.edit { clear() }
-        account.value = null
-        lastSync.value = null
+        // Primero se invalida y se olvida, de una vez: un refresco o una sincronización en vuelo ya no guarda nada.
+        val token = synchronized(lock) {
+            generation.incrementAndGet()
+            val token = prefs.getString(KEY_ACCESS, null)
+            prefs.edit { clear() }
+            account.value = null
+            lastSync.value = null
+            token
+        }
         // Cierra solo esta sesión en Supabase (`scope=local`): los otros móviles de la cuenta siguen dentro.
         if (token != null && isConfigured) http.request("POST", "/auth/v1/logout?scope=local", "{}", token)
     }
 
     override suspend fun accessToken(): String? = refreshing.withLock {
-        val started = generation.get()
-        val token = prefs.getString(KEY_ACCESS, null) ?: return null
-        if (prefs.getLong(KEY_EXPIRES, 0L) - REFRESH_MARGIN_MS > dates.nowMillis()) return token
-        val refresh = prefs.getString(KEY_REFRESH, null) ?: return null
+        val (started, token, expires, refresh) = synchronized(lock) {
+            Credentials(
+                generation.get(),
+                prefs.getString(KEY_ACCESS, null),
+                prefs.getLong(KEY_EXPIRES, 0L),
+                prefs.getString(KEY_REFRESH, null),
+            )
+        }
+        if (token == null) return null
+        if (expires - REFRESH_MARGIN_MS > dates.nowMillis()) return token
+        if (refresh == null) return null
         val reply = http.request("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
-        // Se salió o se entró con otra cuenta mientras renovaba: la respuesta ya no es de nadie.
-        if (generation.get() != started) return null
         when {
-            reply.ok && saveSession(reply.body, started) -> prefs.getString(KEY_ACCESS, null)
+            // Si se salió o se entró con otra cuenta mientras renovaba, saveSession no guarda nada.
+            reply.ok -> if (saveSession(reply.body, expected = started)) synchronized(lock) { prefs.getString(KEY_ACCESS, null) } else null
             // El refresco ya no vale (sesión cerrada en otro sitio): hay que volver a entrar.
-            reply.code in 400..401 -> {
-                generation.incrementAndGet()
-                prefs.edit { remove(KEY_ACCESS).remove(KEY_REFRESH) }
-                account.value = null
+            reply.code in 400..401 -> synchronized(lock) {
+                if (generation.get() == started) {
+                    generation.incrementAndGet()
+                    prefs.edit { remove(KEY_ACCESS).remove(KEY_REFRESH) }
+                    account.value = null
+                }
                 null
             }
             else -> null
@@ -97,50 +114,64 @@ class SupabaseAccount(
     }
 
     override suspend fun session(): SessionResult {
-        val started = generation.get()
-        val user = account.value ?: return SessionResult.SignedOut
-        val token = accessToken()
-        return when {
-            generation.get() != started || account.value?.userId != user.userId -> SessionResult.SignedOut
-            token == null -> if (account.value == null) SessionResult.SignedOut else SessionResult.Offline
-            else -> SessionResult.Ok(Session(user.userId, token, started))
+        // Renueva si hace falta; después, usuario, token y generación se leen de una vez.
+        val fresh = accessToken()
+        return synchronized(lock) {
+            val user = account.value
+            val token = prefs.getString(KEY_ACCESS, null)
+            when {
+                user == null || prefs.getString(KEY_USER, null) != user.userId -> SessionResult.SignedOut
+                fresh == null || token == null -> SessionResult.Offline
+                else -> SessionResult.Ok(Session(user.userId, token, generation.get()))
+            }
         }
     }
 
-    override fun isCurrent(generation: Long): Boolean = this.generation.get() == generation && account.value != null
+    override fun isCurrent(generation: Long): Boolean = synchronized(lock) { this.generation.get() == generation && account.value != null }
 
     override fun tokenRejected() {
-        prefs.edit { putLong(KEY_EXPIRES, 0L) }
+        synchronized(lock) { prefs.edit { putLong(KEY_EXPIRES, 0L) } }
     }
 
     override suspend fun syncCursor(): Long = prefs.getLong(KEY_CURSOR, 0L)
 
-    override suspend fun setSyncCursor(revision: Long, atMillis: Long) {
-        prefs.edit { putLong(KEY_CURSOR, revision).putLong(KEY_LAST_SYNC, atMillis) }
-        lastSync.value = atMillis
+    override suspend fun setSyncCursor(revision: Long, atMillis: Long?) {
+        synchronized(lock) {
+            prefs.edit {
+                putLong(KEY_CURSOR, revision)
+                if (atMillis != null) putLong(KEY_LAST_SYNC, atMillis)
+            }
+            if (atMillis != null) lastSync.value = atMillis
+        }
     }
 
     override fun observeLastSync(): Flow<Long?> = lastSync
 
-    /** Guarda la sesión de [json] si la generación sigue siendo [expected]. */
-    private fun saveSession(json: String, expected: Long): Boolean = runCatching {
-        if (generation.get() != expected) return false
+    /**
+     * Guarda la sesión de [json] junto con la cuenta, de una vez. Con [expected] (un refresco), solo si
+     * la generación sigue siendo esa; sin él (entrar), abre una generación nueva.
+     */
+    private fun saveSession(json: String, expected: Long?): Boolean = runCatching {
         val o = JSONObject(json)
         val user = o.getJSONObject("user")
         val expiresIn = o.optLong("expires_in", DEFAULT_EXPIRES_S)
         val userId = user.getString("id")
         val email = user.optString("email")
-        // Otra cuenta en este móvil: el cursor de la anterior no sirve.
-        val previous = prefs.getString(KEY_USER, null)
-        prefs.edit {
-            if (previous != null && previous != userId) remove(KEY_CURSOR).remove(KEY_LAST_SYNC)
-            putString(KEY_ACCESS, o.getString("access_token"))
-            putString(KEY_REFRESH, o.getString("refresh_token"))
-            putLong(KEY_EXPIRES, dates.nowMillis() + expiresIn * 1000)
-            putString(KEY_USER, userId)
-            putString(KEY_EMAIL, email)
+        synchronized(lock) {
+            if (expected != null && generation.get() != expected) return false
+            if (expected == null) generation.incrementAndGet()
+            // Otra cuenta en este móvil: el cursor de la anterior no sirve.
+            val previous = prefs.getString(KEY_USER, null)
+            prefs.edit {
+                if (previous != null && previous != userId) remove(KEY_CURSOR).remove(KEY_LAST_SYNC)
+                putString(KEY_ACCESS, o.getString("access_token"))
+                putString(KEY_REFRESH, o.getString("refresh_token"))
+                putLong(KEY_EXPIRES, dates.nowMillis() + expiresIn * 1000)
+                putString(KEY_USER, userId)
+                putString(KEY_EMAIL, email)
+            }
+            account.value = Account(userId, email)
         }
-        account.value = Account(userId, email)
         true
     }.getOrDefault(false)
 

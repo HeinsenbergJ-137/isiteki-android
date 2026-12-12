@@ -26,7 +26,16 @@ class SyncTasksTest {
         val db = FakeDatabase()
         val dates = FakeDateProvider(dec(10))
         val repos = db.repositories(dates)
-        val sync = SyncTasks(account, RoomTaskSyncLocal(db.profileDao, db.taskDao, db.tx, dates), cloud.store, dates) { enabled && active }
+        val sync = SyncTasks(account, RoomTaskSyncLocal(db.profileDao, db.taskDao, db.tx, dates), cloud.store, dates) {
+            if (enabled &&
+                active
+            ) {
+                epoch
+            } else {
+                null
+            }
+        }
+        var epoch = 0L
         var active = true
 
         suspend fun setUp() = apply {
@@ -170,7 +179,8 @@ class SyncTasksTest {
     fun `pasar al modo prueba a mitad de la pasada corta la escritura`() = runTest {
         val a = Phone().setUp()
         cloud.write("u1", remote("t-u1", "De la nube"))
-        cloud.beforePull = { a.active = false }
+        // Real → prueba → real mientras bajaba: es otra época, aunque el modo vuelva a ser el mismo.
+        cloud.beforePull = { a.epoch++ }
         assertThat(a.sync.run()).isEqualTo(SyncResult.DISABLED)
         cloud.beforePull = {}
         assertThat(a.tasks()).isEmpty()
@@ -210,9 +220,11 @@ class SyncTasksTest {
         assertThat(cloud.all("u1").map { it.title }).containsExactly("Normal", "Desde el asistente")
         assertThat(a.tasks().map { it.title }).contains("Desde el asistente")
         assertThat(a.db.tasks.value.getValue(bad.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
-        // Un fallo pasajero del lote entero tampoco pierde nada.
+        // Un fallo de la nube (5xx) no se reintenta fila a fila ni pierde nada: se corta y sube después.
         cloud.refused.clear()
         cloud.failNextBatches = 1
+        assertThat(a.sync.run()).isEqualTo(SyncResult.FAILED)
+        assertThat(cloud.all("u1").map { it.title }).doesNotContain("No cabe")
         assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
         assertThat(cloud.all("u1").map { it.title }).contains("No cabe")
     }
@@ -225,6 +237,34 @@ class SyncTasksTest {
         assertThat(a.repos.task.setDone("t-futura", true)).isInstanceOf(TaskResult.Ok::class.java)
         assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
         assertThat(cloud.all("u1").single().completedOn).isEqualTo(dec(10))
+    }
+
+    @Test
+    fun `un 401 renueva el token una vez y reintenta`() = runTest {
+        val a = Phone().setUp()
+        a.repos.task.add("Pagar luz", null, null)
+        cloud.unauthorizedOnce = true
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(a.account.rejectedTokens).isEqualTo(1)
+        assertThat(cloud.all("u1").map { it.title }).containsExactly("Pagar luz")
+    }
+
+    @Test
+    fun `una rechazada que la nube no devuelve sigue pendiente y no se da por sincronizado`() = runTest {
+        val a = Phone().setUp()
+        val b = Phone().setUp()
+        val task = (a.repos.task.add("Pagar el gas", null, null) as TaskResult.Ok).task
+        a.sync.run()
+        b.sync.run()
+        b.tick(5_000)
+        b.repos.task.update(task.id, "Pagar el gas (B)", null, null)
+        b.sync.run()
+        a.tick(1_000)
+        a.repos.task.update(task.id, "Pagar el gas (A)", null, null)
+        val before = a.account.lastSync.value
+        cloud.hiddenFromFetch += task.id
+        assertThat(a.sync.run()).isEqualTo(SyncResult.FAILED)
+        assertThat(a.account.lastSync.value).isEqualTo(before)
     }
 
     private fun remote(id: String, title: String) = RemoteTask(

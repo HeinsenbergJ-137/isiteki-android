@@ -262,7 +262,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             RoomTaskSyncLocal(database.profileDao(), database.taskDao(), tx, dateProvider),
             SupabaseTaskStore(SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)),
             dateProvider,
-            active = { mode == DataMode.REAL && (appContext as? IsitekiApp)?.isActive(this) == true },
+            activeEpoch = { if (mode == DataMode.REAL) (appContext as? IsitekiApp)?.epochOf(this) else null },
         )
     }
 

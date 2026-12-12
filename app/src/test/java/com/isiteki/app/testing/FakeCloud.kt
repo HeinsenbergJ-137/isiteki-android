@@ -32,6 +32,12 @@ class FakeCloud {
     /** Ids que la nube no admite nunca (como un título que no cabe en la tabla). */
     val refused = mutableSetOf<String>()
 
+    /** La próxima subida responde 401 (token que la nube ya no admite antes de su caducidad). */
+    var unauthorizedOnce = false
+
+    /** Ids que `fetch` no devuelve aunque existan (respuesta incompleta). */
+    val hiddenFromFetch = mutableSetOf<String>()
+
     /** Se llama antes de cada `pull`: para cambiar de cuenta o de modo a mitad de una pasada. */
     var beforePull: () -> Unit = {}
 
@@ -56,13 +62,20 @@ class FakeCloud {
     val store = object : RemoteTaskStore {
         override suspend fun push(token: String, rows: List<RemoteTask>): Remote<List<RemoteTask>> {
             if (offline) return Remote.Offline
+            if (unauthorizedOnce) {
+                unauthorizedOnce = false
+                return Remote.Unauthorized
+            }
             if (failNextBatches > 0) {
                 failNextBatches--
-                return Remote.Failed("HTTP 500")
+                return Remote.Failed("HTTP 500", 500)
             }
             // Como PostgREST: una fila que no cabe tumba el lote entero.
-            if (rows.any { it.id in refused }) return Remote.Failed("HTTP 400")
-            return runCatching { rows.mapNotNull { upsert(token, it) } }.fold({ Remote.Ok(it) }, { Remote.Failed(it.message.orEmpty()) })
+            if (rows.any { it.id in refused }) return Remote.Failed("HTTP 400", 400)
+            // RLS rechaza la fila de otro dueño con 403, como PostgREST.
+            return runCatching {
+                rows.mapNotNull { upsert(token, it) }
+            }.fold({ Remote.Ok(it) }, { Remote.Failed(it.message.orEmpty(), 403) })
         }
 
         override suspend fun pull(token: String, since: Long, limit: Int): Remote<List<RemoteTask>> {
@@ -73,7 +86,7 @@ class FakeCloud {
 
         override suspend fun fetch(token: String, ids: List<String>): Remote<List<RemoteTask>> {
             if (offline || fetchOffline) return Remote.Offline
-            return Remote.Ok(all(token).filter { it.id in ids })
+            return Remote.Ok(all(token).filter { it.id in ids && it.id !in hiddenFromFetch })
         }
     }
 }
@@ -122,9 +135,9 @@ class FakeAccount(user: String? = "u1", override val isConfigured: Boolean = tru
 
     override suspend fun syncCursor(): Long = cursor
 
-    override suspend fun setSyncCursor(revision: Long, atMillis: Long) {
+    override suspend fun setSyncCursor(revision: Long, atMillis: Long?) {
         cursor = revision
-        lastSync.value = atMillis
+        if (atMillis != null) lastSync.value = atMillis
     }
 
     override fun observeLastSync(): Flow<Long?> = lastSync

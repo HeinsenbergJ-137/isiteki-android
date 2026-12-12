@@ -33,19 +33,27 @@ class SupabaseTaskStore(config: SupabaseConfig) : RemoteTaskStore {
         http.request("GET", "/rest/v1/tasks?select=$COLUMNS&revision=gt.$since&order=revision.asc&limit=$limit", token = token).toRows()
 
     override suspend fun fetch(token: String, ids: List<String>): Remote<List<RemoteTask>> {
-        if (ids.isEmpty()) return Remote.Ok(emptyList())
-        val list = URLEncoder.encode(ids.joinToString(","), "UTF-8")
-        return http.request("GET", "/rest/v1/tasks?select=$COLUMNS&id=in.($list)", token = token).toRows()
+        // En tandas: una URL con cientos de ids puede pasar del límite del servidor (414).
+        val rows = mutableListOf<RemoteTask>()
+        for (chunk in ids.chunked(FETCH_CHUNK)) {
+            val list = URLEncoder.encode(chunk.joinToString(","), "UTF-8")
+            when (val r = http.request("GET", "/rest/v1/tasks?select=$COLUMNS&id=in.($list)", token = token).toRows()) {
+                is Remote.Ok -> rows += r.value
+                else -> return r
+            }
+        }
+        return Remote.Ok(rows)
     }
 
     private fun HttpReply.toRows(): Remote<List<RemoteTask>> = when {
         ok -> runCatching { parse(body) }.fold({ Remote.Ok(it) }, { Remote.Failed(it.message.orEmpty()) })
         code == 0 -> Remote.Offline
         code == 401 -> Remote.Unauthorized
-        else -> Remote.Failed("HTTP $code")
+        else -> Remote.Failed("HTTP $code", code)
     }
 
     private companion object {
+        const val FETCH_CHUNK = 50
         const val COLUMNS =
             "id,title,created_on,due_date,due_time,completed_on,completed_at,alarm,is_deleted,created_at,updated_at,revision"
     }

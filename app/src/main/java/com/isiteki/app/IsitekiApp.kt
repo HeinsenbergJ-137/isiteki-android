@@ -18,8 +18,11 @@ class IsitekiApp : Application() {
     lateinit var container: AppContainer
         private set
 
-    /** Si [candidate] es el contenedor del modo activo (D-019). */
-    fun isActive(candidate: AppContainer): Boolean = ::container.isInitialized && container === candidate
+    /** Sube cada vez que se elige un modo: real → prueba → real son dos épocas distintas del mismo contenedor. */
+    @Volatile private var epoch = 0L
+
+    /** La época actual si [candidate] es el contenedor del modo activo (D-019); si no, `null`. */
+    fun epochOf(candidate: AppContainer): Long? = if (::container.isInitialized && container === candidate) epoch else null
 
     /** Vigilancia de los avisos (D-029) del contenedor activo; la del otro modo se cancela al cambiar. */
     private var reminders: Job? = null
@@ -59,6 +62,7 @@ class IsitekiApp : Application() {
      * reprogramación cancela sus alarmas (los ids programados son comunes a los dos modos, D-019).
      */
     private fun select(mode: DataMode) {
+        epoch++
         container = containers.getOrPut(mode) {
             AppContainer(this, mode).also { created -> Features.forEach { it.onAppStart(created) } }
         }

@@ -21,16 +21,17 @@ enum class SyncResult { OK, NOT_SIGNED_IN, NO_PROFILE, OTHER_ACCOUNT, OFFLINE, F
  * Sincroniza las tareas con la nube (D-044): sube lo pendiente, baja lo que cambió desde el último
  * cursor y lo mezcla con `mergeRemote`. Una a la vez.
  *
- * Toda la pasada trabaja con una sola [Session] (usuario y token del mismo instante): si entretanto
- * se sale, se entra con otra cuenta o se cambia de modo ([active] pasa a `false`), no escribe nada
- * más en el móvil. Solo con los datos reales: en el modo prueba (D-019) [active] es `false`.
+ * Toda la pasada trabaja con una sola [Session] (usuario y token del mismo instante) y con la época
+ * del modo activo del inicio ([activeEpoch]): si entretanto se sale, se entra con otra cuenta o se
+ * cambia de modo (aunque se vuelva al mismo), no sube ni escribe nada más. Solo con los datos
+ * reales: en el modo prueba (D-019) [activeEpoch] es `null`.
  */
 class SyncTasks(
     private val account: AccountRepository,
     private val local: TaskSyncLocal,
     private val remote: RemoteTaskStore,
     private val dates: DateProvider,
-    private val active: () -> Boolean = { true },
+    private val activeEpoch: () -> Long? = { 0L },
 ) {
     private val mutex = Mutex()
 
@@ -38,7 +39,8 @@ class SyncTasks(
     private class Stop(val result: SyncResult) : Exception()
 
     suspend fun run(): SyncResult = mutex.withLock {
-        if (!active() || !account.isConfigured) return SyncResult.DISABLED
+        val epoch = activeEpoch()
+        if (epoch == null || !account.isConfigured) return SyncResult.DISABLED
         // Un 401 antes de la caducidad calculada: se renueva el token una vez y se reintenta.
         repeat(2) { attempt ->
             val session = when (val s = account.session()) {
@@ -47,7 +49,7 @@ class SyncTasks(
                 SessionResult.Offline -> return SyncResult.OFFLINE
             }
             try {
-                return pass(session)
+                return pass(Pass(session, epoch))
             } catch (stop: Stop) {
                 if (stop.result != SyncResult.NOT_SIGNED_IN || attempt == 1 || !account.isCurrent(session.generation)) return stop.result
                 account.tokenRejected()
@@ -56,76 +58,107 @@ class SyncTasks(
         SyncResult.NOT_SIGNED_IN
     }
 
-    private suspend fun pass(session: Session): SyncResult {
-        guard(session)
-        when (local.link(session.userId)) {
+    /** La sesión y la época del modo con las que empezó una pasada. */
+    private class Pass(val session: Session, val epoch: Long) {
+        val token get() = session.token
+    }
+
+    private suspend fun pass(p: Pass): SyncResult {
+        guard(p)
+        when (local.link(p.session.userId)) {
             LinkResult.NO_PROFILE -> return SyncResult.NO_PROFILE
             LinkResult.OTHER_ACCOUNT -> return SyncResult.OTHER_ACCOUNT
             LinkResult.OK -> Unit
         }
-        val pushed = push(session)
-        pull(session)
-        // Alguna tarea no se pudo subir (sigue pendiente): el resto sí, y se dice.
-        return if (pushed) SyncResult.OK else SyncResult.FAILED
+        val pushed = push(p)
+        val cursor = pull(p)
+        // Alguna tarea no se pudo subir (sigue pendiente): el resto sí, y se dice. La hora de
+        // «Sincronizado» solo se guarda cuando todo subió y bajó.
+        if (!pushed) return SyncResult.FAILED
+        guard(p)
+        account.setSyncCursor(cursor, dates.nowMillis())
+        return SyncResult.OK
     }
 
     /** Sube lo pendiente. `false` si alguna fila se quedó sin subir. */
-    private suspend fun push(session: Session): Boolean {
+    private suspend fun push(p: Pass): Boolean {
+        guard(p)
         val pending = local.pending()
         if (pending.isEmpty()) return true
+        guard(p)
         val failed = mutableSetOf<String>()
-        val accepted = when (val r = remote.push(session.token, pending)) {
+        val accepted = when (val r = remote.push(p.token, pending)) {
             is Remote.Ok -> r.value
-            // La nube rechazó el lote entero (una fila que no admite): se sube una a una para que
-            // esa fila no frene a las demás. Se queda pendiente y se reintenta en la próxima.
-            is Remote.Failed -> pending.flatMap { row ->
-                when (val one = remote.push(session.token, listOf(row))) {
-                    is Remote.Ok -> one.value
-                    is Remote.Failed -> emptyList<RemoteTask>().also { failed += row.id }
-                    else -> throw Stop(failure(one))
+            // La nube no admitió el lote por una fila (4xx): se sube una a una para que esa fila no
+            // frene a las demás. Se queda pendiente y se reintenta en la próxima. Un 429 o un 5xx
+            // (la nube con problemas) no multiplica peticiones: se corta y se reintenta después.
+            is Remote.Failed -> if (rowProblem(r)) {
+                pending.flatMap { row ->
+                    guard(p)
+                    when (val one = remote.push(p.token, listOf(row))) {
+                        is Remote.Ok -> one.value
+                        is Remote.Failed -> if (rowProblem(one)) {
+                            emptyList<RemoteTask>().also {
+                                failed += row.id
+                            }
+                        } else {
+                            throw Stop(failure(one))
+                        }
+                        else -> throw Stop(failure(one))
+                    }
                 }
+            } else {
+                throw Stop(failure(r))
             }
             else -> throw Stop(failure(r))
         }
-        guard(session)
+        guard(p)
         local.markSynced(pending, accepted)
         // La nube rechazó las que tenía más nuevas (o borradas): se bajan tal como están allí y,
         // hasta entonces, siguen pendientes.
         val acceptedIds = accepted.map { it.id }.toSet()
         val rejected = pending.filter { it.id !in acceptedIds && it.id !in failed }
         if (rejected.isNotEmpty()) {
-            val rows = when (val r = remote.fetch(session.token, rejected.map { it.id })) {
+            val rows = when (val r = remote.fetch(p.token, rejected.map { it.id })) {
                 is Remote.Ok -> r.value
                 else -> throw Stop(failure(r))
             }
-            guard(session)
+            guard(p)
             local.resolveRejected(rejected, rows)
+            // Una rechazada que la nube no devolvió sigue pendiente: la pasada no se da por completa.
+            failed += rejected.map { it.id } - rows.map { it.id }.toSet()
         }
         return failed.isEmpty()
     }
 
-    /** Baja por páginas; cada página aplicada guarda su cursor, así una pasada cortada sigue desde ahí. */
-    private suspend fun pull(session: Session) {
+    /**
+     * Baja por páginas; cada página aplicada guarda su cursor (sin la hora de «Sincronizado»), así una
+     * pasada cortada sigue desde ahí. Devuelve el cursor final.
+     */
+    private suspend fun pull(p: Pass): Long {
         var since = account.syncCursor()
         while (true) {
-            val page = when (val r = remote.pull(session.token, since, SYNC_PAGE_SIZE)) {
+            val page = when (val r = remote.pull(p.token, since, SYNC_PAGE_SIZE)) {
                 is Remote.Ok -> r.value
                 else -> throw Stop(failure(r))
             }
-            guard(session)
+            guard(p)
             local.applyRemote(page)
             since = nextCursor(since, page)
-            guard(session)
-            account.setSyncCursor(since, dates.nowMillis())
-            if (page.size < SYNC_PAGE_SIZE) break
+            guard(p)
+            account.setSyncCursor(since)
+            if (page.size < SYNC_PAGE_SIZE) return since
         }
     }
 
     /** Corta si la sesión o el modo ya no son los del inicio de la pasada. */
-    private fun guard(session: Session) {
-        if (!active()) throw Stop(SyncResult.DISABLED)
-        if (!account.isCurrent(session.generation)) throw Stop(SyncResult.NOT_SIGNED_IN)
+    private fun guard(p: Pass) {
+        if (activeEpoch() != p.epoch) throw Stop(SyncResult.DISABLED)
+        if (!account.isCurrent(p.session.generation)) throw Stop(SyncResult.NOT_SIGNED_IN)
     }
+
+    /** Un rechazo por la fila (4xx de datos), no por la sesión ni por la nube saturada o caída. */
+    private fun rowProblem(r: Remote.Failed): Boolean = r.code in 400..499 && r.code != 401 && r.code != 408 && r.code != 429
 
     private fun failure(r: Remote<*>): SyncResult = when (r) {
         Remote.Offline -> SyncResult.OFFLINE

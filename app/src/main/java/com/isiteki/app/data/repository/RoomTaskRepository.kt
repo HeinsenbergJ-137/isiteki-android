@@ -9,6 +9,8 @@ import com.isiteki.app.domain.model.Task
 import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.repository.TaskResult
 import com.isiteki.app.domain.repository.TaskSchedule
+import com.isiteki.app.domain.rules.TASKS_OPEN_MAX
+import com.isiteki.app.domain.rules.TaskError
 import com.isiteki.app.domain.rules.canReopen
 import com.isiteki.app.domain.rules.nextTaskVersion
 import com.isiteki.app.domain.rules.normalizeLine
@@ -58,7 +60,7 @@ class RoomTaskRepository(
 
     override suspend fun update(
         id: String,
-        title: String,
+        title: String?,
         dueDate: LocalDate?,
         dueTime: LocalTime?,
         seen: TaskSchedule?,
@@ -74,9 +76,12 @@ class RoomTaskRepository(
         val wanted = TaskSchedule(dueDate, dueTime)
         if (moved && wanted != seen) return@inTransaction TaskResult.Stale
         val target = if (moved) row.schedule() else wanted
-        val errors = validateTask(title, target.date, target.time, dates.currentDate(), previousDate = row.dueDate)
+        // Sin título nuevo se queda el de la fila, leído en esta transacción.
+        val wantedTitle = title ?: row.title
+        val errors = validateTask(wantedTitle, target.date, target.time, dates.currentDate(), previousDate = row.dueDate)
+            .let { if (title == null) it - TaskError.TITLE_TOO_LONG else it }
         if (errors.isNotEmpty()) return@inTransaction TaskResult.Invalid(errors)
-        val line = checkNotNull(normalizeLine(title))
+        val line = checkNotNull(normalizeLine(wantedTitle))
         val ring = taskAlarm(target.time, alarm ?: row.alarm)
         if (line == row.title && target == row.schedule() && ring == row.alarm) return@inTransaction TaskResult.Unchanged(row.toDomain())
         write(row.copy(title = line, dueDate = target.date, dueTime = target.time, alarm = ring))
@@ -94,9 +99,13 @@ class RoomTaskRepository(
             done -> write(row.copy(completedOn = today, completedAt = dates.nowMillis()))
             !canReopen(row.toDomain(), today) -> TaskResult.Locked
             else -> {
-                // Reabrir cuenta para el tope de abiertas, como crear.
-                val errors = validateTask(row.title, row.dueDate, row.dueTime, today, row.dueDate, taskDao.countOpen(row.profileId))
-                if (errors.isNotEmpty()) TaskResult.Invalid(errors) else write(row.copy(completedOn = null, completedAt = null))
+                // Reabrir cuenta para el tope de abiertas, como crear. El título no se revalida: una tarea
+                // guardada con reglas anteriores debe poder desmarcarse igual que se marcó.
+                if (taskDao.countOpen(row.profileId) >= TASKS_OPEN_MAX) {
+                    TaskResult.Invalid(setOf(TaskError.TOO_MANY))
+                } else {
+                    write(row.copy(completedOn = null, completedAt = null))
+                }
             }
         }
     }

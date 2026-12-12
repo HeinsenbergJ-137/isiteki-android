@@ -50,11 +50,12 @@ interface TaskRepository {
      * @param seen la programación que tenía al abrir la hoja. Si la fila ya es otra (p. ej. `+10 MIN`
      * desde el aviso) y la hoja no tocó el día ni la hora, se conserva la de la fila; si también los
      * cambió, [TaskResult.Stale].
+     * @param title el nuevo título; `null` deja el de la fila (lo que no se tocó no pisa un cambio de otro).
      * @param alarm cómo suena su aviso (D-042); `null` lo deja como está. Sin hora se guarda `false`.
      */
     suspend fun update(
         id: String,
-        title: String,
+        title: String?,
         dueDate: LocalDate?,
         dueTime: LocalTime?,
         seen: TaskSchedule? = null,

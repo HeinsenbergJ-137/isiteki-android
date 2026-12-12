@@ -219,4 +219,31 @@ class TaskRepositoryTest {
             repos.task.update(task.id, "Llamar al banco", dec(10), null, alarm = false),
         ).isInstanceOf(TaskResult.Unchanged::class.java)
     }
+
+    @Test
+    fun `una tarea guardada con reglas anteriores se desmarca el mismo dia aunque su titulo ya no cabria`() = runTest {
+        setUp()
+        val task = added()
+        // Un título que hoy no se aceptaría (más de 640 puntos de código), como si viniera de antes.
+        val family = "\uD83D\uDC68\uD83C\uDFFB\u200D\uD83D\uDC69\uD83C\uDFFD\u200D" +
+            "\uD83D\uDC67\uD83C\uDFFF\u200D\uD83D\uDC66\uD83C\uDFFE"
+        val legacy = family.repeat(80)
+        db.tasks.value += task.id to db.tasks.value.getValue(task.id).copy(title = legacy)
+        assertThat(repos.task.setDone(task.id, true)).isInstanceOf(TaskResult.Ok::class.java)
+        assertThat(repos.task.setDone(task.id, false)).isInstanceOf(TaskResult.Ok::class.java)
+        // Y se puede reprogramar sin tocar el título.
+        assertThat(repos.task.update(task.id, null, dec(11), null)).isInstanceOf(TaskResult.Ok::class.java)
+    }
+
+    @Test
+    fun `guardar sin titulo nuevo conserva el que cambio otro entretanto`() = runTest {
+        setUp()
+        val task = added("Comprar pan")
+        // Otro escritor (el asistente, vía sincronización) cambia el título mientras la hoja está abierta.
+        repos.task.update(task.id, "Comprar pan integral", null, null)
+        repos.task.update(task.id, null, dec(11), null)
+        val saved = tasks().single()
+        assertThat(saved.title).isEqualTo("Comprar pan integral")
+        assertThat(saved.dueDate).isEqualTo(dec(11))
+    }
 }

@@ -58,7 +58,8 @@ interface AccountRepository {
     /** Revisión de la nube hasta la que ya se bajó todo. */
     suspend fun syncCursor(): Long
 
-    suspend fun setSyncCursor(revision: Long, atMillis: Long)
+    /** Guarda el cursor; con [atMillis], también la hora de la última sincronización completa. */
+    suspend fun setSyncCursor(revision: Long, atMillis: Long? = null)
 
     /** Instante de la última sincronización completa, o `null`. */
     fun observeLastSync(): Flow<Long?>
@@ -72,7 +73,8 @@ sealed interface Remote<out T> {
 
     data object Unauthorized : Remote<Nothing>
 
-    data class Failed(val message: String) : Remote<Nothing>
+    /** [code]: el HTTP de la respuesta, o 0 si no lo hubo (respuesta ilegible). */
+    data class Failed(val message: String, val code: Int = 0) : Remote<Nothing>
 }
 
 /** Las tareas en la nube (tabla `tasks` con RLS: solo las de la sesión). */

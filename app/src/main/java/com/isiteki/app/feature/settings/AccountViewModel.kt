@@ -80,6 +80,9 @@ class AccountViewModel(
     /** Sube al salir: la respuesta de una llamada de una sesión anterior se descarta. */
     private var session = 0
 
+    /** Trabajo en curso de [busy]. */
+    private var work = 0
+
     /** Sube al cancelar el acceso: la respuesta de un envío o un código ya cancelados se descarta. */
     private var attempt = 0
 
@@ -103,10 +106,20 @@ class AccountViewModel(
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountUi())
 
+    init {
+        // Al perder la sesión (salir, caducar o entrar con otra cuenta), el enlace sin copiar se olvida.
+        viewModelScope.launch {
+            account.observe().collect { current ->
+                transient.update { if (current?.userId != it.assistantFor) it.copy(assistantUrl = null, assistantFor = null) else it }
+            }
+        }
+    }
+
     fun open() = transient.update { it.copy(step = AccountStep.EMAIL, error = null, code = "") }
 
     fun close() {
         attempt++
+        work++
         transient.update { it.copy(step = null, error = null, busy = false) }
     }
 
@@ -209,21 +222,23 @@ class AccountViewModel(
     fun signOut() {
         if (!transient.value.confirmSignOut) return transient.update { it.copy(confirmSignOut = true) }
         session++
-        transient.update { it.copy(assistantUrl = null, assistantLine = null) }
+        // Se limpia ya: si la salida tarda, un acceso nuevo que se abra entretanto no se borra al terminar.
+        transient.update { AccountTransient() }
         viewModelScope.launch {
             account.signOut()
-            transient.update { AccountTransient() }
         }
     }
 
     private fun busy(block: suspend () -> Unit) {
         if (transient.value.busy) return
+        val mine = ++work
         transient.update { it.copy(busy = true) }
         viewModelScope.launch {
             try {
                 block()
             } finally {
-                transient.update { it.copy(busy = false) }
+                // Solo libera su propio trabajo: uno cancelado no quita el `busy` del siguiente.
+                if (work == mine) transient.update { it.copy(busy = false) }
             }
         }
     }
