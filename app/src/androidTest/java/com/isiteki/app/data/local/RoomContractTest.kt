@@ -9,12 +9,14 @@ import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
+import com.isiteki.app.data.repository.RoomTaskRepository
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.repository.SetupResult
+import com.isiteki.app.domain.repository.TaskResult
 import com.isiteki.app.domain.rules.EVERY_DAY
 import com.isiteki.app.domain.rules.HabitDraft
 import com.isiteki.app.domain.rules.HabitTemplates
@@ -169,6 +171,27 @@ class RoomContractTest {
             List(2) { async { repo.confirm(draft) } }.awaitAll()
         }
         assertThat(results).containsExactly(ReviewResult.Ok, ReviewResult.Rejected(ReviewAvailability.ALREADY_DONE))
+    }
+
+    @Test
+    fun completar_y_borrar_a_la_vez_deja_siempre_la_tarea_borrada() = runBlocking<Unit> {
+        // O-007: con Room real, la carrera completar/borrar nunca revive la tarea ni pierde el borrado.
+        profiles.completeOnboarding(input)
+        val tasks = RoomTaskRepository(db.profileDao(), db.taskDao(), tx, dates)
+        repeat(20) {
+            val task = (tasks.add("Carrera $it") as TaskResult.Ok).task
+            val (done, deleted) = withContext(Dispatchers.Default) {
+                val a = async { tasks.setDone(task.id, true) }
+                val b = async { tasks.delete(task.id) }
+                a.await() to b.await()
+            }
+            assertThat(deleted).isInstanceOf(TaskResult.Ok::class.java)
+            assertThat(done is TaskResult.Ok || done == TaskResult.NotFound).isTrue()
+            val row = checkNotNull(db.taskDao().getAny(task.id))
+            assertThat(row.sync.isDeleted).isTrue()
+            assertThat(db.taskDao().get(task.id)).isNull()
+        }
+        assertThat(tasks.observeTasks().first()).isEmpty()
     }
 
     @Test

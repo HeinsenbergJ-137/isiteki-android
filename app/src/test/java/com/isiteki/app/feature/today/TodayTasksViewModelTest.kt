@@ -9,6 +9,7 @@ import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.FakeSoundPlayer
+import com.isiteki.app.testing.GatedTaskRepository
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -144,5 +145,24 @@ class TodayTasksViewModelTest {
         advanceUntilIdle()
         assertThat(sounds.played).containsExactly(CelebrationSound.MARK)
         assertThat(vm.state.value.doneTick).isEqualTo(3)
+    }
+
+    @Test
+    fun `un doble toque mientras se guarda escribe una sola vez y suena una vez`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val gated = GatedTaskRepository(repos.task)
+        val vm = TodayTasksViewModel(dates, gated, TaskDoneCue(settings, sounds))
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        val task = add("Hoy", dec(9))
+        advanceUntilIdle()
+        vm.toggle(task.id, true)
+        vm.toggle(task.id, true)
+        assertThat(gated.setDoneCalls).isEqualTo(1)
+        gated.gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(vm.state.value.doneTick).isEqualTo(1)
+        vm.toggle(task.id, false)
+        advanceUntilIdle()
+        assertThat(gated.setDoneCalls).isEqualTo(2)
     }
 }

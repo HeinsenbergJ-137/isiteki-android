@@ -48,7 +48,7 @@ Estados: ABIERTA · RESUELTA · DESCARTADA. Al cerrar una, se deja con su estado
 
 ### O-007 · Tests de tareas que faltan
 
-- **Estado**: ABIERTA (2026-12-12, Fase 9)
+- **Estado**: CERRADA (2026-12-12, Fase 12): doble toque con el repositorio suspendido en `TasksViewModelTest` y `TodayTasksViewModelTest` (`GatedTaskRepository`), carrera completar/borrar con Room real en `RoomContractTest` (18 de 18 en el HONOR) y URI única en el `PendingIntent` que abre la app desde un aviso.
 - **Qué pasa**: faltan el doble toque con el repositorio suspendido en los ViewModel de tareas y la carrera completar/borrar con Room real en `RoomContractTest`; y el `PendingIntent` que abre la app desde una notificación se distingue solo por el código del id (Codex, Fase 9, hallazgos 9 y 10).
 - **Cómo se cierra**: añadir los tres casos y ejecutar los instrumentados en el móvil.
 
@@ -67,7 +67,7 @@ Estados: ABIERTA · RESUELTA · DESCARTADA. Al cerrar una, se deja con su estado
 
 ### O-010 · Títulos de tarea que caben en el móvil y no en la nube
 
-- **Estado**: ABIERTA (2026-12-12, Fase 12)
+- **Estado**: CERRADA (2026-12-12, Fase 12): la tabla `tasks` admite hasta 640 puntos de código, así que cabe cualquier título de 80 grafemas que acepte el móvil; el servidor MCP comprueba los dos límites.
 - **Qué pasa**: el móvil limita el título a 80 grafemas, pero la tabla `tasks` a 200 puntos de código. 80 emojis compuestos (familias, banderas) pasan en el móvil y la nube los rechaza al sincronizar (Codex, Fase 12, hallazgo 8). El servidor MCP ya comprueba los dos límites.
 - **Cómo se cierra**: que `validateTask` compruebe también los 200 puntos de código, o subir el límite de la tabla (por ejemplo, 640) antes de crear el proyecto.
 

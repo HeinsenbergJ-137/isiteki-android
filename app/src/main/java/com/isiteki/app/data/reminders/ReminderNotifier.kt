@@ -206,6 +206,8 @@ class ReminderNotifier(
     private fun openApp(id: String, target: ReminderTarget, date: LocalDate): PendingIntent? {
         val launch = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName) ?: return null
         launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            // La URI hace único el PendingIntent por aviso aunque dos ids compartan código (O-007).
+            .setData("isiteki://reminder/open/${android.net.Uri.encode(id)}".toUri())
             .putExtra(ReminderIntents.EXTRA_OPEN, target.name)
             .putExtra(ReminderIntents.EXTRA_OPEN_DATE, date.toString())
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE

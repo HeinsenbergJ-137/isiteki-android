@@ -8,6 +8,7 @@ import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeSettings
 import com.isiteki.app.testing.FakeSoundPlayer
+import com.isiteki.app.testing.GatedTaskRepository
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -208,5 +209,27 @@ class TasksViewModelTest {
         assertThat(vm.state.value.sheet).isNull()
         assertThat(vm.state.value.inbox).isEmpty()
         assertThat(vm.state.value.notice?.text).isEqualTo("Tarea borrada.")
+    }
+
+    @Test
+    fun `un doble toque mientras se guarda escribe una sola vez y despues se puede volver a tocar`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val gated = GatedTaskRepository(repos.task)
+        val vm = TasksViewModel(dates, gated, TaskDoneCue(settings, sounds))
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        repos.task.add("Llamar al banco")
+        advanceUntilIdle()
+        val id = repos.task.observeTasks().first().single().id
+        vm.toggle(id, true)
+        vm.toggle(id, true)
+        assertThat(gated.setDoneCalls).isEqualTo(1)
+        gated.gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(repos.task.observeTasks().first().single().isDone).isTrue()
+        // Terminada la escritura, el siguiente toque llega al repositorio.
+        vm.toggle(id, false)
+        advanceUntilIdle()
+        assertThat(gated.setDoneCalls).isEqualTo(2)
+        assertThat(repos.task.observeTasks().first().single().isDone).isFalse()
     }
 }
