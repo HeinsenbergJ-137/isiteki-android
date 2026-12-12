@@ -8,6 +8,7 @@ import com.isiteki.app.data.local.TransactionRunner
 import com.isiteki.app.domain.model.Task
 import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.repository.TaskSchedule
 import com.isiteki.app.domain.rules.canReopen
 import com.isiteki.app.domain.rules.normalizeLine
 import com.isiteki.app.domain.rules.randomId
@@ -53,17 +54,28 @@ class RoomTaskRepository(
         TaskResult.Ok(row.toDomain())
     }
 
-    override suspend fun update(id: String, title: String, dueDate: LocalDate?, dueTime: LocalTime?): TaskResult = tx.inTransaction {
+    override suspend fun update(
+        id: String,
+        title: String,
+        dueDate: LocalDate?,
+        dueTime: LocalTime?,
+        seen: TaskSchedule?,
+    ): TaskResult = tx.inTransaction {
         val row = when (val found = find(id)) {
             is Found.Row -> found.row
             is Found.Missing -> return@inTransaction found.result
         }
         if (row.completedOn != null) return@inTransaction TaskResult.Locked
-        val errors = validateTask(title, dueDate, dueTime, dates.currentDate(), previousDate = row.dueDate)
+        // La fila cambió desde que se abrió la hoja: sin tocar el día ni la hora manda la fila; si no, conflicto.
+        val moved = seen != null && seen != row.schedule()
+        val wanted = TaskSchedule(dueDate, dueTime)
+        if (moved && wanted != seen) return@inTransaction TaskResult.Stale
+        val target = if (moved) row.schedule() else wanted
+        val errors = validateTask(title, target.date, target.time, dates.currentDate(), previousDate = row.dueDate)
         if (errors.isNotEmpty()) return@inTransaction TaskResult.Invalid(errors)
         val line = checkNotNull(normalizeLine(title))
-        if (line == row.title && dueDate == row.dueDate && dueTime == row.dueTime) return@inTransaction TaskResult.Unchanged(row.toDomain())
-        write(row.copy(title = line, dueDate = dueDate, dueTime = dueTime))
+        if (line == row.title && target == row.schedule()) return@inTransaction TaskResult.Unchanged(row.toDomain())
+        write(row.copy(title = line, dueDate = target.date, dueTime = target.time))
     }
 
     override suspend fun setDone(id: String, done: Boolean): TaskResult = tx.inTransaction {
@@ -85,14 +97,29 @@ class RoomTaskRepository(
         }
     }
 
-    override suspend fun snooze(id: String, now: LocalTime): TaskResult = tx.inTransaction {
+    override suspend fun completeFromReminder(id: String, announced: TaskSchedule): TaskResult = tx.inTransaction {
         val row = when (val found = find(id)) {
             is Found.Row -> found.row
             is Found.Missing -> return@inTransaction found.result
         }
-        // Solo se aplaza el aviso de hoy: uno antiguo (la tarea se movió de día) no toca nada.
-        if (row.dueDate != dates.currentDate()) return@inTransaction TaskResult.Locked
-        val time = taskSnoozedTime(row.toDomain(), now) ?: return@inTransaction TaskResult.Locked
+        when {
+            row.completedOn != null -> TaskResult.Unchanged(row.toDomain())
+            // El aviso anunciaba otra programación: la tarea se movió o volvió al inbox después.
+            row.schedule() != announced -> TaskResult.Stale
+            else -> write(row.copy(completedOn = dates.currentDate(), completedAt = dates.nowMillis()))
+        }
+    }
+
+    override suspend fun snooze(id: String, announced: TaskSchedule, now: () -> LocalTime): TaskResult = tx.inTransaction {
+        val row = when (val found = find(id)) {
+            is Found.Row -> found.row
+            is Found.Missing -> return@inTransaction found.result
+        }
+        // Solo el aviso vigente de hoy aplaza: tras el primer `+10 MIN` la hora ya es otra y el segundo caduca.
+        if (row.completedOn != null || row.schedule() != announced || row.dueDate != dates.currentDate()) {
+            return@inTransaction TaskResult.Stale
+        }
+        val time = taskSnoozedTime(row.toDomain(), now()) ?: return@inTransaction TaskResult.Locked
         write(row.copy(dueTime = time))
     }
 
@@ -111,6 +138,8 @@ class RoomTaskRepository(
         taskDao.upsert(touched)
         return TaskResult.Ok(touched.toDomain())
     }
+
+    private fun TaskEntity.schedule() = TaskSchedule(dueDate, dueTime)
 
     private sealed interface Found {
         data class Row(val row: TaskEntity) : Found

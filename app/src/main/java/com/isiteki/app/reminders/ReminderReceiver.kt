@@ -10,6 +10,7 @@ import com.isiteki.app.data.reminders.ReminderIntents
 import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.repository.TaskSchedule
 import com.isiteki.app.domain.rules.ReminderTarget
 import com.isiteki.app.domain.rules.SnoozeCheck
 import com.isiteki.app.domain.rules.TASK_ALREADY_DONE_TEXT
@@ -19,6 +20,7 @@ import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 /**
  * Receptor de los avisos (D-029): muestra el aviso al sonar su alarma, atiende `HECHO` y `+10 MIN`, y
@@ -86,14 +88,18 @@ class ReminderReceiver : BroadcastReceiver() {
      */
     private suspend fun handleTask(c: AppContainer, intent: Intent, id: String, date: LocalDate, taskId: String) {
         val title = intent.getStringExtra(ReminderIntents.EXTRA_TITLE).orEmpty()
+        val time = intent.getStringExtra(ReminderIntents.EXTRA_TIME)?.let { runCatching { LocalTime.parse(it) }.getOrNull() }
+        // Sin la hora anunciada no se sabe a qué programación responde el botón: no se toca nada.
+        if (time == null) return c.reminderNotifier.cancel(id)
+        val announced = TaskSchedule(date, time)
         when (intent.action) {
-            ReminderIntents.ACTION_DONE -> when (c.reminderActions.taskDone(taskId)) {
+            ReminderIntents.ACTION_DONE -> when (c.reminderActions.taskDone(taskId, announced)) {
                 is TaskResult.Ok -> c.reminderNotifier.showDone(id, title, TASK_DONE_TEXT, date, ReminderTarget.TASKS)
                 is TaskResult.Unchanged -> c.reminderNotifier.showDone(id, title, TASK_ALREADY_DONE_TEXT, date, ReminderTarget.TASKS)
                 else -> c.reminderNotifier.cancel(id)
             }
             ReminderIntents.ACTION_SNOOZE -> {
-                val refused = c.reminderActions.taskSnooze(taskId) == TaskResult.Locked
+                val refused = c.reminderActions.taskSnooze(taskId, announced) == TaskResult.Locked
                 // Ya no cabe otra hora hoy y el aviso sigue vigente: se conserva la hora y queda `HECHO`.
                 val current = if (refused) c.rescheduleReminders.find(id, date) else null
                 if (current != null) c.reminderNotifier.show(current, snoozeRefused = true) else c.reminderNotifier.cancel(id)

@@ -2,6 +2,7 @@ package com.isiteki.app.feature.today
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.rules.TaskError
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.dec
@@ -92,8 +93,27 @@ class TodayTasksViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.rows.single().done).isTrue()
         assertThat(vm.state.value.count).isEqualTo("1 DE 1")
+        assertThat(vm.state.value.doneTick).isEqualTo(1)
         vm.toggle(task.id, false)
         advanceUntilIdle()
         assertThat(vm.state.value.rows.single().done).isFalse()
+        assertThat(vm.state.value.doneTick).isEqualTo(1)
+    }
+
+    @Test
+    fun `un toque que no se puede aplicar lo dice y no vibra`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val task = add("Llamar", dec(9))
+        repos.task.setDone(task.id, true)
+        dates.set(dec(10))
+        advanceUntilIdle()
+        // Hecha ayer: ya no está en Hoy, pero un toque tardío no la reabre.
+        vm.toggle(task.id, false)
+        advanceUntilIdle()
+        assertThat(vm.state.value.notice).isEqualTo("Se completó otro día: ya no se desmarca.")
+        assertThat(vm.state.value.doneTick).isEqualTo(0)
+        assertThat(
+            todayTaskNotice(TaskResult.Invalid(setOf(TaskError.TOO_MANY))),
+        ).isEqualTo("Demasiadas tareas abiertas. Cierra otra antes.")
     }
 }

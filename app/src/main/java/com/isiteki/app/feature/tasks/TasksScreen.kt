@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -52,11 +53,7 @@ fun TasksScreen(modifier: Modifier = Modifier, viewModel: TasksViewModel = viewM
         onTab = viewModel::selectTab,
         onDraft = viewModel::setDraft,
         onAdd = viewModel::add,
-        onToggle = { id, done ->
-            // Vibración corta al completar (no al desmarcar): la recompensa es por cumplir.
-            if (done) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            viewModel.toggle(id, done)
-        },
+        onToggle = viewModel::toggle,
         onOpen = viewModel::open,
         onSheetTitle = viewModel::setSheetTitle,
         onPickDate = viewModel::pickDate,
@@ -66,6 +63,10 @@ fun TasksScreen(modifier: Modifier = Modifier, viewModel: TasksViewModel = viewM
         onDelete = viewModel::delete,
         onCloseSheet = viewModel::closeSheet,
     )
+    // Vibración corta cuando la tarea queda completada de verdad (no al tocar ni al desmarcar).
+    LaunchedEffect(state.doneTick) {
+        if (state.doneTick > 0) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
     Box(modifier.fillMaxSize()) {
         TasksContent(state, actions)
         SystemNotice(state.notice, onShown = viewModel::onNoticeShown)

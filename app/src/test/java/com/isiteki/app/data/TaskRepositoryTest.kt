@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.data.local.SyncStatus
 import com.isiteki.app.domain.model.Task
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.repository.TaskSchedule
 import com.isiteki.app.domain.rules.TASKS_OPEN_MAX
 import com.isiteki.app.domain.rules.TaskError
 import com.isiteki.app.testing.FakeDatabase
@@ -27,6 +28,9 @@ class TaskRepositoryTest {
     }
 
     private suspend fun tasks(): List<Task> = repos.task.observeTasks().first()
+
+    /** Lo que anunciaba el aviso de las 09:00 de hoy. */
+    private val nine = TaskSchedule(dec(10), LocalTime(9, 0))
 
     private suspend fun added(title: String = "Llamar al banco"): Task = (repos.task.add(title) as TaskResult.Ok).task
 
@@ -119,22 +123,58 @@ class TaskRepositoryTest {
         val task = (repos.task.add("Llamar", dec(10), LocalTime(9, 0)) as TaskResult.Ok).task
         repos.task.setDone(task.id, true)
         assertThat(repos.task.update(task.id, "Otro", dec(11), null)).isEqualTo(TaskResult.Locked)
-        assertThat(repos.task.snooze(task.id, LocalTime(9, 0))).isEqualTo(TaskResult.Locked)
+        assertThat(repos.task.snooze(task.id, nine) { LocalTime(9, 0) }).isEqualTo(TaskResult.Stale)
     }
 
     @Test
     fun `mas 10 min mueve solo la hora de hoy y un aviso antiguo no toca nada`() = runTest {
         setUp()
         val task = (repos.task.add("Llamar", dec(10), LocalTime(9, 0)) as TaskResult.Ok).task
-        val snoozed = (repos.task.snooze(task.id, LocalTime(9, 2)) as TaskResult.Ok).task
+        val snoozed = (repos.task.snooze(task.id, nine) { LocalTime(9, 2) } as TaskResult.Ok).task
         assertThat(snoozed.dueTime).isEqualTo(LocalTime(9, 10))
         assertThat(snoozed.dueDate).isEqualTo(dec(10))
+        // Segundo toque del mismo botón: la hora ya es otra, caduca y no suma otros 10.
+        val before = db.tasks.value
+        assertThat(repos.task.snooze(task.id, nine) { LocalTime(9, 3) }).isEqualTo(TaskResult.Stale)
+        assertThat(db.tasks.value).isEqualTo(before)
         // Demasiado tarde: se conserva la hora.
-        assertThat(repos.task.snooze(task.id, LocalTime(23, 55))).isEqualTo(TaskResult.Locked)
+        assertThat(repos.task.snooze(task.id, TaskSchedule(dec(10), LocalTime(9, 10))) { LocalTime(23, 55) }).isEqualTo(TaskResult.Locked)
         // La tarea se movió a mañana: el botón del aviso de hoy ya no la aplaza.
         repos.task.update(task.id, "Llamar", dec(11), LocalTime(9, 0))
-        assertThat(repos.task.snooze(task.id, LocalTime(9, 0))).isEqualTo(TaskResult.Locked)
+        assertThat(repos.task.snooze(task.id, nine) { LocalTime(9, 0) }).isEqualTo(TaskResult.Stale)
         assertThat(tasks().single().dueTime).isEqualTo(LocalTime(9, 0))
+    }
+
+    @Test
+    fun `HECHO de un aviso antiguo no completa una tarea movida o devuelta al inbox`() = runTest {
+        setUp()
+        val task = (repos.task.add("Llamar", dec(10), LocalTime(9, 0)) as TaskResult.Ok).task
+        repos.task.update(task.id, "Llamar", dec(11), LocalTime(9, 0))
+        val before = db.tasks.value
+        assertThat(repos.task.completeFromReminder(task.id, nine)).isEqualTo(TaskResult.Stale)
+        repos.task.update(task.id, "Llamar", null, null)
+        assertThat(repos.task.completeFromReminder(task.id, nine)).isEqualTo(TaskResult.Stale)
+        assertThat(tasks().single().isDone).isFalse()
+        assertThat(db.tasks.value.values.single().completedOn).isEqualTo(before.values.single().completedOn)
+        // Con la programación que anunciaba, sí; y un segundo toque solo confirma.
+        repos.task.update(task.id, "Llamar", dec(10), LocalTime(9, 0))
+        assertThat(repos.task.completeFromReminder(task.id, nine)).isInstanceOf(TaskResult.Ok::class.java)
+        assertThat(repos.task.completeFromReminder(task.id, nine)).isInstanceOf(TaskResult.Unchanged::class.java)
+    }
+
+    @Test
+    fun `guardar la hoja no deshace un aplazamiento y un cambio doble es un conflicto`() = runTest {
+        setUp()
+        val task = (repos.task.add("Llamar", dec(10), LocalTime(9, 0)) as TaskResult.Ok).task
+        // La hoja se abrió con las 09:00; mientras, el aviso la aplazó a las 09:10.
+        repos.task.snooze(task.id, nine) { LocalTime(9, 0) }
+        val titleOnly = repos.task.update(task.id, "Llamar al banco", dec(10), LocalTime(9, 0), seen = nine) as TaskResult.Ok
+        assertThat(titleOnly.task.title).isEqualTo("Llamar al banco")
+        assertThat(titleOnly.task.dueTime).isEqualTo(LocalTime(9, 10))
+        // Si la hoja también cambió la hora, no se pisa: conflicto sin escribir.
+        val before = db.tasks.value
+        assertThat(repos.task.update(task.id, "Llamar al banco", dec(10), LocalTime(18, 0), seen = nine)).isEqualTo(TaskResult.Stale)
+        assertThat(db.tasks.value).isEqualTo(before)
     }
 
     @Test

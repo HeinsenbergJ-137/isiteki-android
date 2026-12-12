@@ -39,3 +39,16 @@ Estados: ABIERTA · RESUELTA · DESCARTADA. Al cerrar una, se deja con su estado
 - **Estado**: ABIERTA (2026-12-11, Fase 8.1)
 - **Qué pasa**: `ui/components/Pickers.kt` tiene 295 líneas y `data/local/Entities.kt` 290. `AppContainer.kt` bajó a 264 al sacar los vigilantes a `AppWatchers.kt`.
 - **Cómo se cierra**: en cuanto un cambio los haga pasar de 300, se parten en el mismo PR (ARCHITECTURE.md §6.3): `Entities.kt` por tabla (§5.2) y `Pickers.kt` por tipo de selector.
+
+### O-006 · Aviso de tarea en la hora repetida del cambio de hora
+
+- **Estado**: ABIERTA (2026-12-12, Fase 9)
+- **Qué pasa**: el día del cambio de hora de octubre, una tarea programada para la segunda vez que ocurre una hora (p. ej. las segundas 02:30) puede quedarse sin aviso: `taskRemindersOn` la convierte en la primera ocurrencia, ya pasada (Codex, Fase 9, hallazgo 5).
+- **Cómo se cierra**: resolver la ocurrencia válida antes de filtrar por instante y ampliar el test de la hora repetida.
+
+### O-007 · Tests de tareas que faltan
+
+- **Estado**: ABIERTA (2026-12-12, Fase 9)
+- **Qué pasa**: faltan el doble toque con el repositorio suspendido en los ViewModel de tareas y la carrera completar/borrar con Room real en `RoomContractTest`; y el `PendingIntent` que abre la app desde una notificación se distingue solo por el código del id (Codex, Fase 9, hallazgos 9 y 10).
+- **Cómo se cierra**: añadir los tres casos y ejecutar los instrumentados en el móvil.
+

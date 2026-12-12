@@ -198,6 +198,24 @@ fun taskRemindersOn(date: LocalDate, zone: TimeZone, tasks: Collection<Task>): L
     }
 
 /**
+ * Si el aviso de tarea [reminder] aún se puede mostrar en [today]: solo en su propio día. Una alarma
+ * de las 23:58 que llega pasada la medianoche ya no suena: la tarea está en ATRASADAS.
+ */
+fun isTaskReminderDay(reminder: Reminder, today: LocalDate): Boolean = reminder.kind != ReminderKind.TASK || reminder.date == today
+
+/**
+ * Avisos de tarea que siguen vigentes, por id, con su hora: los de las tareas abiertas con día y hora.
+ * Una notificación de tarea ya publicada que no esté aquí (o con otra hora) se retira de la bandeja.
+ */
+fun liveTaskReminders(tasks: Collection<Task>): Map<String, LocalTime> = buildMap {
+    tasks.forEach { task ->
+        val date = task.dueDate
+        val time = task.dueTime
+        if (!task.isDone && date != null && time != null) put(taskReminderId(task.id, date), time)
+    }
+}
+
+/**
  * `+10 MIN` del aviso de una tarea: la hora nueva de [task] vista a las [now], o `null` si no se puede
  * aplazar (ya hecha, sin hora o demasiado tarde: [snoozedTime]). Nunca cambia de día.
  */

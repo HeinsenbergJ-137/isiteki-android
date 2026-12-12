@@ -133,7 +133,7 @@ Cómo aplicarlo:
 - **v0.1 (ahora)**: onboarding de 7 pasos (< 3 min) y Ajustes, pestañas **HOY · TAREAS · MES · PERSONAJE**, revisión matutina, horas y niveles (D-015), racha con escudo, avisos locales.
 - **Orden de las fases** (priorización del pulido, 2026-12-09): **5 Programar el día** (hora por hábito, plan del día, «Solo hoy», avisos, Hoy limpio y sonido) · **6 Mes al estilo del método** (hábitos definidos en Mes, «Prepara el mes» y VIDA) · **7 Enfoque** (temporizador fijado en las notificaciones) · **8 Personaje y celebración grande** (con el ánimo y el tono) · **9 Tareas e inbox** (D-041) · **10 Alarmas fuertes** (opción `AVISO` o `ALARMA` por tarea y por hábito, idea 18) · **APK firmado**, antes de que el segundo usuario instale la app · **11 Cuentas** (Supabase y sincronización) · **12 MCP** (servidor propio y remoto para que un asistente organice el día conversando) · después **Amigos** (hasta 5 amigos: racha con cada amigo, compromiso de la semana, empujón, reacciones, hábito privado y avatar o foto; sustituye a «Dúo», y el duelo semanal se aparca en el buzón), **Respirar** (30 s de respiración, saltable, antes de cada enfoque) y el **onboarding pulido** (orden del 2026-12-12, quinta versión, D-041).
 - **Backlog**: que el servidor MCP (Fase 12) lea también hábitos y progreso, no solo tareas.
-- **Observaciones técnicas pendientes**: `docs/OBSERVACIONES.md` (O-001 a O-005). Se revisan antes de cerrar cada fase; la O-001 (permiso de batería del onboarding) bloquea la publicación en Play.
+- **Observaciones técnicas pendientes**: `docs/OBSERVACIONES.md` (O-001 a O-007). Se revisan antes de cerrar cada fase; la O-001 (permiso de batería del onboarding) bloquea la publicación en Play.
 
 ## Estado
 

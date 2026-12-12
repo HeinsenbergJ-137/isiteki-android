@@ -158,6 +158,7 @@ class TasksViewModelTest {
         advanceUntilIdle()
         val s = vm.state.value
         assertThat(s.notice?.text).isEqualTo("1 de 2 hoy.")
+        assertThat(s.doneTick).isEqualTo(1)
         assertThat(s.doneToday.map { it.id }).containsExactly(id)
         assertThat(s.dayCount).isEqualTo("HOY 1 DE 2")
         assertThat(s.dayProgress).isEqualTo(0.5f)
@@ -167,6 +168,8 @@ class TasksViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.doneToday).isEmpty()
         assertThat(vm.state.value.notice).isNull()
+        // Desmarcar no vibra.
+        assertThat(vm.state.value.doneTick).isEqualTo(1)
     }
 
     @Test

@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.repository.TaskSchedule
 import com.isiteki.app.domain.rules.taskDayCount
 import com.isiteki.app.domain.rules.taskDoneLine
 import com.isiteki.app.domain.rules.taskTitleInput
@@ -46,7 +47,8 @@ class TasksViewModel(private val dates: DateProvider, private val tasks: TaskRep
         write {
             val due = if (current.tab == TasksTab.UPCOMING) dates.currentDate() else null
             when (val result = tasks.add(current.draft, due)) {
-                is TaskResult.Ok -> transient.update { it.copy(draft = "") }
+                // Solo se limpia lo que se envió: lo que se haya empezado a escribir mientras guardaba se queda.
+                is TaskResult.Ok -> transient.update { if (it.draft == current.draft) it.copy(draft = "") else it }
                 is TaskResult.Invalid -> notice(result.errors.joinToString(" ") { taskErrorText(it) })
                 else -> notice(WRITE_FAILED)
             }
@@ -55,11 +57,15 @@ class TasksViewModel(private val dates: DateProvider, private val tasks: TaskRep
 
     /** Marca o desmarca [id]. Al completar, la línea de evidencia del día (`3 de 5 hoy.`). */
     fun toggle(id: String, done: Boolean) = write {
-        when (tasks.setDone(id, done)) {
-            is TaskResult.Ok -> if (done) notice(taskDoneLine(taskDayCount(tasks.observeTasks().first(), dates.currentDate())))
+        when (val result = tasks.setDone(id, done)) {
+            is TaskResult.Ok -> if (done) {
+                transient.update { it.copy(doneTick = it.doneTick + 1) }
+                notice(taskDoneLine(taskDayCount(tasks.observeTasks().first(), dates.currentDate())))
+            }
             is TaskResult.Unchanged -> Unit
             TaskResult.Locked -> notice("Se completó otro día: ya no se desmarca.")
-            is TaskResult.Invalid, TaskResult.NotFound, TaskResult.NoProfile -> notice(WRITE_FAILED)
+            is TaskResult.Invalid -> notice(result.errors.joinToString(" ") { taskErrorText(it) })
+            TaskResult.NotFound, TaskResult.NoProfile, TaskResult.Stale -> notice(WRITE_FAILED)
         }
     }
 
@@ -69,7 +75,8 @@ class TasksViewModel(private val dates: DateProvider, private val tasks: TaskRep
         viewModelScope.launch {
             // Foto fija a propósito: el borrador de la hoja parte de la tarea tal como está al abrirla.
             val task = tasks.observeTasks().first().firstOrNull { it.id == id && !it.isDone } ?: return@launch
-            transient.update { it.copy(sheet = SheetDraft(task.id, task.title, task.dueDate, task.dueTime)) }
+            val seen = TaskSchedule(task.dueDate, task.dueTime)
+            transient.update { it.copy(sheet = SheetDraft(task.id, task.title, task.dueDate, task.dueTime, seen)) }
         }
     }
 
@@ -85,9 +92,14 @@ class TasksViewModel(private val dates: DateProvider, private val tasks: TaskRep
     fun save() {
         val draft = transient.value.sheet ?: return
         write {
-            when (val result = tasks.update(draft.id, draft.title, draft.date, draft.time)) {
+            when (val result = tasks.update(draft.id, draft.title, draft.date, draft.time, draft.seen)) {
                 is TaskResult.Ok, is TaskResult.Unchanged -> closeSheet()
                 is TaskResult.Invalid -> sheet { it.copy(errors = result.errors) }
+                // Se movió desde el aviso mientras la hoja estaba abierta: se cierra sin pisar ese cambio.
+                TaskResult.Stale -> {
+                    closeSheet()
+                    notice("La tarea cambió mientras la editabas. Ábrela otra vez.")
+                }
                 else -> {
                     closeSheet()
                     notice(WRITE_FAILED)

@@ -26,7 +26,16 @@ sealed interface TaskResult {
 
     /** Ya no se puede: desmarcar una tarea de otro día, editar una hecha o aplazar sin hora posible. */
     data object Locked : TaskResult
+
+    /**
+     * La tarea ya no está programada como cree quien escribe (un botón de un aviso antiguo, o una hoja
+     * abierta mientras otro la movía): no se escribió nada.
+     */
+    data object Stale : TaskResult
 }
+
+/** Día y hora de una tarea tal como los vio quien va a escribir: la escritura los compara con la fila. */
+data class TaskSchedule(val date: LocalDate?, val time: LocalTime?)
 
 interface TaskRepository {
     /** Tareas vivas del perfil (abiertas y hechas), de la más antigua a la más reciente. */
@@ -35,14 +44,30 @@ interface TaskRepository {
     /** Captura una tarea. Sin [dueDate] va al inbox. */
     suspend fun add(title: String, dueDate: LocalDate? = null, dueTime: LocalTime? = null): TaskResult
 
-    /** Cambia título, fecha y hora de una tarea abierta. [dueDate] `null` la devuelve al inbox. */
-    suspend fun update(id: String, title: String, dueDate: LocalDate?, dueTime: LocalTime?): TaskResult
+    /**
+     * Cambia título, fecha y hora de una tarea abierta. [dueDate] `null` la devuelve al inbox.
+     *
+     * @param seen la programación que tenía al abrir la hoja. Si la fila ya es otra (p. ej. `+10 MIN`
+     * desde el aviso) y la hoja no tocó el día ni la hora, se conserva la de la fila; si también los
+     * cambió, [TaskResult.Stale].
+     */
+    suspend fun update(id: String, title: String, dueDate: LocalDate?, dueTime: LocalTime?, seen: TaskSchedule? = null): TaskResult
 
     /** Completa la tarea hoy, o la desmarca si se completó hoy (`canReopen`). */
     suspend fun setDone(id: String, done: Boolean): TaskResult
 
-    /** `+10 MIN` del aviso: mueve solo la hora (`taskSnoozedTime`), vista a las [now]. */
-    suspend fun snooze(id: String, now: LocalTime): TaskResult
+    /**
+     * `HECHO` del aviso [announced]: completa la tarea solo si sigue programada como decía el aviso
+     * ([TaskResult.Stale] si se movió o volvió al inbox). Ya hecha: [TaskResult.Unchanged].
+     */
+    suspend fun completeFromReminder(id: String, announced: TaskSchedule): TaskResult
+
+    /**
+     * `+10 MIN` del aviso [announced]: mueve solo la hora (`taskSnoozedTime`) si la tarea sigue
+     * programada como decía el aviso; un segundo toque o un aviso antiguo, [TaskResult.Stale]. [now]
+     * (la hora local) se lee dentro de la transacción. Sin hora posible hoy, [TaskResult.Locked].
+     */
+    suspend fun snooze(id: String, announced: TaskSchedule, now: () -> LocalTime): TaskResult
 
     /** Borra la tarea (tombstone, nunca `DELETE`). */
     suspend fun delete(id: String): TaskResult

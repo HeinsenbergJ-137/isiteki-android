@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -28,12 +29,13 @@ import com.isiteki.app.ui.theme.Spacing
 internal fun TodayTasksBlock(onOpenTasks: () -> Unit, viewModel: TodayTasksViewModel = viewModel(factory = TodayFeature.TasksFactory)) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val haptics = LocalHapticFeedback.current
+    // Vibración corta cuando la tarea queda completada de verdad (no al tocar ni al desmarcar).
+    LaunchedEffect(state.doneTick) {
+        if (state.doneTick > 0) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
     TodayTasksContent(
         state = state,
-        onToggle = { id, done ->
-            if (done) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-            viewModel.toggle(id, done)
-        },
+        onToggle = viewModel::toggle,
         onOpenTasks = onOpenTasks,
     )
 }
@@ -55,6 +57,7 @@ private fun TodayTasksContent(state: TodayTasksUi, onToggle: (String, Boolean) -
             )
             HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
         }
+        state.notice?.let { Hint("[$it]") }
         state.inbox?.let { inbox ->
             Text(
                 inbox,

@@ -29,7 +29,7 @@ import com.isiteki.app.ui.theme.monoStyle
  * La comparten TAREAS y Hoy.
  *
  * @param label hora (`09:00`) o día de una atrasada (`LUN 7`); `null` si no tiene.
- * @param emphasis la etiqueta en blanco (una atrasada) en vez de gris.
+ * @param emphasis la etiqueta en blanco (una atrasada) en vez de gris claro (`Secondary`: legible a 12 sp).
  * @param onOpen tocar el título (abre su hoja); `null` si la fila no se edita (ya hecha).
  */
 @Composable
@@ -65,6 +65,6 @@ fun TaskRow(
                 .then(if (onOpen != null) Modifier.clickable(role = Role.Button, onClick = onOpen) else Modifier)
                 .padding(vertical = Spacing.m),
         )
-        label?.let { Text(it, style = monoStyle(12), color = if (emphasis) IsitekiColors.White else IsitekiColors.Muted) }
+        label?.let { Text(it, style = monoStyle(12), color = if (emphasis) IsitekiColors.White else IsitekiColors.Secondary) }
     }
 }

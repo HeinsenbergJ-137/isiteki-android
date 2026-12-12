@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.tasks
 
 import com.isiteki.app.domain.model.Task
+import com.isiteki.app.domain.repository.TaskSchedule
 import com.isiteki.app.domain.rules.QuickDate
 import com.isiteki.app.domain.rules.TaskError
 import com.isiteki.app.domain.rules.TaskStatus
@@ -67,6 +68,8 @@ data class TasksUiState(
     val dayProgress: Float = 0f,
     val sheet: TaskSheetUi? = null,
     val notice: SystemNoticeUi? = null,
+    /** Sube con cada tarea completada de verdad: la pantalla vibra una vez por valor nuevo. */
+    val doneTick: Int = 0,
 )
 
 /** Borrador de la hoja mientras está abierta. */
@@ -75,6 +78,8 @@ internal data class SheetDraft(
     val title: String,
     val date: LocalDate?,
     val time: LocalTime?,
+    /** Día y hora de la tarea al abrir la hoja: al guardar se comparan con la fila (`TaskSchedule`). */
+    val seen: TaskSchedule,
     val errors: Set<TaskError> = emptySet(),
     val confirmDelete: Boolean = false,
 )
@@ -85,6 +90,7 @@ internal data class TasksTransient(
     val draft: String = "",
     val sheet: SheetDraft? = null,
     val notice: SystemNoticeUi? = null,
+    val doneTick: Int = 0,
 )
 
 /** Años hacia delante que deja elegir el calendario de una tarea. */
@@ -106,6 +112,7 @@ internal fun tasksUiState(today: LocalDate, tasks: List<Task>, t: TasksTransient
         dayProgress = if (count.isEmpty) 0f else count.done.toFloat() / count.total,
         sheet = t.sheet?.let { sheet(it, today) },
         notice = t.notice,
+        doneTick = t.doneTick,
     )
 }
 

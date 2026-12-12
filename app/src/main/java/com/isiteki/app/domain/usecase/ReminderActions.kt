@@ -6,6 +6,7 @@ import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.repository.TaskSchedule
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.toLocalDateTime
@@ -39,17 +40,18 @@ class ReminderActions(
     }
 
     /**
-     * `HECHO` del aviso de una tarea: la completa hoy por la misma ruta que la pantalla. Un segundo
-     * toque devuelve [TaskResult.Unchanged] sin escribir; una tarea borrada, [TaskResult.NotFound].
+     * `HECHO` del aviso de una tarea que anunciaba [announced]: la completa hoy solo si sigue
+     * programada así. Un segundo toque devuelve [TaskResult.Unchanged]; si se movió, [TaskResult.Stale];
+     * borrada, [TaskResult.NotFound]. Ninguno de esos escribe.
      */
-    suspend fun taskDone(taskId: String): TaskResult = tasks.setDone(taskId, true).also { reminders() }
+    suspend fun taskDone(taskId: String, announced: TaskSchedule): TaskResult =
+        tasks.completeFromReminder(taskId, announced).also { reminders() }
 
     /**
-     * `+10 MIN` del aviso de una tarea: mueve solo su hora (`taskSnoozedTime`) si sigue tocando hoy.
-     * Si no cabe otra hora, o la tarea ya se movió o se hizo, no cambia nada: [TaskResult.Locked].
+     * `+10 MIN` del aviso de una tarea que anunciaba [announced]: mueve solo su hora si sigue así y es
+     * de hoy. La hora local se lee dentro de la transacción. Aviso antiguo o segundo toque:
+     * [TaskResult.Stale]; sin otra hora posible hoy: [TaskResult.Locked].
      */
-    suspend fun taskSnooze(taskId: String): TaskResult {
-        val now = reminders.currentInstant().toLocalDateTime(zone()).time
-        return tasks.snooze(taskId, now).also { reminders() }
-    }
+    suspend fun taskSnooze(taskId: String, announced: TaskSchedule): TaskResult =
+        tasks.snooze(taskId, announced) { reminders.currentInstant().toLocalDateTime(zone()).time }.also { reminders() }
 }
