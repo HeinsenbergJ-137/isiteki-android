@@ -83,20 +83,53 @@ class AccountViewModelTest {
     }
 
     @Test
-    fun `el enlace del asistente se crea con la zona del movil y anular pide confirmacion`() = runTest(dispatcher) {
+    fun `el enlace del asistente pide confirmacion, se crea con la zona del movil y se va al copiarlo`() = runTest(dispatcher) {
+        account.account.value = com.isiteki.app.domain.model.Account("u1", "jesus@ejemplo.com")
         val vm = viewModel()
         vm.state.launchIn(backgroundScope)
+        vm.createAssistantLink()
+        assertThat(links).isEmpty()
+        assertThat(vm.state.value.assistantLine).isEqualTo("Crear uno nuevo anula el anterior.")
         vm.createAssistantLink()
         advanceUntilIdle()
         assertThat(links).containsExactly("Europe/Madrid")
         assertThat(vm.state.value.assistantUrl).endsWith("key=isk_x")
-        vm.closeAssistantLink()
+        vm.assistantLinkCopied()
+        assertThat(vm.state.value.assistantUrl).isNull()
         vm.revokeAssistantLink()
         assertThat(revoked).isEqualTo(0)
         vm.revokeAssistantLink()
         advanceUntilIdle()
         assertThat(revoked).isEqualTo(1)
         assertThat(vm.state.value.assistantLine).isEqualTo("Enlace anulado.")
+    }
+
+    @Test
+    fun `un enlace que llega despues de salir no se muestra`() = runTest(dispatcher) {
+        account.account.value = com.isiteki.app.domain.model.Account("u1", "jesus@ejemplo.com")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val slow = object : AssistantLinkRepository {
+            override suspend fun create(timeZone: String): Remote<String> {
+                gate.await()
+                return Remote.Ok("https://p.supabase.co/functions/v1/mcp?key=isk_x")
+            }
+
+            override suspend fun revoke(): Remote<Unit> = Remote.Ok(Unit)
+        }
+        val vm = AccountViewModel(account, sync, testMode = false, zone = { TimeZone.UTC }, assistant = slow)
+        vm.state.launchIn(backgroundScope)
+        vm.createAssistantLink()
+        vm.createAssistantLink()
+        vm.signOut()
+        vm.signOut()
+        advanceUntilIdle()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(vm.state.value.assistantUrl).isNull()
+        // Aunque otra cuenta entre después, el enlace de la anterior no aparece.
+        account.account.value = com.isiteki.app.domain.model.Account("u2", "otra@ejemplo.com")
+        advanceUntilIdle()
+        assertThat(vm.state.value.assistantUrl).isNull()
     }
 
     @Test

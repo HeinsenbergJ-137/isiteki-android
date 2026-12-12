@@ -31,13 +31,16 @@ create index if not exists tasks_user_revision on public.tasks (user_id, revisio
 --  · el dueño no cambia nunca;
 --  · un tombstone es definitivo: una actualización posterior no lo revive;
 --  · una escritura más antigua que la guardada (updated_at menor) no pisa la guardada;
---  · toda escritura aceptada lleva una revisión nueva.
+--  · toda escritura aceptada lleva una revisión nueva;
+--  · las escrituras de una misma cuenta se ponen en fila hasta el commit (bloqueo por cuenta), así
+--    las revisiones de una cuenta se confirman en orden y el cursor del móvil nunca salta una.
 create or replace function public.tasks_before_write()
 returns trigger
 language plpgsql
 set search_path = ''
 as $$
 begin
+  perform pg_advisory_xact_lock(hashtextextended('tasks:' || coalesce(old.user_id, new.user_id)::text, 0));
   if tg_op = 'UPDATE' then
     new.user_id := old.user_id;
     if old.is_deleted then

@@ -45,9 +45,10 @@ data class AccountUi(
     val error: String? = null,
     val busy: Boolean = false,
     val confirmSignOut: Boolean = false,
-    /** Enlace del asistente recién creado (D-045): se muestra una vez para copiarlo. */
+    /** Enlace del asistente recién creado (D-045): se muestra una vez, hasta copiarlo. */
     val assistantUrl: String? = null,
     val assistantLine: String? = null,
+    val confirmCreate: Boolean = false,
     val confirmRevoke: Boolean = false,
 )
 
@@ -61,6 +62,7 @@ private data class AccountTransient(
     val problem: String? = null,
     val assistantUrl: String? = null,
     val assistantLine: String? = null,
+    val confirmCreate: Boolean = false,
     val confirmRevoke: Boolean = false,
 )
 
@@ -72,6 +74,9 @@ class AccountViewModel(
     private val assistant: AssistantLinkRepository? = null,
 ) : ViewModel() {
     private val transient = MutableStateFlow(AccountTransient())
+
+    /** Sube al salir: la respuesta de una llamada de una sesión anterior se descarta. */
+    private var session = 0
 
     val state: StateFlow<AccountUi> = combine(account.observe(), account.observeLastSync(), transient) { current, last, t ->
         AccountUi(
@@ -85,8 +90,10 @@ class AccountViewModel(
             error = t.error,
             busy = t.busy,
             confirmSignOut = t.confirmSignOut,
-            assistantUrl = t.assistantUrl,
+            // El secreto solo se ve con la sesión abierta.
+            assistantUrl = t.assistantUrl.takeIf { current != null },
             assistantLine = t.assistantLine,
+            confirmCreate = t.confirmCreate,
             confirmRevoke = t.confirmRevoke,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountUi())
@@ -139,25 +146,41 @@ class AccountViewModel(
         }
     }
 
-    /** `CREAR ENLACE` (D-045): un enlace nuevo para el asistente; el anterior deja de valer. */
+    /**
+     * `CREAR ENLACE` (D-045): el primer toque avisa de que el anterior deja de valer; el segundo crea
+     * uno nuevo. Si entretanto se sale de la cuenta, el enlace no se muestra.
+     */
     fun createAssistantLink() {
         val repo = assistant ?: return
+        if (!transient.value.confirmCreate) {
+            return transient.update {
+                it.copy(confirmCreate = true, confirmRevoke = false, assistantLine = "Crear uno nuevo anula el anterior.")
+            }
+        }
+        val started = session
         busy {
-            when (val r = repo.create(zone().id)) {
-                is Remote.Ok -> transient.update { it.copy(assistantUrl = r.value, assistantLine = null, confirmRevoke = false) }
-                else -> transient.update { it.copy(assistantLine = remoteProblemText(r)) }
+            val r = repo.create(zone().id)
+            if (started != session) return@busy
+            when (r) {
+                is Remote.Ok -> transient.update { it.copy(assistantUrl = r.value, assistantLine = null, confirmCreate = false) }
+                else -> transient.update { it.copy(assistantLine = remoteProblemText(r), confirmCreate = false) }
             }
         }
     }
 
-    fun closeAssistantLink() = transient.update { it.copy(assistantUrl = null) }
+    /** `COPIAR`: el enlace sale de la pantalla en cuanto se copia. */
+    fun assistantLinkCopied() = transient.update {
+        it.copy(assistantUrl = null, assistantLine = "Copiado. Pégalo en Claude: Ajustes > Conectores.")
+    }
 
     /** `ANULAR`: el primer toque pide confirmación; después el asistente deja de entrar. */
     fun revokeAssistantLink() {
         val repo = assistant ?: return
-        if (!transient.value.confirmRevoke) return transient.update { it.copy(confirmRevoke = true) }
+        if (!transient.value.confirmRevoke) return transient.update { it.copy(confirmRevoke = true, confirmCreate = false) }
+        val started = session
         busy {
             val r = repo.revoke()
+            if (started != session) return@busy
             transient.update {
                 it.copy(confirmRevoke = false, assistantLine = if (r is Remote.Ok) "Enlace anulado." else remoteProblemText(r))
             }
@@ -167,6 +190,8 @@ class AccountViewModel(
     /** `SALIR`: el primer toque pide confirmación. Las tareas se quedan en el móvil. */
     fun signOut() {
         if (!transient.value.confirmSignOut) return transient.update { it.copy(confirmSignOut = true) }
+        session++
+        transient.update { it.copy(assistantUrl = null, assistantLine = null) }
         viewModelScope.launch {
             account.signOut()
             transient.update { AccountTransient() }

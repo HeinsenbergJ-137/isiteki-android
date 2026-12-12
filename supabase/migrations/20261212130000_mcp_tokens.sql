@@ -16,6 +16,8 @@ create table if not exists public.mcp_tokens (
 );
 
 create index if not exists mcp_tokens_user on public.mcp_tokens (user_id);
+-- Como mucho un enlace vivo por usuario, aunque dos móviles creen uno a la vez.
+create unique index if not exists mcp_tokens_one_live on public.mcp_tokens (user_id) where revoked_at is null;
 
 alter table public.mcp_tokens enable row level security;
 
@@ -46,6 +48,8 @@ begin
   if not exists (select 1 from pg_catalog.pg_timezone_names where name = v_zone) then
     v_zone := 'UTC';
   end if;
+  -- Crear y anular van en fila por usuario.
+  perform pg_advisory_xact_lock(hashtextextended('mcp:' || v_user::text, 0));
   update public.mcp_tokens set revoked_at = now() where user_id = v_user and revoked_at is null;
   v_token := 'isk_' || encode(extensions.gen_random_bytes(32), 'hex');
   insert into public.mcp_tokens (user_id, token_hash, time_zone)
@@ -65,6 +69,7 @@ begin
   if auth.uid() is null then
     raise exception 'Sin sesión' using errcode = '42501';
   end if;
+  perform pg_advisory_xact_lock(hashtextextended('mcp:' || auth.uid()::text, 0));
   update public.mcp_tokens set revoked_at = now() where user_id = auth.uid() and revoked_at is null;
 end;
 $$;
@@ -92,3 +97,7 @@ revoke all on function public.mcp_user_for_token(text) from public, anon, authen
 grant execute on function public.create_mcp_token(text) to authenticated;
 grant execute on function public.revoke_mcp_tokens() to authenticated;
 grant execute on function public.mcp_user_for_token(text) to service_role;
+
+-- El servidor MCP usa service_role: permisos explícitos, por si el proyecto no los da solos.
+grant select, insert, update on public.tasks to service_role;
+grant usage on sequence public.task_revision_seq to service_role;

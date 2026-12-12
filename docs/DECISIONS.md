@@ -38,6 +38,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 - **Pasos para activarlo** (después de los de D-044): aplicar `supabase/migrations/20261212130000_mcp_tokens.sql`; ejecutar `supabase/tests/mcp_tokens_test.sql` (debe terminar en `MCP OK`); desplegar la función con `verify_jwt = false` (`supabase/config.toml`); crear un enlace en el móvil y añadirlo en Claude.
 - **Alternativas descartadas**: OAuth completo (mucho más trabajo para 2 usuarios; se puede añadir después sin cambiar las herramientas); el MCP oficial de Supabase (acceso total a la base, D-041); guardar el secreto en claro; un enlace por dispositivo (más superficie sin necesidad).
 - **Consecuencias**: quien tenga el enlace ve y cambia las tareas de ese usuario (no los hábitos); el texto del diálogo lo avisa. El secreto viaja en la URL, así que puede quedar en registros del proxy de Supabase: se acepta con 2 usuarios de confianza y se mitiga anulando.
+- **Revisión de Codex** (`docs/audit/codex-fase12-review.md`, 14 hallazgos): un enlace vivo por usuario con índice único y bloqueo; escrituras del MCP condicionadas a la revisión leída; revisiones de `tasks` en orden de confirmación por cuenta (corrige la migración de D-044, aún sin desplegar); `503` si la base falla; `CREAR ENLACE` con dos toques y sin diálogo, y la copia marcada como sensible. Pendiente: O-009 a O-011.
 - **Revisado por**: Claude (Opus 5.5) + Codex: `docs/audit/codex-fase12-review.md`.
 
 ### D-044 · Cuentas con Supabase y sincronización de tareas

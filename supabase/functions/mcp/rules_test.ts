@@ -15,6 +15,7 @@ function task(values: Partial<Task>): Task {
     is_deleted: false,
     created_at: 0,
     updated_at: 0,
+    revision: 1,
     ...values,
   };
 }
@@ -44,8 +45,9 @@ Deno.test("validar como validateTask del móvil", () => {
   assertEquals(validate("Ok", "2026-12-12", "09:30", today), []);
   assertEquals(validate(null, null, null, today), ["El título está vacío."]);
   assertEquals(validate("x".repeat(81), null, null, today), ["El título tiene más de 80 caracteres."]);
-  // 80 emojis compuestos son 80 grafemas, no más.
-  assertEquals(validate("👨‍👩‍👧".repeat(80), null, null, today), []);
+  // 80 emojis simples caben; 80 compuestos son 80 grafemas pero pasan del límite de la tabla (200).
+  assertEquals(validate("😀".repeat(80), null, null, today), []);
+  assertEquals(validate("👨‍👩‍👧".repeat(80), null, null, today), ["El título tiene más de 80 caracteres."]);
   assertEquals(validate("Ok", "2026-02-30", null, today), ["La fecha debe ser AAAA-MM-DD."]);
   assertEquals(validate("Ok", "2026-12-11", null, today), ["La fecha ya pasó."]);
   // Una atrasada puede conservar su fecha al cambiar otra cosa.
@@ -60,13 +62,32 @@ Deno.test("la vista recorta los segundos de la hora", () => {
   assertEquals(v.status, "scheduled");
 });
 
-Deno.test("orden: con fecha y hora primero, luego el inbox, lo último capturado arriba", () => {
+Deno.test("orden como el móvil: por fecha y agenda, luego el inbox con lo último arriba", () => {
   const sorted = sortTasks([
     task({ id: "inbox-viejo", created_at: 1 }),
     task({ id: "inbox-nuevo", created_at: 2 }),
     task({ id: "manana", due_date: "2026-12-13" }),
+    task({ id: "hoy-sin-hora", due_date: "2026-12-12", created_at: 0 }),
     task({ id: "hoy-tarde", due_date: "2026-12-12", due_time: "18:00:00" }),
-    task({ id: "hoy-pronto", due_date: "2026-12-12", due_time: "08:00:00" }),
+    task({ id: "hoy-pronto-nueva", due_date: "2026-12-12", due_time: "08:00:00", created_at: 9 }),
+    task({ id: "hoy-pronto-vieja", due_date: "2026-12-12", due_time: "08:00:00", created_at: 3 }),
   ]);
-  assertEquals(sorted.map((t) => t.id), ["hoy-pronto", "hoy-tarde", "manana", "inbox-nuevo", "inbox-viejo"]);
+  assertEquals(sorted.map((t) => t.id), [
+    "hoy-pronto-vieja",
+    "hoy-pronto-nueva",
+    "hoy-tarde",
+    "hoy-sin-hora",
+    "manana",
+    "inbox-nuevo",
+    "inbox-viejo",
+  ]);
+});
+
+Deno.test("hechas hoy: solo orden de agenda, sin mirar la fecha", () => {
+  const sorted = sortTasks([
+    task({ id: "ayer-tarde", due_date: "2026-12-11", due_time: "20:00:00", completed_on: "2026-12-12" }),
+    task({ id: "hoy-pronto", due_date: "2026-12-12", due_time: "07:00:00", completed_on: "2026-12-12" }),
+    task({ id: "sin-hora", completed_on: "2026-12-12" }),
+  ], true);
+  assertEquals(sorted.map((t) => t.id), ["hoy-pronto", "ayer-tarde", "sin-hora"]);
 });

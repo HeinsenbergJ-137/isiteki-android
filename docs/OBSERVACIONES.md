@@ -58,3 +58,21 @@ Estados: ABIERTA · RESUELTA · DESCARTADA. Al cerrar una, se deja con su estado
 - **Qué pasa**: tras un reinicio, las alarmas se reprograman con `BOOT_COMPLETED`, que llega al primer desbloqueo. Si el móvil se reinicia a las 06:50 y no se desbloquea hasta las 07:10, la alarma de las 07:00 no suena (Codex, Fase 10, hallazgo 4).
 - **Cómo se cierra**: guardar la próxima alarma en almacenamiento protegido del dispositivo y restaurarla con `LOCKED_BOOT_COMPLETED`.
 
+
+### O-009 · Límite de 200 abiertas y altas repetidas desde el asistente
+
+- **Estado**: ABIERTA (2026-12-12, Fase 12)
+- **Qué pasa**: `add_task` cuenta las abiertas y después inserta, así que dos llamadas a la vez con 199 abiertas pueden dejar 201; y si se pierde la respuesta de un alta, el reintento crea otra tarea (Codex, Fase 12, hallazgo 7). Con 2 usuarios es improbable y no rompe nada.
+- **Cómo se cierra**: imponer el límite en la base (disparador con el bloqueo por cuenta que ya pone `tasks_before_write`) y aceptar en `add_task` una clave de idempotencia por operación.
+
+### O-010 · Títulos de tarea que caben en el móvil y no en la nube
+
+- **Estado**: ABIERTA (2026-12-12, Fase 12)
+- **Qué pasa**: el móvil limita el título a 80 grafemas, pero la tabla `tasks` a 200 puntos de código. 80 emojis compuestos (familias, banderas) pasan en el móvil y la nube los rechaza al sincronizar (Codex, Fase 12, hallazgo 8). El servidor MCP ya comprueba los dos límites.
+- **Cómo se cierra**: que `validateTask` compruebe también los 200 puntos de código, o subir el límite de la tabla (por ejemplo, 640) antes de crear el proyecto.
+
+### O-011 · Prueba HTTP del servidor MCP
+
+- **Estado**: ABIERTA (2026-12-12, Fase 12)
+- **Qué pasa**: `mcp_tokens_test.sql` prueba el enlace en la base, pero falta una prueba de punta a punta con dos cuentas contra la función desplegada: las cinco herramientas, rotación, anulación y que una cuenta no toca las tareas de la otra; y la secuencia `initialize` → `tools/list` → `tools/call` de Claude (Codex, Fase 12, hallazgo 11). Tampoco se han ejecutado aún los tests de `rules.ts` en Deno (Codex los pasó en Node).
+- **Cómo se cierra**: al desplegar, un script con dos enlaces de prueba que recorra las herramientas, y `deno test supabase/functions/mcp/rules_test.ts`.

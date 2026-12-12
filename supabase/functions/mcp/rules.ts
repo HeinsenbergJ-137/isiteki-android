@@ -3,6 +3,8 @@
 
 export const TITLE_MAX = 80;
 export const OPEN_MAX = 200;
+/** Límite de la tabla (`char_length`, en puntos de código). */
+export const STORED_MAX = 200;
 
 export type Task = {
   id: string;
@@ -16,6 +18,7 @@ export type Task = {
   is_deleted: boolean;
   created_at: number;
   updated_at: number;
+  revision: number;
 };
 
 export type Status = "inbox" | "scheduled" | "overdue" | "done";
@@ -71,7 +74,9 @@ export function validate(
 ): string[] {
   const errors: string[] = [];
   if (title === null) errors.push("El título está vacío.");
-  else if (graphemes(title) > TITLE_MAX) errors.push(`El título tiene más de ${TITLE_MAX} caracteres.`);
+  else if (graphemes(title) > TITLE_MAX || [...title].length > STORED_MAX) {
+    errors.push(`El título tiene más de ${TITLE_MAX} caracteres.`);
+  }
   if (dueDate !== null && !isDate(dueDate)) errors.push("La fecha debe ser AAAA-MM-DD.");
   else if (dueDate !== null && dueDate < today && dueDate !== previousDate) errors.push("La fecha ya pasó.");
   if (dueTime !== null && !isTime(dueTime)) errors.push("La hora debe ser HH:mm (24 h).");
@@ -92,12 +97,28 @@ export function view(task: Task, today: string) {
   };
 }
 
-/** Orden de una lista: con fecha primero (por fecha y hora), luego el inbox, lo último capturado arriba. */
-export function sortTasks(tasks: Task[]): Task[] {
+/** Orden de agenda del móvil (`AgendaOrder`): con hora por hora, después sin hora; a igualdad, la más antigua. */
+function agenda(a: Task, b: Task): number {
+  const ta = a.due_time ?? "99:99:99";
+  const tb = b.due_time ?? "99:99:99";
+  if (ta !== tb) return ta < tb ? -1 : 1;
+  if (a.created_at !== b.created_at) return a.created_at - b.created_at;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/**
+ * Orden de una lista, como en el móvil: lo que tiene fecha por fecha y en orden de agenda; después el
+ * inbox, lo último capturado arriba. Las hechas hoy, solo en orden de agenda (`tasksDoneOn`).
+ */
+export function sortTasks(tasks: Task[], doneToday = false): Task[] {
   return [...tasks].sort((a, b) => {
-    const ka = `${a.due_date ?? "9999-99-99"} ${a.due_time ?? "99:99"}`;
-    const kb = `${b.due_date ?? "9999-99-99"} ${b.due_time ?? "99:99"}`;
-    if (ka !== kb) return ka < kb ? -1 : 1;
-    return b.created_at - a.created_at;
+    if (doneToday) return agenda(a, b);
+    if (a.due_date === null || b.due_date === null) {
+      if (a.due_date !== b.due_date) return a.due_date === null ? 1 : -1;
+      if (a.created_at !== b.created_at) return b.created_at - a.created_at;
+      return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+    }
+    if (a.due_date !== b.due_date) return a.due_date < b.due_date ? -1 : 1;
+    return agenda(a, b);
   });
 }
