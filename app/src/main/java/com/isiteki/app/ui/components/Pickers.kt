@@ -56,7 +56,7 @@ import kotlinx.datetime.toKotlinLocalDate
 
 /** Botones de texto de los diálogos: mono, rectos. */
 @Composable
-private fun DialogButton(text: String, primary: Boolean, onClick: () -> Unit) {
+internal fun DialogButton(text: String, primary: Boolean, onClick: () -> Unit) {
     TextButton(onClick = onClick, shape = RectangleShape) {
         Text(text, style = monoStyle(12), color = if (primary) IsitekiColors.White else IsitekiColors.Secondary)
     }
@@ -289,7 +289,7 @@ fun TextWithLink(text: String, link: String, onClick: () -> Unit, modifier: Modi
     }
 }
 
-private fun LocalDate.toUtcMillis(): Long = toJavaLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+internal fun LocalDate.toUtcMillis(): Long = toJavaLocalDate().atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
-private fun utcMillisToDate(millis: Long): LocalDate =
+internal fun utcMillisToDate(millis: Long): LocalDate =
     java.time.Instant.ofEpochMilli(millis).atZone(ZoneOffset.UTC).toLocalDate().toKotlinLocalDate()

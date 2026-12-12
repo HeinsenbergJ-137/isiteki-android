@@ -48,6 +48,10 @@ class FakeSettings(initial: LocalSettings = LocalSettings()) : SettingsRepositor
         value.value = value.value.copy(habitAlarmsEnabled = enabled)
     }
 
+    override suspend fun setHabitsGrid(grid: Boolean) {
+        value.value = value.value.copy(habitsGrid = grid)
+    }
+
     override suspend fun markDayPlanned(date: LocalDate, today: LocalDate) {
         value.value = value.value.copy(plannedDates = plannedDatesAfter(value.value.plannedDates, date, today))
     }

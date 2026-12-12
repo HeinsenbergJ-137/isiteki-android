@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -46,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.ui.components.drawCross
+import com.isiteki.app.ui.components.leadBorder
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.SpaceGrotesk
@@ -77,7 +79,7 @@ internal fun HabitRow(
     CelebrationEffect(celebration, actions)
     val status = "${row.title}, ${if (row.done) "cumplido" else "pendiente"}"
     Column {
-        Box {
+        Box(Modifier.leadBorder(row.lead)) {
             Row(
                 Modifier
                     .fillMaxWidth()

@@ -19,6 +19,12 @@ object ReminderIntents {
     const val EXTRA_ID = "reminder_id"
     const val EXTRA_DATE = "reminder_date"
     const val EXTRA_HABIT = "reminder_habit"
+
+    /** Tarea del aviso (D-041), en lugar de [EXTRA_HABIT]. */
+    const val EXTRA_TASK = "reminder_task"
+
+    /** Hora `HH:mm` que anunciaba el aviso de una tarea: sus botones la comparan con la tarea de ahora. */
+    const val EXTRA_TIME = "reminder_time"
     const val EXTRA_TITLE = "reminder_title"
 
     /** Instante del aviso al programarlo (en la línea de tiempo de su modo) y modo de datos (D-019). */

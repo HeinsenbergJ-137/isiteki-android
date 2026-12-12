@@ -1,6 +1,7 @@
 package com.isiteki.app.feature.settings
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.testing.FakeBatteryOptimization
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
 import com.isiteki.app.testing.FakeDebugTools
@@ -30,6 +31,7 @@ class SettingsRemindersTest {
     private val settings = FakeSettings()
     private val scheduler = FakeReminderScheduler(exact = false)
     private val tools = FakeDebugTools()
+    private val battery = FakeBatteryOptimization(active = false)
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -37,7 +39,7 @@ class SettingsRemindersTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun newViewModel() = SettingsViewModel(repos.profile, settings, dates, tools, repos.journal, "0.1.0", scheduler)
+    private fun newViewModel() = SettingsViewModel(repos.profile, settings, dates, tools, repos.journal, "0.1.0", scheduler, battery)
 
     @Test
     fun `el interruptor de avisos de habitos se guarda`() = runTest(dispatcher) {
@@ -61,8 +63,61 @@ class SettingsRemindersTest {
         assertThat(vm.state.value.exactAlarms).isFalse()
 
         scheduler.exact = true
-        vm.refreshExactAlarms()
+        vm.refreshSystemSettings()
         assertThat(vm.state.value.exactAlarms).isTrue()
+    }
+
+    @Test
+    fun `con la optimizacion de bateria activa sale la linea de bateria`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        battery.active = true
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        assertThat(vm.state.value.batteryOptimized).isTrue()
+    }
+
+    @Test
+    fun `sin optimizacion de bateria no sale la linea`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        assertThat(vm.state.value.batteryOptimized).isFalse()
+    }
+
+    @Test
+    fun `la optimizacion de bateria se vuelve a leer al volver a Ajustes`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        battery.active = true
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+        assertThat(vm.state.value.batteryOptimized).isTrue()
+
+        // Vuelve de AJUSTAR con la app ya exenta: la línea desaparece sin reabrir Ajustes.
+        battery.active = false
+        vm.refreshSystemSettings()
+        assertThat(vm.state.value.batteryOptimized).isFalse()
+
+        battery.active = true
+        vm.refreshSystemSettings()
+        assertThat(vm.state.value.batteryOptimized).isTrue()
+    }
+
+    @Test
+    fun `sin comprobacion de bateria no se muestra la linea`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = SettingsViewModel(repos.profile, settings, dates, tools, repos.journal, "0.1.0", scheduler)
+        backgroundScope.launch { vm.state.collect {} }
+        assertThat(vm.state.value.batteryOptimized).isFalse()
+    }
+
+    @Test
+    fun `si no se abre ninguna pantalla del sistema se avisa`() = runTest(dispatcher) {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = newViewModel()
+        backgroundScope.launch { vm.state.collect {} }
+
+        vm.onSystemSettingsUnavailable()
+        assertThat(vm.state.value.notice!!.text).isEqualTo("No se pudieron abrir los ajustes.")
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.isiteki.app.feature.plan.PlanFeature
 import com.isiteki.app.feature.prepare.PrepareFeature
 import com.isiteki.app.feature.review.ReviewFeature
 import com.isiteki.app.feature.settings.SettingsFeature
+import com.isiteki.app.feature.tasks.TasksFeature
 import com.isiteki.app.feature.today.TodayFeature
 import com.isiteki.app.navigation.Feature
 
@@ -16,6 +17,7 @@ import com.isiteki.app.navigation.Feature
 val Features: List<Feature> = listOf(
     OnboardingFeature,
     TodayFeature,
+    TasksFeature,
     ReviewFeature,
     PlanFeature,
     FocusFeature,

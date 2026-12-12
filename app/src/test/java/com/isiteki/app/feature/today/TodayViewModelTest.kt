@@ -87,7 +87,7 @@ class TodayViewModelTest {
         logs: HabitLogRepository = repos.log,
         habits: HabitRepository = repos.habit,
     ) = FocusKit(FakeFocusRepository(), repos, dates).run {
-        TodayViewModel(journal, logs, habits, repos.plan, settings, sounds, dates, focus, start)
+        TodayViewModel(journal, logs, habits, repos.plan, settings, sounds, dates, focus, start, repos.monthPlan)
     }
 
     /** Mantiene suscrito el StateFlow (WhileSubscribed) durante el test. */

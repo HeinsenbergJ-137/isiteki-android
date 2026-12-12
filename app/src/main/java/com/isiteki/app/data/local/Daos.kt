@@ -154,6 +154,24 @@ interface DayNoteDao {
     suspend fun upsert(note: DayNoteEntity)
 }
 
+/** Fechas marcadas en VIDA (v9, D-039): tabla local, sin sync. Las filas vacías son marcas borradas. */
+@Dao
+interface LifeMarkDao {
+    @Query("SELECT * FROM life_marks WHERE label <> '' ORDER BY date, created_at")
+    fun observeAll(): Flow<List<LifeMarkEntity>>
+
+    /** Marcas vivas de [profileId] (para el tope de 100). */
+    @Query("SELECT COUNT(*) FROM life_marks WHERE profile_id = :profileId AND label <> ''")
+    suspend fun count(profileId: String): Int
+
+    /** Incluye una marca borrada (etiqueta vacía). */
+    @Query("SELECT * FROM life_marks WHERE id = :id")
+    suspend fun find(id: String): LifeMarkEntity?
+
+    @Upsert
+    suspend fun upsert(mark: LifeMarkEntity)
+}
+
 /** Hitos (v8, D-034): tabla local, sin sync. Nunca se borra una fila: un hito es para toda la vida. */
 @Dao
 interface MilestoneDao {
@@ -179,4 +197,21 @@ interface MilestoneDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun markSeeded(seed: MilestoneSeedEntity)
+}
+
+/** Tareas sueltas (v10, D-041). Sincronizable: borrar es un tombstone, nunca `DELETE`. */
+@Dao
+interface TaskDao {
+    @Query("SELECT * FROM tasks WHERE is_deleted = 0 ORDER BY created_at, id")
+    fun observeActive(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks WHERE id = :id AND is_deleted = 0")
+    suspend fun get(id: String): TaskEntity?
+
+    /** Tareas abiertas de [profileId] (para el tope de `TASKS_OPEN_MAX`). */
+    @Query("SELECT COUNT(*) FROM tasks WHERE profile_id = :profileId AND is_deleted = 0 AND completed_on IS NULL")
+    suspend fun countOpen(profileId: String): Int
+
+    @Upsert
+    suspend fun upsert(task: TaskEntity)
 }

@@ -31,6 +31,8 @@ data class HabitRowUi(
     val timeChanged: Boolean = false,
     /** Modo sereno (D-037): el pendiente más corto va primero con `▸ empieza aquí`. */
     val startHere: Boolean = false,
+    /** Hábito protagonista del mes ese día (D-039): borde blanco de 2 dp a la izquierda, sin texto. */
+    val lead: Boolean = false,
 )
 
 /** Hoja «Solo hoy» de un hábito de HOY (D-028): cada cambio se guarda al momento. */

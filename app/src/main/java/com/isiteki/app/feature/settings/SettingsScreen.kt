@@ -1,10 +1,5 @@
 package com.isiteki.app.feature.settings
 
-import android.content.ActivityNotFoundException
-import android.content.Context
-import android.content.Intent
-import android.os.Build
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +22,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.isiteki.app.navigation.Routes
@@ -59,9 +53,9 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
         if (state.loaded) focusHandled = true
     }
     val context = LocalContext.current
-    // Al volver de los ajustes del sistema, «Avisos puntuales» pudo cambiar.
+    // Al volver de los ajustes del sistema, «Avisos puntuales» y la batería pudieron cambiar.
     LifecycleResumeEffect(Unit) {
-        viewModel.refreshExactAlarms()
+        viewModel.refreshSystemSettings()
         onPauseOrDispose {}
     }
 
@@ -80,7 +74,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onMorningReminder = viewModel::setMorningReminder,
                         onEveningReminder = viewModel::setEveningReminder,
                         onHabitAlarms = viewModel::setHabitAlarms,
-                        onExactAlarms = { openExactAlarmSettings(context) },
+                        onExactAlarms = { if (!openExactAlarmSettings(context)) viewModel.onSystemSettingsUnavailable() },
+                        onBattery = { if (!openBatteryOptimizationSettings(context)) viewModel.onSystemSettingsUnavailable() },
                         onHardMode = viewModel::setHardMode,
                         onSounds = viewModel::setSounds,
                     )
@@ -131,18 +126,6 @@ private fun SettingsOverlays(state: SettingsUiState, viewModel: SettingsViewMode
     }
 }
 
-/** Abre «Alarmas y recordatorios» de la app (Android 12+; antes no hace falta permiso). */
-private fun openExactAlarmSettings(context: Context) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-    val request = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())
-    try {
-        context.startActivity(request)
-    } catch (_: ActivityNotFoundException) {
-        // Algunos fabricantes no tienen esa pantalla: la ficha de la app lleva al mismo permiso.
-        context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, "package:${context.packageName}".toUri()))
-    }
-}
-
 // ---- Secciones ----
 
 /** Posición de la etiqueta YO FUTURO en la lista: después de TÚ y sus 3 filas. */
@@ -167,6 +150,7 @@ private fun LazyListScope.remindersSections(
     onEveningReminder: (Boolean) -> Unit,
     onHabitAlarms: (Boolean) -> Unit,
     onExactAlarms: () -> Unit,
+    onBattery: () -> Unit,
     onHardMode: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
 ) {
@@ -184,6 +168,8 @@ private fun LazyListScope.remindersSections(
     item { SwitchRow("Avisos de hábitos", state.habitAlarms) { onHabitAlarms(!state.habitAlarms) } }
     // Sin «Avisos puntuales» los avisos suenan en una ventana de 10 min (D-029).
     if (!state.exactAlarms) item { ValueRow("Avisos puntuales", "NO ›", onClick = onExactAlarms) }
+    // Las capas de algunos fabricantes (HONOR) cierran la app y retrasan las alarmas (D-038).
+    if (state.batteryOptimized) item { BatteryRow(onAdjust = onBattery) }
 
     item { Label("MODO") }
     item { SwitchRow("Modo duro", state.hardMode) { onHardMode(!state.hardMode) } }

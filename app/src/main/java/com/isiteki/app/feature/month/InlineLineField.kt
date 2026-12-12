@@ -42,38 +42,6 @@ import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
 import kotlinx.datetime.LocalDate
 
-/** `LO MEJOR DEL DÍA`: una línea por día del mes, como en el cuaderno. */
-internal fun LazyListScope.bestOfDaySection(lines: List<BestOfDayUi>, onSave: (LocalDate, String) -> Unit) {
-    item(key = "best-label") {
-        SectionLabel("LO MEJOR DEL DÍA", Modifier.padding(start = SideMargin, top = Spacing.xl, bottom = Spacing.s))
-    }
-    items(lines, key = { "best-${it.date}" }) { line -> BestOfDayLine(line) { onSave(line.date, it) } }
-}
-
-/** `9 X   Terminé la API de la fase 1.` Hoy y ayer abierto se escriben aquí mismo (≤ 80). */
-@Composable
-private fun BestOfDayLine(line: BestOfDayUi, onSave: (String) -> Unit) {
-    val style = MaterialTheme.typography.bodyMedium.copy(fontSize = 15.sp, lineHeight = 20.sp)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 32.dp).padding(horizontal = SideMargin),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(line.label, style = monoStyle(12), color = IsitekiColors.Muted, modifier = Modifier.width(44.dp))
-        when {
-            line.editable -> InlineLineField(
-                initial = line.text,
-                limit = ::limitBestOfDay,
-                style = style,
-                placeholder = "Lo mejor de este día",
-                onSave = onSave,
-                modifier = Modifier.weight(1f),
-            )
-            line.text.isNotEmpty() -> Text(line.text, style = style, color = IsitekiColors.White, modifier = Modifier.weight(1f))
-            else -> Box(Modifier.weight(1f).height(1.dp).background(IsitekiColors.Line))
-        }
-    }
-}
-
 /**
  * Campo de una línea sin marco, sobre una línea fina. Lo escrito se guarda al salir: al perder el
  * foco, al pulsar «Hecho» o al desaparecer de la pantalla con cambios. [limit] recorta lo que admite.

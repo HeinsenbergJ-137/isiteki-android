@@ -6,27 +6,45 @@ import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.MorningReview
+import com.isiteki.app.domain.rules.AreaRank
 import com.isiteki.app.domain.rules.DayCompletion
+import com.isiteki.app.domain.rules.DayHeatKind
 import com.isiteki.app.domain.rules.DayStatus
 import com.isiteki.app.domain.rules.LogCheck
+import com.isiteki.app.domain.rules.MonthFacts
 import com.isiteki.app.domain.rules.ProgressSnapshot
+import com.isiteki.app.domain.rules.SLEEP_INSIGHT_MIN_GAP
+import com.isiteki.app.domain.rules.WeekState
 import com.isiteki.app.domain.rules.achievedMilestones
+import com.isiteki.app.domain.rules.areaRank
 import com.isiteki.app.domain.rules.celebrationQueue
 import com.isiteki.app.domain.rules.checkLog
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.dayCompletion
 import com.isiteki.app.domain.rules.isScheduled
+import com.isiteki.app.domain.rules.leadHabitOn
+import com.isiteki.app.domain.rules.lifeMarksByWeek
 import com.isiteki.app.domain.rules.milestonesToStore
+import com.isiteki.app.domain.rules.monthHeat
+import com.isiteki.app.domain.rules.monthNextStep
+import com.isiteki.app.domain.rules.monthVsPrevious
+import com.isiteki.app.domain.rules.monthWeeks
 import com.isiteki.app.domain.rules.nextDay
 import com.isiteki.app.domain.rules.previousDay
+import com.isiteki.app.domain.rules.reflectionLine
+import com.isiteki.app.domain.rules.sleepInsight
+import com.isiteki.app.domain.rules.validateLifeMark
 import com.isiteki.app.domain.rules.weekCompletion
 import com.isiteki.app.domain.rules.weekStart
 import com.isiteki.app.domain.rules.weeklyProgress
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.YearMonth
 import kotlinx.datetime.minus
+import kotlinx.datetime.minusMonth
 import kotlinx.datetime.plus
+import kotlinx.datetime.yearMonth
 import org.junit.Test
 
 /** Cada escenario del modo prueba deja la racha, el récord, el escudo y el % de semana que promete (D-019). */
@@ -210,7 +228,7 @@ class ScenariosTest {
     @Test
     fun `todos los escenarios tienen id único y perfil Prueba nacido el 15-06-1995`() {
         assertThat(Scenarios.all.map { it.info.id }.toSet()).hasSize(Scenarios.all.size)
-        assertThat(Scenarios.all).hasSize(10)
+        assertThat(Scenarios.all).hasSize(11)
         Scenarios.all.mapNotNull { it.build(tuesday).profile }.forEach {
             assertThat(it.name).isEqualTo("Prueba")
             assertThat(it.birthDate).isEqualTo(LocalDate(1995, 6, 15))
@@ -251,5 +269,54 @@ class ScenariosTest {
             assertThat(data.monthPlans.single().goals).hasSize(3)
             assertThat(data.dayPlans.single().skipped).isTrue()
         }
+    }
+
+    @Test
+    fun `mes lleno - Mes de un vistazo llena el calendario, las semanas, la frase de sueño y FRENTE A NOVIEMBRE`() {
+        listOf(sunday, LocalDate(2027, 1, 3), LocalDate(2026, 11, 30)).forEach { real -> fullMonthShowsEverything(real) }
+    }
+
+    private fun fullMonthShowsEverything(real: LocalDate) {
+        val data = build(Scenarios.FULL_MONTH, real)
+        val facts = MonthFacts(data.habits, data.logs, data.dayPlans, data.reviews, data.today, data.profile!!.startDate)
+        val december = data.today.yearMonth
+        val kinds = monthHeat(december, facts).map { it.kind }.toSet()
+        assertThat(kinds).containsAtLeast(DayHeatKind.FULL, DayHeatKind.PARTIAL, DayHeatKind.FUTURE)
+        assertThat(monthWeeks(december, facts).map { it.state }).containsAtLeast(WeekState.CURRENT, WeekState.FUTURE)
+        val insight = sleepInsight(december.days, facts)
+        assertThat(insight).isNotNull()
+        assertThat(insight!!.enough - insight.less).isAtLeast(SLEEP_INSIGHT_MIN_GAP)
+        val comparison = monthVsPrevious(december, facts)!!
+        assertThat(comparison.previous).isEqualTo(december.minusMonth())
+        assertThat(comparison.previousPercent).isNotNull()
+        assertThat(monthNextStep(december, facts)).isNotNull()
+    }
+
+    @Test
+    fun `rangos y marcas - un area por rango (Cuerpo en DOMINIO), Leer protagonista, 3 marcas y la reflexion del mes anterior`() {
+        val data = build(Scenarios.RANKS_AND_MARKS, tuesday)
+        val p = progress(data)
+        val ranks = Area.entries.associateWith { areaRank(p.areas.getValue(it)) }
+        assertThat(ranks).containsExactly(
+            Area.BODY,
+            AreaRank.DOMINIO,
+            Area.MIND,
+            AreaRank.B,
+            Area.CAREER,
+            AreaRank.C,
+            Area.FAMILY,
+            AreaRank.E,
+        )
+        // Todos los días hasta ayer con registro: racha de 260, hoy pendiente.
+        assertThat(p.streak.current).isEqualTo(RANKS_HISTORY_DAYS)
+        assertThat(data.logs.none { it.localDate == tuesday }).isTrue()
+        val read = data.habits.single { it.habit.title == "Leer" }.habit.id
+        assertThat(leadHabitOn(data.monthPlans, data.habits, tuesday)).isEqualTo(read)
+        val previous = data.monthPlans.single { it.month == YearMonth(2026, 11) }
+        assertThat(reflectionLine(previous.reflection)).isEqualTo("[FOCO 7 · ENERGÍA 5 · AVANCE 8]")
+        val birth = LocalDate(1995, 6, 15)
+        assertThat(data.lifeMarks).hasSize(3)
+        data.lifeMarks.forEach { assertThat(validateLifeMark(it.date, it.label, birth, 80, otherMarks = 2)).isEmpty() }
+        assertThat(lifeMarksByWeek(data.lifeMarks, birth, 80)).hasSize(3)
     }
 }

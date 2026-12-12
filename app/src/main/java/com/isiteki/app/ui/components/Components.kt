@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -175,6 +176,7 @@ fun IsitekiTextField(
     placeholder: String,
     modifier: Modifier = Modifier,
     capitalization: KeyboardCapitalization = KeyboardCapitalization.Sentences,
+    onDone: (() -> Unit)? = null,
 ) {
     OutlinedTextField(
         value = value,
@@ -185,6 +187,8 @@ fun IsitekiTextField(
         textStyle = MaterialTheme.typography.bodyLarge,
         placeholder = { Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = IsitekiColors.Muted) },
         keyboardOptions = KeyboardOptions(capitalization = capitalization, imeAction = ImeAction.Done),
+        // Con [onDone], la tecla de hecho envía (alta rápida de tareas) en vez de solo cerrar el teclado.
+        keyboardActions = onDone?.let { done -> KeyboardActions(onDone = { done() }) } ?: KeyboardActions.Default,
         colors = OutlinedTextFieldDefaults.colors(
             focusedBorderColor = IsitekiColors.White,
             unfocusedBorderColor = IsitekiColors.Line,

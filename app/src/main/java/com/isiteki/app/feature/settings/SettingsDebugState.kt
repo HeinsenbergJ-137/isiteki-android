@@ -39,6 +39,7 @@ internal fun reminderLine(reminder: Reminder): String {
         ReminderKind.HABIT -> "HÁBITO"
         ReminderKind.MORNING -> "MAÑANA"
         ReminderKind.EVENING -> "NOCHE"
+        ReminderKind.TASK -> "TAREA"
     }
     return "${formatShortDay(reminder.date)} ${formatTime(reminder.time)} · $kind · ${reminder.title}"
 }

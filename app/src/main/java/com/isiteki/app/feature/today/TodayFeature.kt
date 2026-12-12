@@ -31,7 +31,16 @@ object TodayFeature : Feature {
                 c.dateProvider,
                 c.focusRepository,
                 c.startFocus,
+                c.monthPlanRepository,
             )
+        }
+    }
+
+    /** Bloque de tareas de Hoy (D-041): ViewModel propio, solo con el repositorio de tareas. */
+    val TasksFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            val c = container()
+            TodayTasksViewModel(c.dateProvider, c.taskRepository, c.taskDoneCue)
         }
     }
 
@@ -45,7 +54,8 @@ object TodayFeature : Feature {
                 onOpenSettings = { nav.open(Routes.SETTINGS) },
                 onOpenReview = { target -> nav.open(Routes.review(target)) },
                 onOpenPlan = { date -> nav.open(Routes.plan(date)) },
-                onOpenMonth = { nav.openTab(Routes.MONTH) },
+                onOpenMonth = { nav.openTab(Routes.monthHabits()) },
+                onOpenTasks = { nav.openTab(Routes.TASKS) },
                 onOpenFocus = { nav.open(Routes.FOCUS) },
                 resultNotice = resultNotice,
                 onResultNoticeShown = { handle[Routes.NOTICE_RESULT] = null },

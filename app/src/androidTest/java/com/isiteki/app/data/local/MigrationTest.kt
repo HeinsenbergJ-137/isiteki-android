@@ -233,6 +233,95 @@ class MigrationTest {
     }
 
     @Test
+    fun la_migracion_8_a_9_anade_reflexion_y_protagonista_vacios_y_crea_las_marcas_de_vida_D039() {
+        helper.createDatabase(TEST_DB, 8).use { db ->
+            V4_ROWS.forEach(db::execSQL)
+            db.execSQL("INSERT INTO future_self VALUES ('MIND', 'Leo 20 libros', 500)")
+            db.execSQL(PLAN_ROW)
+            V6_REVIEWS.forEach(db::execSQL)
+            db.execSQL("UPDATE morning_reviews SET mood = 4 WHERE id = 'r2'")
+            db.execSQL("INSERT INTO day_notes VALUES ('2026-12-05', 'Concierto en vivo')")
+            db.execSQL("INSERT INTO month_plans VALUES ('2026-12', 'Una cosa a la vez.', 'API', NULL, NULL, 1, 0, 0, 5)")
+            db.execSQL("INSERT INTO milestones VALUES ('STREAK|7', 'STREAK', 7, NULL, '2026-12-08', 1)")
+            db.execSQL("INSERT INTO milestone_seeds VALUES ('p1')")
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 9, true, MIGRATION_8_9).use { db ->
+            // Ninguna fila v8 cambia: las de la v4, el plan del día, el yo futuro, la nota, el ánimo y los hitos.
+            V4_CHECKS.dropLast(1).forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
+            }
+            db.query("${V4_CHECKS.last().first} WHERE id = 'r1'").use { c ->
+                assertThat(c.moveToFirst()).isTrue()
+                assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(V4_CHECKS.last().second)
+            }
+            assertThat(texts(db, "SELECT id || '|' || skipped FROM habit_day_plans")).containsExactly("pl1|1")
+            assertThat(texts(db, "SELECT phrase FROM future_self")).containsExactly("Leo 20 libros")
+            assertThat(texts(db, "SELECT best_of_day FROM day_notes")).containsExactly("Concierto en vivo")
+            assertThat(texts(db, "SELECT mood FROM morning_reviews WHERE id = 'r2'")).containsExactly("4")
+            assertThat(texts(db, "SELECT achieved_on || '|' || celebrated FROM milestones")).containsExactly("2026-12-08|1")
+            assertThat(texts(db, "SELECT profile_id FROM milestone_seeds")).containsExactly("p1")
+            // El plan del mes conserva mantra, objetivo y preparación; reflexión y protagonista, vacíos.
+            assertThat(
+                texts(db, "SELECT month || '|' || mantra || '|' || goal_1 || '|' || goal_1_done || '|' || prepared_at FROM month_plans"),
+            ).containsExactly("2026-12|Una cosa a la vez.|API|1|5")
+            assertThat(
+                texts(db, "SELECT COALESCE(reflection_focus, reflection_energy, reflection_progress, lead_habit_id) FROM month_plans"),
+            ).containsExactly(null)
+            db.execSQL("UPDATE month_plans SET reflection_focus = 7, reflection_energy = 5, reflection_progress = 8, lead_habit_id = 'h1'")
+            assertThat(
+                texts(db, "SELECT reflection_focus || reflection_energy || reflection_progress || lead_habit_id FROM month_plans"),
+            ).containsExactly("758h1")
+            // life_marks es local (sin sync), empieza vacía y su id no se repite.
+            assertThat(texts(db, "SELECT id FROM life_marks")).isEmpty()
+            db.execSQL("INSERT INTO life_marks VALUES ('m1', 'p1', '2027-03-12', 'Cumpleaños de mamá', 1)")
+            assertThat(runCatching { db.execSQL("INSERT INTO life_marks VALUES ('m1', 'p1', '2027-03-13', 'Otra', 2)") }.isFailure).isTrue()
+            assertThat(texts(db, "SELECT date || '|' || label FROM life_marks")).containsExactly("2027-03-12|Cumpleaños de mamá")
+        }
+    }
+
+    @Test
+    fun la_migracion_9_a_10_crea_las_tareas_vacias_y_no_toca_ninguna_fila_D041() {
+        helper.createDatabase(TEST_DB, 9).use { db ->
+            V4_ROWS.forEach(db::execSQL)
+            db.execSQL(PLAN_ROW)
+            db.execSQL("INSERT INTO day_notes VALUES ('2026-12-05', 'Concierto en vivo')")
+            db.execSQL("INSERT INTO life_marks VALUES ('m1', 'p1', '2027-03-12', 'Cumpleaños de mamá', 1)")
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 10, true, MIGRATION_9_10).use { db ->
+            // Ninguna fila v9 cambia.
+            V4_CHECKS.forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
+            }
+            assertThat(texts(db, "SELECT id || '|' || skipped FROM habit_day_plans")).containsExactly("pl1|1")
+            assertThat(texts(db, "SELECT best_of_day FROM day_notes")).containsExactly("Concierto en vivo")
+            assertThat(texts(db, "SELECT label FROM life_marks")).containsExactly("Cumpleaños de mamá")
+            // tasks empieza vacía; una tarea del inbox (sin fecha, hora ni completada) y su id no se repite.
+            assertThat(texts(db, "SELECT id FROM tasks")).isEmpty()
+            val inbox = "INSERT INTO tasks (id, profile_id, title, created_on, due_date, due_time, completed_on, completed_at, " +
+                "created_at, updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('t1', 'p1', 'Llamar al banco', '2026-12-10', NULL, NULL, NULL, NULL, 1, 1, NULL, 'PENDING', 0)"
+            db.execSQL(inbox)
+            assertThat(runCatching { db.execSQL(inbox) }.isFailure).isTrue()
+            db.execSQL("UPDATE tasks SET due_date = '2026-12-11', due_time = '09:00', completed_on = '2026-12-11', completed_at = 5")
+            assertThat(texts(db, "SELECT due_date || '|' || due_time || '|' || completed_on || '|' || completed_at FROM tasks"))
+                .containsExactly("2026-12-11|09:00|2026-12-11|5")
+            // La clave foránea al perfil se cumple: una tarea de un perfil que no existe no entra.
+            db.execSQL("PRAGMA foreign_keys = ON")
+            assertThat(runCatching { db.execSQL(inbox.replace("'t1', 'p1'", "'t2', 'nadie'")) }.isFailure).isTrue()
+        }
+    }
+
+    @Test
     fun la_app_abre_una_base_v2_con_sus_migraciones_sin_borrado_automatico() = runBlocking<Unit> {
         helper.createDatabase(TEST_DB, 2).close()
         val room = IsitekiDatabase.build(instrumentation.targetContext, TEST_DB)

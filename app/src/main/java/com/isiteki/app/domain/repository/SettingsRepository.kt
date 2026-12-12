@@ -32,6 +32,8 @@ data class LocalSettings(
     val habitAlarmsEnabled: Boolean = true,
     val plannedDates: Set<LocalDate> = emptySet(),
     val lowMoodDismissed: Set<LowMoodDismissal> = emptySet(),
+    /** HÁBITOS de Mes en CUADRÍCULA en lugar de TARJETAS (D-040): se recuerda la última elegida. */
+    val habitsGrid: Boolean = false,
 )
 
 interface SettingsRepository {
@@ -64,6 +66,9 @@ interface SettingsRepository {
      * [weekStart] (D-037). Se añade a las ya descartadas, en una sola escritura.
      */
     suspend fun dismissLowMoodCard(profileId: String, weekStart: LocalDate)
+
+    /** Guarda la vista de HÁBITOS en Mes: CUADRÍCULA ([grid]) o TARJETAS (D-040). */
+    suspend fun setHabitsGrid(grid: Boolean)
 }
 
 /**

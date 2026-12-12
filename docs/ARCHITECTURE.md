@@ -30,6 +30,7 @@ com.isiteki.app/
 ├── IsitekiApp.kt            Application (elige el contenedor del modo de datos, D-019)
 ├── MainActivity.kt
 ├── AppContainer.kt          dependencias manuales
+├── AppWatchers.kt           vigilantes del modo activo (avisos e hitos), en appScope
 ├── Features.kt              REGISTRO: la lista de features activas
 │
 ├── navigation/              cáscara de la app
@@ -42,9 +43,12 @@ com.isiteki.app/
 │   ├── model/               Models.kt
 │   ├── rules/               TimeRules, WeekRules, StreakRules, ScheduleRules, ReviewRules, MonthRules,
 │   │                        PlanRules, ReminderRules, CelebrationRules, FocusRules, ToneRules, HabitRules,
-│   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids
+│   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids, RankRules,
+│   │                        LeadHabitRules, LifeMarkRules, MonthSummaryRules, WeekOverviewRules,
+│   │                        MonthInsightRules, TaskRules
 │   ├── repository/          contratos y resultados tipados (un archivo por repositorio o sistema
-│   │                        externo: ReminderScheduler, SoundPlayer, FocusNotificationPoster, DebugTools)
+│   │                        externo: ReminderScheduler, BatteryOptimization, SoundPlayer,
+│   │                        FocusNotificationPoster, DebugTools)
 │   ├── usecase/             las excepciones de §3.3 (RescheduleReminders, ReminderActions)
 │   └── time/                DateProvider.kt, Ticker.kt (cuenta atrás del enfoque)
 │
@@ -52,7 +56,8 @@ com.isiteki.app/
 │   ├── local/               IsitekiDatabase, Entities, Daos, Converters, Migrations, TransactionRunner
 │   ├── repository/          Room<Nombre>Repository.kt (un archivo por repositorio)
 │   ├── preferences/         PreferencesStore (ajustes locales, no se sincronizan)
-│   ├── reminders/           AlarmReminderScheduler, ReminderNotifier (AlarmManager y notificaciones)
+│   ├── reminders/           AlarmReminderScheduler, ReminderNotifier (AlarmManager y notificaciones),
+│   │                        PowerBatteryOptimization (optimización de batería, D-038)
 │   ├── sound/               SoundPoolPlayer (sonidos de las celebraciones)
 │   ├── focus/               DataStoreFocusRepository (sesión de enfoque, D-032)
 │   ├── mode/                DataMode (base real o de prueba)
@@ -68,7 +73,7 @@ com.isiteki.app/
 └── feature/                 una carpeta por feature (ver la tabla de abajo)
     ├── onboarding/          ├── today/      ├── plan/       ├── review/
     ├── month/               ├── prepare/    ├── character/  ├── settings/
-    └── focus/
+    ├── focus/               └── tasks/
 ```
 
 Una feature empieza con tres archivos y **se parte por responsabilidad** cuando pasa del límite de §6.3 (300 líneas por archivo). Los nombres siempre empiezan por el de la feature:
@@ -427,7 +432,7 @@ Regla de oro: **todo bug arreglado deja un test** con el caso que fallaba.
 ### 7.3 Fakes frente a Room real
 
 - **`FakeDatabase` se mantiene** para los tests de repositorio y de ViewModel: son rápidos, no necesitan dispositivo y los agentes los ejecutan en cada cambio. Regla: cuando cambia un DAO, `FakeDatabase` cambia en el mismo commit.
-- **Tests instrumentados: sí, pocos**, para lo que un fake no puede demostrar. Se ejecutan con `connectedDebugAndroidTest` en el móvil **al cerrar un hito o al tocar `data/local`**, no en cada commit:
+- **Tests instrumentados: sí, pocos**, para lo que un fake no puede demostrar. Se ejecutan con `connectedDebugAndroidTest` en el móvil **al cerrar un hito o al tocar `data/local`**, no en cada commit, siempre con `-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true` para que Gradle no desinstale la app ni borre sus datos (comandos de limpieza en `AGENTS.md`, Stack). Primera ejecución en el dispositivo: 2026-12-11, 14 de 14 (D-038):
   1. `MigrationTest` (§5.1).
   2. `RoomContractTest`, con Room real en memoria: índices únicos y claves foráneas, vuelta atrás real de `confirm` si falla a mitad, dos `completeOnboarding` simultáneos crean **un** perfil, dos `confirm` simultáneos dan un `Ok` y un `Rejected`, y `observeHabits` no emite hábitos sin programación.
 - **Sin tests de UI Compose** por ahora: las pantallas no tienen lógica. Se reconsidera si aparece un bug de UI que se repita.

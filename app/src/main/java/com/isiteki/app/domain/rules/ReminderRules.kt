@@ -5,6 +5,7 @@ import com.isiteki.app.domain.model.HabitLog
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MorningReview
 import com.isiteki.app.domain.model.Profile
+import com.isiteki.app.domain.model.Task
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlinx.datetime.DateTimeUnit
@@ -20,17 +21,20 @@ import kotlinx.datetime.toLocalDateTime
 // Un aviso se decide por día local (D-001): su instante sale de la hora local en la zona vigente, así
 // que un cambio de zona mueve el instante pero no la hora que ves.
 
-/** Qué avisa: la hora de un hábito, la mañana (revisión y plan) o la noche (día sin nada cumplido). */
-enum class ReminderKind { HABIT, MORNING, EVENING }
+/**
+ * Qué avisa: la hora de un hábito, la mañana (revisión y plan), la noche (día sin nada cumplido) o la
+ * hora de una tarea suelta (D-041).
+ */
+enum class ReminderKind { HABIT, MORNING, EVENING, TASK }
 
 /** Pantalla que abre el aviso al tocarlo. */
-enum class ReminderTarget { TODAY, REVIEW, PLAN }
+enum class ReminderTarget { TODAY, REVIEW, PLAN, TASKS }
 
 /**
  * Un aviso programable (D-029).
  *
  * @param id estable: el mismo aviso calculado dos veces tiene el mismo id (`habit|<id>|<día>`,
- * `morning|<día>`, `evening|<día>`). De él sale el código de la alarma.
+ * `morning|<día>`, `evening|<día>`, `task|<id>|<día>`). De él sale el código de la alarma.
  * @param at instante en que suena (en la línea de tiempo de [upcomingReminders]: con fecha simulada, la simulada).
  * @param date día local al que pertenece.
  * @param time hora local a la que suena.
@@ -47,6 +51,7 @@ data class Reminder(
     val habitId: String? = null,
     val minutes: Int? = null,
     val target: ReminderTarget = ReminderTarget.TODAY,
+    val taskId: String? = null,
 )
 
 /** Interruptores y horas de Ajustes que deciden los avisos (ajustes locales, D-018). */
@@ -67,6 +72,7 @@ data class ReminderInput(
     val logs: Collection<HabitLog>,
     val reviews: Collection<MorningReview>,
     val settings: ReminderSettings,
+    val tasks: Collection<Task> = emptyList(),
 )
 
 /** Horizonte de los avisos programados: las próximas 36 h (D-029). */
@@ -99,12 +105,15 @@ fun remindersBetween(from: Instant, to: Instant, zone: TimeZone, input: Reminder
 
 /**
  * Todos los avisos de [date], sin mirar la hora actual: los de hábito ([habitRemindersOn]), el de la
- * mañana ([morningReminderOn]) y el de la noche ([eveningReminderOn]). Al sonar, una alarma se
+ * mañana ([morningReminderOn]), el de la noche ([eveningReminderOn]) y los de tarea ([taskRemindersOn]).
+ * Un día cerrado por una revisión no avisa de nada, tampoco de tareas (D-029). Al sonar, una alarma se
  * comprueba contra esta lista: si su id ya no está (hábito registrado, revisión hecha), no se muestra.
  */
 fun remindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): List<Reminder> {
     if (input.profile == null || isClosedByReview(date, input)) return emptyList()
-    return habitRemindersOn(date, zone, input) + listOfNotNull(morningReminderOn(date, zone, input), eveningReminderOn(date, zone, input))
+    return habitRemindersOn(date, zone, input) +
+        listOfNotNull(morningReminderOn(date, zone, input), eveningReminderOn(date, zone, input)) +
+        taskRemindersOn(date, zone, input.tasks)
 }
 
 /**
@@ -240,6 +249,6 @@ const val ALREADY_LOGGED_TEXT = "Ya registrado."
  */
 fun habitDoneConfirmation(createdMinutes: Int?): String = createdMinutes?.let(::habitDoneText) ?: ALREADY_LOGGED_TEXT
 
-private fun instantOf(date: LocalDate, time: LocalTime, zone: TimeZone): Instant = LocalDateTime(date, time).toInstant(zone)
+internal fun instantOf(date: LocalDate, time: LocalTime, zone: TimeZone): Instant = LocalDateTime(date, time).toInstant(zone)
 
-private fun clockText(time: LocalTime): String = "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"
+internal fun clockText(time: LocalTime): String = "${time.hour.toString().padStart(2, '0')}:${time.minute.toString().padStart(2, '0')}"

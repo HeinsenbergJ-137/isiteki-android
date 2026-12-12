@@ -81,6 +81,8 @@ class CharacterViewModelTest {
             assertThat(hoursTitle).isEqualTo("TUS HORAS · 0 h en total")
             assertThat(future).isNull()
             assertThat(areas.map { it.level }.toSet()).containsExactly(1)
+            // Nivel con su rango (D-039): sin horas, E.
+            assertThat(areas.map { it.levelLabel }.toSet()).containsExactly("NV 01 · E")
         }
     }
 

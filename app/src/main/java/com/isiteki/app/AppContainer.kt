@@ -1,7 +1,6 @@
 package com.isiteki.app
 
 import android.content.Context
-import android.util.Log
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.isiteki.app.data.focus.AlarmFocusEndAlarm
@@ -15,6 +14,7 @@ import com.isiteki.app.data.preferences.PreferencesStore
 import com.isiteki.app.data.preferences.isitekiDataStore
 import com.isiteki.app.data.preferences.isitekiTestDataStore
 import com.isiteki.app.data.reminders.AlarmReminderScheduler
+import com.isiteki.app.data.reminders.PowerBatteryOptimization
 import com.isiteki.app.data.reminders.ReminderNotifier
 import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
@@ -22,13 +22,16 @@ import com.isiteki.app.data.repository.RoomDayPlanRepository
 import com.isiteki.app.data.repository.RoomHabitLogRepository
 import com.isiteki.app.data.repository.RoomHabitRepository
 import com.isiteki.app.data.repository.RoomJournalRepository
+import com.isiteki.app.data.repository.RoomLifeMarkRepository
 import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
+import com.isiteki.app.data.repository.RoomTaskRepository
 import com.isiteki.app.data.sound.SoundPoolPlayer
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
+import com.isiteki.app.domain.repository.BatteryOptimization
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
 import com.isiteki.app.domain.repository.DebugTools
@@ -36,6 +39,7 @@ import com.isiteki.app.domain.repository.FocusRepository
 import com.isiteki.app.domain.repository.HabitLogRepository
 import com.isiteki.app.domain.repository.HabitRepository
 import com.isiteki.app.domain.repository.JournalRepository
+import com.isiteki.app.domain.repository.LifeMarkRepository
 import com.isiteki.app.domain.repository.MilestoneRepository
 import com.isiteki.app.domain.repository.MonthPlanRepository
 import com.isiteki.app.domain.repository.MorningReviewRepository
@@ -44,22 +48,20 @@ import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
+import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.usecase.CheckMilestones
 import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.reminders.FocusReceiver
 import com.isiteki.app.reminders.ReminderReceiver
 import kotlin.time.Instant
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.TimeZone
 
@@ -224,6 +226,14 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
         RoomDayNoteRepository(database.profileDao(), database.morningReviewDao(), database.dayNoteDao(), tx, dateProvider)
     }
 
+    /** Fechas marcadas en VIDA (D-039). */
+    val lifeMarkRepository: LifeMarkRepository by lazy {
+        RoomLifeMarkRepository(database.profileDao(), database.lifeMarkDao(), tx, dateProvider)
+    }
+
+    /** Tareas sueltas e inbox (D-041). */
+    val taskRepository: TaskRepository by lazy { RoomTaskRepository(database.profileDao(), database.taskDao(), tx, dateProvider) }
+
     /** Hitos de la celebración grande (D-034). */
     val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.milestoneDao(), milestoneLedger, tx) }
 
@@ -233,6 +243,8 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     /** Sonidos de las celebraciones (D-030). */
     val soundPlayer: SoundPlayer by lazy { SoundPoolPlayer(appContext) }
 
+    val taskDoneCue: TaskDoneCue by lazy { TaskDoneCue(settingsRepository, soundPlayer) }
+
     // ---- Avisos (D-029) ----
 
     /** Alarmas de AlarmManager: comunes a los dos modos (los ids programados se guardan aparte). */
@@ -240,11 +252,15 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     val reminderNotifier: ReminderNotifier by lazy { ReminderNotifier(appContext, ReminderReceiver::class.java) }
 
+    /** Optimización de batería del sistema, para la línea de Ajustes > Avisos (D-038). */
+    val batteryOptimization: BatteryOptimization by lazy { PowerBatteryOptimization(appContext) }
+
     /** Calcula y programa los avisos con los datos y la fecha (simulada o no) de este modo. */
     val rescheduleReminders: RescheduleReminders by lazy {
         RescheduleReminders(
             journalRepository,
             dayPlanRepository,
+            taskRepository,
             settingsRepository,
             dateProvider,
             reminderScheduler,
@@ -256,42 +272,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     }
 
     val reminderActions: ReminderActions by lazy {
-        ReminderActions(dayPlanRepository, habitLogRepository, rescheduleReminders) { TimeZone.currentSystemDefault() }
-    }
-
-    /**
-     * Reprograma los avisos ahora y cada vez que cambian hábitos, planes, registros, revisiones,
-     * ajustes o el día. Solo un contenedor (el del modo activo) los vigila: `IsitekiApp` cancela el
-     * del otro modo al cambiar.
-     */
-    fun startReminders(): Job = appScope.launch {
-        reminderNotifier.ensureChannels()
-        rescheduleReminders.inputs().collectLatest { input ->
-            try {
-                rescheduleReminders.apply(input)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w("IsitekiReminders", "No se pudieron programar los avisos", e)
-            }
-        }
-    }
-}
-
-/**
- * Evalúa los hitos al abrir la app y con cada cambio del progreso (D-034): siembra un perfil nuevo y
- * recoge lo que no llega por una escritura (un día nuevo con registros futuros). Los registros y la
- * revisión ya los evalúan en su transacción. Como los avisos, solo lo vigila el contenedor del modo activo.
- */
-fun AppContainer.startMilestones(): Job = appScope.launch {
-    checkMilestones.inputs().collectLatest {
-        try {
-            checkMilestones.check()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w("IsitekiMilestones", "No se pudieron comprobar los hitos", e)
-        }
+        ReminderActions(dayPlanRepository, habitLogRepository, taskRepository, rescheduleReminders) { TimeZone.currentSystemDefault() }
     }
 }
 

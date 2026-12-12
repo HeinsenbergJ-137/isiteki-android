@@ -164,12 +164,40 @@ data class DayNote(
  *
  * @param preparedAtMillis cuándo se pulsó `LISTO` en «Prepara el mes» (epoch ms, solo auditoría);
  * `null` si el mes no se ha preparado (el mantra se puede escribir sin prepararlo).
+ * @param reflection reflexión de este mes, escrita al cerrarlo (D-039); `null` si no tiene.
+ * @param leadHabitId hábito protagonista del mes (D-039), o `null`. Lo que se pinta cada día lo
+ * resuelve `leadHabitOn`: un hábito archivado o fuera del mes deja el protagonista vacío esos días.
  */
 data class MonthPlan(
     val month: YearMonth,
     val mantra: String? = null,
     val goals: List<MonthGoal> = emptyList(),
     val preparedAtMillis: Long? = null,
+    val reflection: MonthReflection? = null,
+    val leadHabitId: String? = null,
+)
+
+/**
+ * Reflexión del mes (idea 12, D-039): Foco, Energía y Avance de 1 a 10, cada uno opcional. Privada
+ * y local, como el ánimo: nunca se sube. No da horas ni toca racha, semana ni hitos.
+ */
+data class MonthReflection(
+    val focus: Int? = null,
+    val energy: Int? = null,
+    val progress: Int? = null,
+) {
+    /** Sin ningún valor. */
+    val isEmpty: Boolean get() = focus == null && energy == null && progress == null
+}
+
+/**
+ * Fecha marcada en VIDA (idea 15, D-039): un día de la vida con su etiqueta (1 a 30 grafemas).
+ * Tabla local `life_marks`, sin sync: nunca se sube. No tiene avisos.
+ */
+data class LifeMark(
+    val id: String,
+    val date: LocalDate,
+    val label: String,
 )
 
 /** Objetivo [slot] (0 a 2) de un mes. */

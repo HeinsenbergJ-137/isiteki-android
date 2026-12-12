@@ -1,0 +1,54 @@
+# Observaciones técnicas pendientes
+
+Cosas que se han visto al trabajar y que hay que tener en cuenta más adelante: riesgos, deuda técnica, comprobaciones que faltan. **No es el buzón de ideas**: aquí no hay features nuevas (esas van a `IDEAS_INBOX.md`). Si una observación pide cambiar una regla del producto o una decisión, se resuelve con una entrada en `DECISIONS.md` y la aprobación del equipo humano.
+
+Estados: ABIERTA · RESUELTA · DESCARTADA. Al cerrar una, se deja con su estado, la fecha y cómo se cerró (commit, PR o decisión), en vez de borrarla.
+
+---
+
+### O-001 · El onboarding pide la exención directa de batería
+
+- **Estado**: ABIERTA (2026-12-11, Fase 8.1)
+- **Qué pasa**: el paso de avisos del onboarding (`feature/onboarding/OnboardingStepsSchedule.kt`, solo en HONOR y Huawei) abre `ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, y `AndroidManifest.xml` declara el permiso `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Google Play restringe ese permiso a casos de uso concretos, y una app de hábitos probablemente no entra. Android Lint ya lo avisa (`BatteryLife`). Ajustes > Avisos (D-038) **no** lo usa: abre la lista general del sistema.
+- **Cuándo**: antes de publicar en Play. No hace falta para el APK firmado de instalación directa.
+- **Opciones**: (a) que el onboarding abra la lista general como Ajustes (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`) y quitar el permiso del manifiesto; (b) mantenerlo y justificarlo ante Play. Recomendación: (a).
+- **Necesita**: decisión del equipo humano (cambia el onboarding).
+
+### O-002 · La línea de batería de Ajustes no se ha visto en pantalla
+
+- **Estado**: ABIERTA (2026-12-11, Fase 8.1, PR #11)
+- **Qué pasa**: el aviso `[Optimización de batería activa. Los avisos pueden llegar tarde.]` con `AJUSTAR` (D-038) está cubierto por tests del ViewModel, pero no se ha visto en el móvil. En el HONOR 400 la app ya está exenta (`adb shell dumpsys deviceidle whitelist` da `User,com.isiteki.app`), así que ahí la línea no sale.
+- **Cómo se cierra**: en la «Prueba en el móvil» de la PR #11. Se pone Isiteki en «optimizar batería» desde los ajustes del sistema, se vuelve a Ajustes (debe salir la línea), se toca `AJUSTAR`, se quita la optimización y se vuelve (la línea desaparece). Con eso queda vista en los dos estados.
+
+### O-003 · ktlint no detecta imports sin usar
+
+- **Estado**: ABIERTA (2026-12-11, Fase 8.1)
+- **Qué pasa**: con ktlint 1.8.0 y el estilo `android_studio` de `.editorconfig`, un import sin usar pasa `ktlintCheck` sin error. Se comprobó añadiendo un `import java.util.UUID` sin uso y bien ordenado: `ktlintCheck` en verde. Sí detecta el orden de los imports (`import-ordering`). Al partir archivos se quedan imports sobrantes sin que nada avise (pasó con `MorningReviewScreen.kt` y `SettingsScreen.kt`, limpiados a mano).
+- **Opciones**: (a) añadir a `ArchitectureTest` una regla de texto (un import cuyo nombre simple no aparece en el resto del archivo), con cuidado con los que se usan sin nombrarse, como `getValue` y `setValue` de los delegados `by`; (b) «Optimize imports» del IDE antes de cada commit, sin comprobación automática; (c) buscar una regla de ktlint o de Android Lint que lo cubra.
+- **Necesita**: elegir opción. Es de calidad de código, no de producto.
+
+### O-004 · Enlaces de las auditorías a código que ha cambiado
+
+- **Estado**: ABIERTA (2026-12-11, Fase 8.1)
+- **Qué pasa**: los enlaces de `docs/audit/*.md` ya son relativos (D-038), pero apuntan al código de hoy y no al que se revisó. 10 llevan a archivos que se movieron o borraron en refactors anteriores (por ejemplo `ui/screens/…` o `XpRules.kt`), y muchas anclas `#LN` ya no caen en la línea citada. Solo el de `AppContainer.kt#L276` (Fase 8) se fijó a su commit, porque lo desplazó la Fase 8.1.
+- **Opciones**: (a) dejarlo así: los informes son históricos y su texto cita el archivo y la línea; (b) pasar los enlaces a enlaces permanentes de GitHub al commit revisado, que cada informe nombra en su cabecera. Para los informes nuevos conviene (b) desde el principio.
+- **Necesita**: nada urgente. Decidir cuando se escriba el siguiente informe de Codex.
+
+### O-005 · Archivos cerca del límite de 300 líneas
+
+- **Estado**: ABIERTA (2026-12-11, Fase 8.1)
+- **Qué pasa**: `ui/components/Pickers.kt` tiene 295 líneas y `data/local/Entities.kt` 290. `AppContainer.kt` bajó a 264 al sacar los vigilantes a `AppWatchers.kt`.
+- **Cómo se cierra**: en cuanto un cambio los haga pasar de 300, se parten en el mismo PR (ARCHITECTURE.md §6.3): `Entities.kt` por tabla (§5.2) y `Pickers.kt` por tipo de selector.
+
+### O-006 · Aviso de tarea en la hora repetida del cambio de hora
+
+- **Estado**: ABIERTA (2026-12-12, Fase 9)
+- **Qué pasa**: el día del cambio de hora de octubre, una tarea programada para la segunda vez que ocurre una hora (p. ej. las segundas 02:30) puede quedarse sin aviso: `taskRemindersOn` la convierte en la primera ocurrencia, ya pasada (Codex, Fase 9, hallazgo 5).
+- **Cómo se cierra**: resolver la ocurrencia válida antes de filtrar por instante y ampliar el test de la hora repetida.
+
+### O-007 · Tests de tareas que faltan
+
+- **Estado**: ABIERTA (2026-12-12, Fase 9)
+- **Qué pasa**: faltan el doble toque con el repositorio suspendido en los ViewModel de tareas y la carrera completar/borrar con Room real en `RoomContractTest`; y el `PendingIntent` que abre la app desde una notificación se distingue solo por el código del id (Codex, Fase 9, hallazgos 9 y 10).
+- **Cómo se cierra**: añadir los tres casos y ejecutar los instrumentados en el móvil.
+
