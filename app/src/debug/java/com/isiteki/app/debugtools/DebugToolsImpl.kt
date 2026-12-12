@@ -105,7 +105,7 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
  * **cada** tabla del esquema: `ScenarioTablesTest` la compara con el JSON exportado (Codex 8.2, hallazgo 8).
  */
 internal val SCENARIO_TABLES = listOf(
-    "habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "profiles", "future_self",
+    "habit_day_plans", "habit_logs", "habit_schedules", "morning_reviews", "habits", "tasks", "profiles", "future_self",
     "month_plans", "day_notes", "milestones", "milestone_seeds", "life_marks",
 )
 

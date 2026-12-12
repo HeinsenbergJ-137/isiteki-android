@@ -5,6 +5,7 @@ import com.isiteki.app.domain.repository.JournalRepository
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.rules.REMINDER_WINDOW_HOURS
 import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.ReminderInput
@@ -30,8 +31,8 @@ import kotlinx.datetime.TimeZone
 /**
  * Programa las alarmas de los avisos de las próximas 36 h (D-029) con los datos del modo activo
  * (D-019). Es un caso de uso (ARCHITECTURE.md §3.3): coordina varios repositorios con un sistema
- * externo, las alarmas. Se llama al arrancar, cuando cambian hábitos, planes, registros, revisiones o
- * ajustes ([inputs]), al sonar cada alarma y con los eventos del sistema (reinicio, hora, zona).
+ * externo, las alarmas. Se llama al arrancar, cuando cambian hábitos, planes, registros, revisiones,
+ * tareas o ajustes ([inputs]), al sonar cada alarma y con los eventos del sistema (reinicio, hora, zona).
  *
  * @param zone zona horaria vigente, leída en cada cálculo (un cambio de zona mueve los instantes).
  * @param offsetDays días de la fecha simulada (0 con los datos reales): los avisos se calculan en el
@@ -43,6 +44,7 @@ import kotlinx.datetime.TimeZone
 class RescheduleReminders(
     private val journal: JournalRepository,
     private val plans: DayPlanRepository,
+    private val tasks: TaskRepository,
     private val settings: SettingsRepository,
     private val dates: DateProvider,
     private val scheduler: ReminderScheduler,
@@ -52,9 +54,10 @@ class RescheduleReminders(
     val mode: String = DEFAULT_MODE,
 ) {
     /** Lo que decide los avisos; emite de nuevo con cada cambio de datos, de ajustes o de día. */
-    fun inputs(): Flow<ReminderInput> = combine(journal.observe(), plans.observePlans(), settings.observe()) { j, p, s ->
-        ReminderInput(j.profile, j.habits, p, j.logs, j.reviews, s.toReminderSettings())
-    }
+    fun inputs(): Flow<ReminderInput> =
+        combine(journal.observe(), plans.observePlans(), tasks.observeTasks(), settings.observe()) { j, p, t, s ->
+            ReminderInput(j.profile, j.habits, p, j.logs, j.reviews, s.toReminderSettings(), t)
+        }
 
     /** Ahora, en la línea de tiempo del modo activo (con fecha simulada, la simulada). */
     fun currentInstant(): Instant = Instant.fromEpochMilliseconds(dates.nowMillis())

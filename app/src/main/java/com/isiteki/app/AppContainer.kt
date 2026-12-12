@@ -27,6 +27,7 @@ import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
+import com.isiteki.app.data.repository.RoomTaskRepository
 import com.isiteki.app.data.sound.SoundPoolPlayer
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
@@ -47,6 +48,7 @@ import com.isiteki.app.domain.repository.ProfileRepository
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.repository.SettingsRepository
 import com.isiteki.app.domain.repository.SoundPlayer
+import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.usecase.CheckMilestones
 import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
@@ -228,6 +230,9 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
         RoomLifeMarkRepository(database.profileDao(), database.lifeMarkDao(), tx, dateProvider)
     }
 
+    /** Tareas sueltas e inbox (D-041). */
+    val taskRepository: TaskRepository by lazy { RoomTaskRepository(database.profileDao(), database.taskDao(), tx, dateProvider) }
+
     /** Hitos de la celebración grande (D-034). */
     val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.milestoneDao(), milestoneLedger, tx) }
 
@@ -252,6 +257,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
         RescheduleReminders(
             journalRepository,
             dayPlanRepository,
+            taskRepository,
             settingsRepository,
             dateProvider,
             reminderScheduler,
@@ -263,7 +269,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     }
 
     val reminderActions: ReminderActions by lazy {
-        ReminderActions(dayPlanRepository, habitLogRepository, rescheduleReminders) { TimeZone.currentSystemDefault() }
+        ReminderActions(dayPlanRepository, habitLogRepository, taskRepository, rescheduleReminders) { TimeZone.currentSystemDefault() }
     }
 }
 

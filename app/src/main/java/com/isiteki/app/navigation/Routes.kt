@@ -8,6 +8,9 @@ import kotlinx.datetime.YearMonth
 object Routes {
     const val ONBOARDING = "onboarding"
     const val TODAY = "today"
+
+    /** Tareas sueltas e inbox (D-041). */
+    const val TASKS = "tasks"
     const val MONTH = "month"
 
     /** Argumento opcional de Mes: el bloque al que se baja al llegar (p. ej. desde Ajustes). */

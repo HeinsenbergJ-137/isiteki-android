@@ -26,7 +26,7 @@ import kotlinx.datetime.LocalDate
 
 /**
  * Notificaciones de los avisos (D-029). Canal `habitos` (importancia alta, sonido `aviso_habito`)
- * para la hora de cada hábito y canal `rutina` (importancia por defecto) para la mañana y la noche.
+ * para la hora de cada hábito y de cada tarea (D-041) y canal `rutina` (importancia por defecto) para la mañana y la noche.
  * Sin permiso de notificaciones no muestra nada (las alarmas siguen programadas).
  *
  * @param receiver el receptor de los botones `HECHO` y `+10 MIN`.
@@ -64,18 +64,20 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
     fun show(reminder: Reminder, snoozeRefused: Boolean = false) {
         ensureChannels()
         val habit = reminder.kind == ReminderKind.HABIT
-        val builder = NotificationCompat.Builder(appContext, if (habit) CHANNEL_HABITS else CHANNEL_ROUTINE)
+        // Una tarea avisa como un hábito (canal alto, `HECHO` y `+10 MIN`), sin `EMPEZAR`: no tiene minutos.
+        val timed = habit || reminder.kind == ReminderKind.TASK
+        val builder = NotificationCompat.Builder(appContext, if (timed) CHANNEL_HABITS else CHANNEL_ROUTINE)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(NOTIFICATION_COLOR)
             .setContentTitle(reminder.title)
             .setContentText(if (snoozeRefused) SNOOZE_TOO_LATE_TEXT else reminder.text)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
-            .setPriority(if (habit) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
+            .setPriority(if (timed) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
             .setSilent(snoozeRefused)
             .setAutoCancel(true)
             .setContentIntent(openApp(reminder.id, reminder.target, reminder.date))
-        if (habit) {
-            startFocus(reminder)?.let { builder.addAction(0, appContext.getString(R.string.reminder_action_start), it) }
+        if (timed) {
+            if (habit) startFocus(reminder)?.let { builder.addAction(0, appContext.getString(R.string.reminder_action_start), it) }
             builder.addAction(0, appContext.getString(R.string.reminder_action_done), action(ReminderIntents.ACTION_DONE, reminder))
             if (!snoozeRefused && canSnooze(reminder.time)) {
                 builder.addAction(0, appContext.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, reminder))
@@ -88,7 +90,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
      * Tras `HECHO`: la misma notificación pasa a [text] (`Hecho. +45 min` o `Ya registrado.`,
      * `habitDoneConfirmation`), sin sonido, y se cierra a los 4 s.
      */
-    fun showDone(id: String, title: String, text: String, date: LocalDate) {
+    fun showDone(id: String, title: String, text: String, date: LocalDate, target: ReminderTarget = ReminderTarget.TODAY) {
         val notification = NotificationCompat.Builder(appContext, CHANNEL_HABITS)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(NOTIFICATION_COLOR)
@@ -97,7 +99,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
             .setSilent(true)
             .setAutoCancel(true)
             .setTimeoutAfter(DONE_TIMEOUT_MS)
-            .setContentIntent(openApp(id, ReminderTarget.TODAY, date))
+            .setContentIntent(openApp(id, target, date))
             .build()
         post(id, notification)
     }
@@ -141,6 +143,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
             .putExtra(ReminderIntents.EXTRA_ID, reminder.id)
             .putExtra(ReminderIntents.EXTRA_DATE, reminder.date.toString())
             .putExtra(ReminderIntents.EXTRA_HABIT, reminder.habitId)
+            .putExtra(ReminderIntents.EXTRA_TASK, reminder.taskId)
             .putExtra(ReminderIntents.EXTRA_TITLE, reminder.title)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(appContext, ReminderIntents.requestCode(reminder.id), intent, flags)

@@ -49,6 +49,7 @@ class ReminderDeliveryTest {
     ) = RescheduleReminders(
         repos.journal,
         repos.plan,
+        repos.task,
         FakeSettings(LocalSettings(plannedDates = setOf(today))),
         dates,
         scheduler,

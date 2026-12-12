@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
             ReminderTarget.TODAY -> Routes.TODAY
             ReminderTarget.REVIEW -> Routes.review(date.previousDay())
             ReminderTarget.PLAN -> Routes.plan(date)
+            ReminderTarget.TASKS -> Routes.TASKS
         }
     }
 

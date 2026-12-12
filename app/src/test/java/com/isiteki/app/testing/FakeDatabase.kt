@@ -24,6 +24,7 @@ import com.isiteki.app.data.local.MorningReviewDao
 import com.isiteki.app.data.local.MorningReviewEntity
 import com.isiteki.app.data.local.ProfileDao
 import com.isiteki.app.data.local.ProfileEntity
+import com.isiteki.app.data.local.TaskEntity
 import com.isiteki.app.data.local.TransactionRunner
 import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
@@ -36,6 +37,7 @@ import com.isiteki.app.data.repository.RoomMilestoneRepository
 import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
+import com.isiteki.app.data.repository.RoomTaskRepository
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.flow.Flow
@@ -59,6 +61,7 @@ data class Tables(
     val milestones: Map<String, MilestoneEntity> = emptyMap(),
     val milestoneSeeds: Set<String> = emptySet(),
     val lifeMarks: Map<String, LifeMarkEntity> = emptyMap(),
+    val tasks: Map<String, TaskEntity> = emptyMap(),
 )
 
 /**
@@ -94,6 +97,10 @@ class FakeDatabase {
     val logs = Table({ it.logs }, { t, r -> t.copy(logs = r) })
     val reviews = Table({ it.reviews }, { t, r -> t.copy(reviews = r) })
     val plans = Table({ it.plans }, { t, r -> t.copy(plans = r) })
+    val tasks = Table({ it.tasks }, { t, r -> t.copy(tasks = r) })
+
+    /** Tareas (v10): el DAO falso vive en `FakeTaskDao.kt`, sobre esta misma tabla y transacción. */
+    val taskDao = FakeTaskDao(tasks) { read -> published { read(it.tasks) } }
 
     /** Observa lo publicado (confirmado), como el InvalidationTracker de Room. */
     private fun <T> published(read: (Tables) -> T): Flow<T> = state.map(read).distinctUntilChanged()
@@ -300,6 +307,7 @@ class FakeDatabase {
         dayNote = RoomDayNoteRepository(profileDao, reviewDao, dayNoteDao, tx, dates),
         milestone = RoomMilestoneRepository(milestoneDao, ledger(dates), tx),
         lifeMark = RoomLifeMarkRepository(profileDao, lifeMarkDao, tx, dates),
+        task = RoomTaskRepository(profileDao, taskDao, tx, dates),
     )
 
     data class Repos(
@@ -313,5 +321,6 @@ class FakeDatabase {
         val dayNote: RoomDayNoteRepository,
         val milestone: RoomMilestoneRepository,
         val lifeMark: RoomLifeMarkRepository,
+        val task: RoomTaskRepository,
     )
 }

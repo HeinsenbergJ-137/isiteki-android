@@ -40,8 +40,8 @@ class RescheduleRemindersTest {
     private val settings = FakeSettings(LocalSettings(plannedDates = setOf(dec(9))))
     private val scheduler = FakeReminderScheduler()
     private var offset = 0
-    private val reschedule = RescheduleReminders(repos.journal, repos.plan, settings, dates, scheduler, { zone }, { offset })
-    private val actions = ReminderActions(repos.plan, repos.log, reschedule) { zone }
+    private val reschedule = RescheduleReminders(repos.journal, repos.plan, repos.task, settings, dates, scheduler, { zone }, { offset })
+    private val actions = ReminderActions(repos.plan, repos.log, repos.task, reschedule) { zone }
 
     private fun at(date: LocalDate, hour: Int, minute: Int = 0): Instant = LocalDateTime(date, LocalTime(hour, minute)).toInstant(zone)
 

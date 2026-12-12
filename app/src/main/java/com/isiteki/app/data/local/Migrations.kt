@@ -168,7 +168,7 @@ val MIGRATION_7_8: Migration = object : Migration(7, 8) {
  * 1. `month_plans`: reflexión del mes (`reflection_focus`, `reflection_energy`, `reflection_progress`)
  *    y hábito protagonista (`lead_habit_id`), todas nulas: los meses ya guardados quedan sin ellas.
  * 2. Tabla **local** `life_marks` (fechas marcadas en VIDA), sin columnas de sync, vacía.
- * Ninguna fila existente cambia. La Fase 9 (Cuentas) usará la v10.
+ * Ninguna fila existente cambia.
  */
 val MIGRATION_8_9: Migration = object : Migration(8, 9) {
     override fun migrate(db: SupportSQLiteDatabase) {
@@ -182,6 +182,20 @@ val MIGRATION_8_9: Migration = object : Migration(8, 9) {
     }
 }
 
+/**
+ * v9 → v10 (Fase 9, D-041): tabla `tasks` (tareas sueltas e inbox), vacía, con las columnas de sync
+ * de las tablas sincronizables y sus dos índices. Ninguna fila existente cambia.
+ */
+val MIGRATION_9_10: Migration = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `tasks` (`id` TEXT NOT NULL, `profile_id` TEXT NOT NULL, `title` TEXT NOT NULL, `created_on` TEXT NOT NULL, `due_date` TEXT, `due_time` TEXT, `completed_on` TEXT, `completed_at` INTEGER, `created_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, `server_revision` INTEGER, `sync_status` TEXT NOT NULL, `is_deleted` INTEGER NOT NULL, PRIMARY KEY(`id`), FOREIGN KEY(`profile_id`) REFERENCES `profiles`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_profile_id` ON `tasks` (`profile_id`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_tasks_sync_status` ON `tasks` (`sync_status`)")
+    }
+}
+
 /** Todas las migraciones manuales, en orden de versión. */
 val ALL_MIGRATIONS: Array<Migration> =
-    arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
+    arrayOf(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10)

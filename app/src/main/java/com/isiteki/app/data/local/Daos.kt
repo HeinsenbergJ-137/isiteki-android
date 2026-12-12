@@ -198,3 +198,20 @@ interface MilestoneDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun markSeeded(seed: MilestoneSeedEntity)
 }
+
+/** Tareas sueltas (v10, D-041). Sincronizable: borrar es un tombstone, nunca `DELETE`. */
+@Dao
+interface TaskDao {
+    @Query("SELECT * FROM tasks WHERE is_deleted = 0 ORDER BY created_at, id")
+    fun observeActive(): Flow<List<TaskEntity>>
+
+    @Query("SELECT * FROM tasks WHERE id = :id AND is_deleted = 0")
+    suspend fun get(id: String): TaskEntity?
+
+    /** Tareas abiertas de [profileId] (para el tope de `TASKS_OPEN_MAX`). */
+    @Query("SELECT COUNT(*) FROM tasks WHERE profile_id = :profileId AND is_deleted = 0 AND completed_on IS NULL")
+    suspend fun countOpen(profileId: String): Int
+
+    @Upsert
+    suspend fun upsert(task: TaskEntity)
+}
