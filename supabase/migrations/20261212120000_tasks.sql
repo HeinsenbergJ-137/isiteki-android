@@ -8,7 +8,8 @@ create sequence if not exists public.task_revision_seq;
 create table if not exists public.tasks (
   id uuid primary key,
   user_id uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  title text not null check (char_length(title) between 1 and 200),
+  -- 80 grafemas en el móvil (D-041); 640 puntos de código caben hasta 80 emojis compuestos (O-010).
+  title text not null check (char_length(title) between 1 and 640),
   created_on date not null,
   due_date date,
   due_time time,

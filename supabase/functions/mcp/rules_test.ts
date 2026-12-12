@@ -45,9 +45,9 @@ Deno.test("validar como validateTask del móvil", () => {
   assertEquals(validate("Ok", "2026-12-12", "09:30", today), []);
   assertEquals(validate(null, null, null, today), ["El título está vacío."]);
   assertEquals(validate("x".repeat(81), null, null, today), ["El título tiene más de 80 caracteres."]);
-  // 80 emojis simples caben; 80 compuestos son 80 grafemas pero pasan del límite de la tabla (200).
+  // 80 emojis simples o compuestos caben (80 grafemas, menos de 640 puntos de código).
   assertEquals(validate("😀".repeat(80), null, null, today), []);
-  assertEquals(validate("👨‍👩‍👧".repeat(80), null, null, today), ["El título tiene más de 80 caracteres."]);
+  assertEquals(validate("👨‍👩‍👧".repeat(80), null, null, today), []);
   assertEquals(validate("Ok", "2026-02-30", null, today), ["La fecha debe ser AAAA-MM-DD."]);
   assertEquals(validate("Ok", "2026-12-11", null, today), ["La fecha ya pasó."]);
   // Una atrasada puede conservar su fecha al cambiar otra cosa.

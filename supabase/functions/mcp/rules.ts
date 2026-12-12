@@ -3,8 +3,8 @@
 
 export const TITLE_MAX = 80;
 export const OPEN_MAX = 200;
-/** Límite de la tabla (`char_length`, en puntos de código). */
-export const STORED_MAX = 200;
+/** Límite de la tabla (`char_length`, en puntos de código): nunca lo alcanzan 80 grafemas normales. */
+export const STORED_MAX = 640;
 
 export type Task = {
   id: string;
