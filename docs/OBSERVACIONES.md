@@ -52,3 +52,9 @@ Estados: ABIERTA · RESUELTA · DESCARTADA. Al cerrar una, se deja con su estado
 - **Qué pasa**: faltan el doble toque con el repositorio suspendido en los ViewModel de tareas y la carrera completar/borrar con Room real en `RoomContractTest`; y el `PendingIntent` que abre la app desde una notificación se distingue solo por el código del id (Codex, Fase 9, hallazgos 9 y 10).
 - **Cómo se cierra**: añadir los tres casos y ejecutar los instrumentados en el móvil.
 
+### O-008 · Alarmas tras reiniciar el móvil de noche
+
+- **Estado**: ABIERTA (2026-12-12, Fase 10)
+- **Qué pasa**: tras un reinicio, las alarmas se reprograman con `BOOT_COMPLETED`, que llega al primer desbloqueo. Si el móvil se reinicia a las 06:50 y no se desbloquea hasta las 07:10, la alarma de las 07:00 no suena (Codex, Fase 10, hallazgo 4).
+- **Cómo se cierra**: guardar la próxima alarma en almacenamiento protegido del dispositivo y restaurarla con `LOCKED_BOOT_COMPLETED`.
+

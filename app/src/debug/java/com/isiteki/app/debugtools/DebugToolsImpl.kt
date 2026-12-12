@@ -10,11 +10,14 @@ import com.isiteki.app.domain.model.Milestone
 import com.isiteki.app.domain.model.MilestoneType
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.ScenarioInfo
+import com.isiteki.app.domain.rules.ALARM_RING_MINUTES
 import com.isiteki.app.domain.rules.MASTERY_HOURS
 import com.isiteki.app.domain.rules.ProgressSnapshot
 import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.computeProgress
+import com.isiteki.app.domain.rules.ringsAsAlarm
 import com.isiteki.app.domain.time.DateProvider
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -69,7 +72,11 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
     override suspend fun upcomingReminders(): List<Reminder> = container.rescheduleReminders.upcoming()
 
     /** Lo muestra sin tocar las alarmas: a su hora vuelve a sonar. */
-    override suspend fun fireNextReminder(): Reminder? = upcomingReminders().firstOrNull()?.also { container.reminderNotifier.show(it) }
+    override suspend fun fireNextReminder(): Reminder? = upcomingReminders().firstOrNull()?.also {
+        container.reminderNotifier.show(it)
+        // Como al sonar de verdad: una alarma se calla a los `ALARM_RING_MINUTES` (D-042).
+        if (ringsAsAlarm(it)) container.reminderScheduler.scheduleQuiet(it.id, ALARM_RING_MINUTES.minutes)
+    }
 
     override fun observeOneMinuteFocus(): Flow<Boolean> = container.focusStore.observeOneMinute()
 

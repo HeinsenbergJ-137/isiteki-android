@@ -1,7 +1,7 @@
 package com.isiteki.app
 
 import android.util.Log
-import com.isiteki.app.domain.rules.liveTaskReminders
+import com.isiteki.app.domain.rules.liveShownReminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
@@ -20,8 +20,9 @@ fun AppContainer.startReminders(): Job = appScope.launch {
     rescheduleReminders.inputs().collectLatest { input ->
         try {
             rescheduleReminders.apply(input)
-            // Un aviso de tarea ya visible deja de valer si la tarea se completó, se borró o se movió (D-041).
-            reminderNotifier.retireTaskNotices(liveTaskReminders(input.tasks).mapValues { it.value.toString() })
+            // Un aviso ya visible deja de valer si su hábito o su tarea cambiaron (D-041, D-042): se retira.
+            val live = liveShownReminders(reminderNotifier.shownTimedIds(), rescheduleReminders.zone(), input)
+            reminderNotifier.retireStale(live.mapValues { it.value.toString() })
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

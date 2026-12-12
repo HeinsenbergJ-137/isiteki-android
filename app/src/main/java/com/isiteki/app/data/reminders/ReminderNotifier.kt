@@ -19,6 +19,7 @@ import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import com.isiteki.app.R
 import com.isiteki.app.data.focus.FocusIntents
+import com.isiteki.app.domain.rules.ALARM_HARD_STOP_MINUTES
 import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.ReminderKind
 import com.isiteki.app.domain.rules.ReminderTarget
@@ -37,8 +38,14 @@ import kotlinx.datetime.LocalDate
  *
  * @param receiver el receptor de los botones `HECHO` y `+10 MIN`.
  * @param alarmScreen la pantalla completa de una alarma.
+ * @param mode modo de datos (D-019) que viaja en los botones: uno de otros datos no escribe.
  */
-class ReminderNotifier(context: Context, private val receiver: Class<*>, private val alarmScreen: Class<*>? = null) {
+class ReminderNotifier(
+    context: Context,
+    private val receiver: Class<*>,
+    private val alarmScreen: Class<*>? = null,
+    private val mode: String? = null,
+) {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
 
@@ -109,12 +116,15 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>, private
                 builder.addAction(0, appContext.getString(R.string.reminder_action_snooze), action(ReminderIntents.ACTION_SNOOZE, reminder))
             }
         }
-        if (reminder.kind == ReminderKind.TASK) builder.addExtras(bundleOf(EXTRA_TASK_TIME to reminder.time.toString()))
+        // La hora que anuncia: si deja de ser la vigente, el aviso se retira ([retireStale]).
+        if (timed) builder.addExtras(bundleOf(EXTRA_NOTICE_TIME to reminder.time.toString()))
         if (alarm) {
             builder.setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .addExtras(bundleOf(EXTRA_ALARM to true))
             alarmScreenIntent(reminder)?.let { builder.setFullScreenIntent(it, true) }
+            // Tope de seguridad: si el silenciado de los 3 min se retrasa, la alarma caduca sola.
+            builder.setTimeoutAfter(ALARM_HARD_STOP_MINUTES * 60_000L)
         }
         val notification = builder.build()
         // En bucle hasta que se toque, se quite o se calle a los `ALARM_RING_MINUTES` ([quiet]).
@@ -149,24 +159,36 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>, private
     fun quiet(id: String) {
         val shown =
             manager.activeNotifications.firstOrNull { it.tag == id && it.notification.flags and Notification.FLAG_INSISTENT != 0 } ?: return
-        val notification = shown.notification
-        notification.flags = (notification.flags and Notification.FLAG_INSISTENT.inv()) or Notification.FLAG_ONLY_ALERT_ONCE
-        notification.fullScreenIntent = null
+        // Sin caducidad: callada, queda en la bandeja con sus botones hasta que se atienda.
+        val notification = Notification.Builder.recoverBuilder(appContext, shown.notification)
+            .setTimeoutAfter(0)
+            .setOnlyAlertOnce(true)
+            .setFullScreenIntent(null, false)
+            .build()
+        notification.flags = notification.flags and Notification.FLAG_INSISTENT.inv()
         post(id, notification)
     }
 
-    /** Si la alarma [id] sigue en la bandeja: la pantalla de alarma se cierra cuando ya no está. */
-    fun isShown(id: String): Boolean = manager.activeNotifications.any { it.tag == id }
+    /**
+     * Si la alarma [id] sigue pendiente en la bandeja (sonando o callada): la pantalla de alarma se
+     * cierra cuando ya no lo está. La confirmación de `HECHO`, con el mismo id, no cuenta.
+     */
+    fun isAlarmShown(id: String): Boolean =
+        manager.activeNotifications.any { it.tag == id && it.notification.extras.getBoolean(EXTRA_ALARM) }
+
+    /** Ids de los avisos de hábito y de tarea que hay ahora en la bandeja (las confirmaciones no cuentan). */
+    fun shownTimedIds(): Set<String> =
+        manager.activeNotifications.filter { it.notification.extras.getString(EXTRA_NOTICE_TIME) != null }.mapNotNull { it.tag }.toSet()
 
     /**
-     * Retira de la bandeja los avisos de tarea que ya no valen (D-041): la tarea se completó, se borró,
-     * volvió al inbox o cambió de hora dentro de la app. [live] son los vigentes, por id, con su hora
-     * (`liveTaskReminders`). La confirmación de `HECHO` no lleva hora: se va sola.
+     * Retira de la bandeja los avisos de hábito y de tarea que ya no valen (D-041, D-042), alarmas
+     * sonando incluidas: [live] son los vigentes, por id, con su hora (`liveShownReminders`). La
+     * confirmación de `HECHO` no lleva hora: se va sola.
      */
-    fun retireTaskNotices(live: Map<String, String>) {
+    fun retireStale(live: Map<String, String>) {
         manager.activeNotifications.forEach { shown ->
             val id = shown.tag ?: return@forEach
-            val time = shown.notification.extras.getString(EXTRA_TASK_TIME) ?: return@forEach
+            val time = shown.notification.extras.getString(EXTRA_NOTICE_TIME) ?: return@forEach
             if (live[id] != time) manager.cancel(id, shown.id)
         }
     }
@@ -218,6 +240,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>, private
             .putExtra(ReminderIntents.EXTRA_TITLE, reminder.title)
             .putExtra(ReminderIntents.EXTRA_TEXT, reminder.text)
             .putExtra(ReminderIntents.EXTRA_CAN_SNOOZE, canSnooze(reminder.time))
+            .putExtra(ReminderIntents.EXTRA_MODE, mode)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getActivity(appContext, ReminderIntents.requestCode(reminder.id), intent, flags)
     }
@@ -230,6 +253,7 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>, private
             .putExtra(ReminderIntents.EXTRA_TASK, reminder.taskId)
             .putExtra(ReminderIntents.EXTRA_TIME, reminder.time.toString())
             .putExtra(ReminderIntents.EXTRA_TITLE, reminder.title)
+            .putExtra(ReminderIntents.EXTRA_MODE, mode)
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(appContext, ReminderIntents.requestCode(reminder.id), intent, flags)
     }
@@ -246,8 +270,8 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>, private
         val ALARM_VIBRATION = longArrayOf(0, 800, 400, 800, 400, 800)
         const val DONE_TIMEOUT_MS = 4_000L
 
-        /** Extra de la notificación de una tarea con la hora que anuncia ([retireTaskNotices]). */
-        const val EXTRA_TASK_TIME = "isiteki_task_time"
+        /** Extra de la notificación de un hábito o una tarea con la hora que anuncia ([retireStale]). */
+        const val EXTRA_NOTICE_TIME = "isiteki_task_time"
 
         /** Acento de la notificación en negro: sin él, algunas capas (HONOR) pintan el icono sobre su azul. */
         const val NOTIFICATION_COLOR = Color.BLACK

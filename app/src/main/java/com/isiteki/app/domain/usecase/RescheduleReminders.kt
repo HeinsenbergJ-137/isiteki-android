@@ -49,7 +49,7 @@ class RescheduleReminders(
     private val settings: SettingsRepository,
     private val dates: DateProvider,
     private val scheduler: ReminderScheduler,
-    private val zone: () -> TimeZone,
+    val zone: () -> TimeZone,
     private val offsetDays: () -> Int = { 0 },
     private val realNow: (() -> Instant)? = null,
     val mode: String = DEFAULT_MODE,

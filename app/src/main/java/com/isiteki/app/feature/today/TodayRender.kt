@@ -35,6 +35,7 @@ import com.isiteki.app.domain.rules.sereneStartHabit
 import com.isiteki.app.domain.rules.showsLowMoodCard
 import com.isiteki.app.domain.rules.weeklyOn
 import com.isiteki.app.domain.rules.weeklyProgress
+import com.isiteki.app.domain.rules.withAlarmLabel
 import com.isiteki.app.ui.formatShortDay
 import com.isiteki.app.ui.formatTime
 import kotlinx.datetime.LocalDate
@@ -169,7 +170,7 @@ private fun dayRows(
             weekly = weekly?.label,
             weeklyMet = weekly?.isMet == true,
             partialWeek = weekly?.isPartial == true,
-            time = effectiveTime(item.habit, plan)?.takeIf { isToday }?.let(::formatTime),
+            time = withAlarmLabel(effectiveTime(item.habit, plan)?.takeIf { isToday }?.let(::formatTime), item.habit.alarm),
             timeChanged = isToday && isTimeChanged(item.habit, plan),
             lead = item.habit.id == lead,
         )

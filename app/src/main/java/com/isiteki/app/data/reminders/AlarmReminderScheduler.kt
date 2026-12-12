@@ -82,6 +82,15 @@ class AlarmReminderScheduler(context: Context, private val receiver: Class<*>, p
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val trigger = SystemClock.elapsedRealtime() + after.inWholeMilliseconds
+        // Puntual si se puede: con el móvil en reposo, la inexacta puede llegar tarde (y la alarma sonaría de más).
+        if (canScheduleExact()) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+                return
+            } catch (e: SecurityException) {
+                android.util.Log.w(TAG, "Sin alarmas exactas", e)
+            }
+        }
         alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
     }
 

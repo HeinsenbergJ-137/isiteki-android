@@ -77,4 +77,18 @@ class AlarmRulesTest {
         assertThat(alertStyleOf(true)).isEqualTo(AlertStyle.ALARM)
         assertThat(ALARM_RING_MINUTES).isEqualTo(3)
     }
+
+    @Test
+    fun `un aviso mostrado deja de valer si su habito se registra o su tarea cambia de hora`() {
+        val loud = timed(habit("train"), LocalTime(7, 0), alarm = true)
+        val task = Task("t", "Llamar", dec(9), dueDate = dec(9), dueTime = LocalTime(10, 0), alarm = true)
+        val shown = setOf("habit|train|2026-12-09", "task|t|2026-12-09", "habit|nadie|2026-12-09", "raro")
+        val live = liveShownReminders(shown, madrid, input(listOf(loud), listOf(task)))
+        assertThat(live).containsExactly("habit|train|2026-12-09", LocalTime(7, 0), "task|t|2026-12-09", LocalTime(10, 0))
+        val moved = liveShownReminders(shown, madrid, input(listOf(loud), listOf(task.copy(dueTime = LocalTime(11, 0)))))
+        assertThat(moved["task|t|2026-12-09"]).isEqualTo(LocalTime(11, 0))
+        val logged = input(listOf(loud), emptyList()).copy(logs = listOf(com.isiteki.app.testing.logOf(loud, dec(9))))
+        assertThat(liveShownReminders(shown, madrid, logged)).isEmpty()
+        assertThat(ALARM_HARD_STOP_MINUTES).isGreaterThan(ALARM_RING_MINUTES)
+    }
 }

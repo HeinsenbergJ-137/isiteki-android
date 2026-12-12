@@ -54,6 +54,13 @@ class ReminderReceiver : BroadcastReceiver() {
     private suspend fun handle(c: AppContainer, intent: Intent) {
         val id = intent.getStringExtra(ReminderIntents.EXTRA_ID) ?: return
         if (intent.action == ReminderIntents.ACTION_QUIET) return c.reminderNotifier.quiet(id)
+        // Un botón de otros datos (se cambió de modo con el aviso en la bandeja, D-019) no escribe.
+        val buttonMode = intent.getStringExtra(ReminderIntents.EXTRA_MODE)
+        if (intent.action != ReminderIntents.ACTION_FIRE && buttonMode != null &&
+            buttonMode != c.mode.name
+        ) {
+            return c.reminderNotifier.cancel(id)
+        }
         val date = intent.getStringExtra(ReminderIntents.EXTRA_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return
         val habitId = intent.getStringExtra(ReminderIntents.EXTRA_HABIT)
         val taskId = intent.getStringExtra(ReminderIntents.EXTRA_TASK)

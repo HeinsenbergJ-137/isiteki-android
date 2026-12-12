@@ -13,6 +13,7 @@ import com.isiteki.app.domain.rules.taskDayCount
 import com.isiteki.app.domain.rules.taskStatus
 import com.isiteki.app.domain.rules.tasksDoneOn
 import com.isiteki.app.domain.rules.tasksDueOn
+import com.isiteki.app.domain.rules.withAlarmLabel
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.ui.formatDayTag
@@ -126,6 +127,6 @@ private fun todayTaskRow(task: Task, today: LocalDate): TodayTaskUi {
         task.isDone -> null
         overdue -> listOfNotNull(task.dueDate?.let(::formatDayTag), time).joinToString(" · ")
         else -> time
-    }
+    }.let { withAlarmLabel(it, task.alarm && !task.isDone) }
     return TodayTaskUi(task.id, task.title, task.isDone, label, overdue)
 }

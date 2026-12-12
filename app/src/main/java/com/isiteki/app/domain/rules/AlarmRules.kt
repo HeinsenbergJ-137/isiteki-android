@@ -1,6 +1,8 @@
 package com.isiteki.app.domain.rules
 
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 
 // Alarmas fuertes (D-042, Fase 10). Un hábito o una tarea con hora eligen cómo suena su aviso:
 // `AVISO` (la notificación de siempre, D-029) o `ALARMA` (sonido de alarma en bucle, que también suena
@@ -8,6 +10,12 @@ import kotlinx.datetime.LocalTime
 
 /** Minutos que suena una alarma como mucho: después se calla y queda en la bandeja, sin sonido. */
 const val ALARM_RING_MINUTES = 3
+
+/**
+ * Tope de seguridad de una alarma en la bandeja: si el silenciado de los `ALARM_RING_MINUTES` no
+ * llega (el sistema lo retrasa), la notificación sonora caduca sola a los 5 min.
+ */
+const val ALARM_HARD_STOP_MINUTES = 5
 
 /** Rótulo de la pantalla de alarma. */
 const val ALARM_LABEL = "// ALARMA"
@@ -34,3 +42,16 @@ fun withAlarmLabel(time: String?, alarm: Boolean): String? = when {
     alarm -> "$time · ${AlertStyle.ALARM.label}"
     else -> time
 }
+
+/**
+ * Hora vigente de cada aviso con hora ya mostrado ([shownIds], de hábito o de tarea): los que siguen
+ * en `remindersOn` de su día. Una notificación que no esté aquí, o con otra hora, ya no vale (el hábito
+ * se registró o se archivó, la tarea se hizo o se movió, el día se cerró o cambió el modo de datos) y
+ * se retira de la bandeja, también si es una alarma sonando (D-041, D-042).
+ */
+fun liveShownReminders(shownIds: Collection<String>, zone: TimeZone, input: ReminderInput): Map<String, LocalTime> =
+    shownIds.mapNotNull { id -> runCatching { LocalDate.parse(id.substringAfterLast('|')) }.getOrNull() }
+        .toSet()
+        .flatMap { date -> remindersOn(date, zone, input) }
+        .filter { (it.kind == ReminderKind.HABIT || it.kind == ReminderKind.TASK) && it.id in shownIds }
+        .associate { it.id to it.time }
