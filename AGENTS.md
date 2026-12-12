@@ -15,7 +15,7 @@ Isiteki es una app Android nativa de hábitos con estética de videojuego futuri
 
 ## Reglas de dominio (`domain/rules/`)
 
-Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-042). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
+Decisiones de referencia: `docs/DECISIONS.md` (D-001 a D-043). La especificación de cada fase del rediseño es el prompt que el equipo humano pega en la sesión, no un archivo del repo (D-018); lo decidido en cada fase queda en `docs/DECISIONS.md`.
 
 - Modelos (`domain/model/Models.kt`): `Area` (`MIND` "Mente", `BODY` "Cuerpo", `CAREER` "Profesión", `FAMILY` "Familia"), `HabitType` (`NON_NEGOTIABLE` "Cumplir siempre", `ASPIRATIONAL` "Me gustaría", `AVOID` "Evitar"), `Habit` (con `minutes`, `startTime` opcional y un cambio pendiente opcional, `PendingHabitChange`: solo los campos preparados en «Prepara el mes» y desde qué día valen, en columnas `pending_*` de `habits`; D-031), `DayPlan` (cambios de un hábito solo para un día: hora, sin hora, minutos y quitado de hoy; D-028), `Cadence` (`Days` o `TimesPerWeek` de 1 a 6), `HabitSchedule`, `HabitLog`, `MorningReview` (con `mood` 1 a 5, obligatorio al confirmar y privado como el sueño; D-035), `Milestone` (hito `tipo|valor|área` con `achieved_on` y `celebrated`, tabla local `milestones` sin sync, y la marca de siembra por perfil en la tabla local `milestone_seeds`; D-034), `Profile` (con `birthDate` opcional y `lifeHorizonYears`, 80 por defecto; sin nacimiento, Mes > VIDA pide la fecha), `FutureSelf` (frase y meta en horas por área, en la tabla local `future_self`, sin sync: nunca se sube), `MonthPlan` (mantra ≤ 40, hasta 3 objetivos ≤ 60 que no dan horas ni tocan racha ni semana, `preparedAt`, la reflexión `MonthReflection` del mes, Foco, Energía y Avance de 1 a 10 o vacíos, y el hábito protagonista `leadHabitId`; tabla local `month_plans`, sin sync; D-031, D-039), `DayNote` («Lo mejor del día» ≤ 80; tabla local `day_notes`, sin sync; D-031), `LifeMark` (fecha marcada en VIDA con etiqueta de 1 a 30, como mucho 100 por perfil; tabla local `life_marks`, sin sync, borrar deja la etiqueta vacía; D-039) y `Task` (`domain/model/Task.kt`: tarea suelta con `dueDate` y `dueTime` opcionales y `completedOn`; tabla `tasks`, **sincronizable**, con tombstone; D-041).
 - **Tiempo invertido, no XP** (D-015, `TimeRules.kt`): cada hábito vale sus minutos (5 a 240, en pasos de 5). Los minutos y el área se congelan en cada registro: cambiar el valor de un hábito no toca el pasado. Los registros con fecha futura no suman hasta su día (D-011). **La revisión matutina no da horas.**
@@ -73,6 +73,7 @@ Gradle necesita JDK 17+. Si `java -version` da 1.8, usa la JBR de Android Studio
 .\gradlew.bat assembleDebug   # compilar APK debug
 .\gradlew.bat test            # tests unitarios
 .\gradlew.bat installDebug    # instalar en el móvil conectado por USB
+.\gradlew.bat assembleRelease # APK firmado (D-043): necesita keystore.properties en la raíz, fuera de Git
 ```
 
 ## Reglas de trabajo

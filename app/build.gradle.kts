@@ -1,10 +1,18 @@
 // AGP 9 trae Kotlin integrado: no hace falta aplicar org.jetbrains.kotlin.android.
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
     alias(libs.plugins.room)
     alias(libs.plugins.ktlint)
+}
+
+// Firma de release (APK para el segundo usuario): `keystore.properties` en la raíz, fuera de Git, con
+// storeFile, storePassword, keyAlias y keyPassword. Sin él, `assembleRelease` sale sin firmar.
+val releaseSigning = rootProject.file("keystore.properties").takeIf { it.exists() }?.let { file ->
+    Properties().apply { file.inputStream().use(::load) }
 }
 
 android {
@@ -20,15 +28,28 @@ android {
         applicationId = "com.isiteki.app"
         minSdk = 26
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        // Cada APK que se reparte sube versionCode: Android no instala encima una versión igual o menor.
+        versionCode = 10
+        versionName = "0.10.0"
 
         // Tests instrumentados (ARCHITECTURE.md §7.3): `connectedDebugAndroidTest` con el móvil conectado.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        releaseSigning?.let { props ->
+            create("release") {
+                storeFile = file(props.getProperty("storeFile"))
+                storePassword = props.getProperty("storePassword")
+                keyAlias = props.getProperty("keyAlias")
+                keyPassword = props.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            signingConfig = signingConfigs.findByName("release")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

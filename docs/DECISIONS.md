@@ -22,6 +22,18 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-043 · APK firmado para el segundo usuario
+
+- **Fecha**: 2026-12-12
+- **Tipo**: Técnica
+- **Estado**: Aceptada (paso del orden de D-041, antes de que el segundo usuario instale la app)
+- **Decisión**:
+  - `assembleRelease` firma con una clave propia (RSA 4096, válida 10.000 días) si existe `keystore.properties` en la raíz (fuera de Git, como `*.jks`). La clave y sus datos viven en `%USERPROFILE%\.isiteki\` de la máquina de Jesús: **hay que copiar esa carpeta a un sitio seguro**. Sin esa clave no se puede actualizar la app instalada con ella: habría que desinstalar y se perderían los datos.
+  - `versionCode` sube con cada APK que se reparte (Android no instala encima una versión igual o menor): `10` / `0.10.0` en la Fase 10.
+  - La compilación debug y la de release comparten `applicationId` pero no firma: **no se instala una encima de la otra** sin desinstalar. El segundo usuario instala la de release. Jesús sigue con la debug (y su DEPURACIÓN) hasta que la Fase 11 (Cuentas) le deje subir sus datos y bajarlos en la de release.
+- **Alternativas descartadas**: firmar la release con la clave debug de la máquina (su contraseña es pública y cambia si se reinstala el SDK); cambiar el `applicationId` de la debug (la debug ya instalada no se actualizaría y también perdería sus datos).
+- **Revisado por**: Claude (Opus 5.5).
+
 ### D-042 · Alarmas fuertes: AVISO o ALARMA por hábito y por tarea
 
 - **Fecha**: 2026-12-12
