@@ -190,6 +190,7 @@ private fun MonthOverlays(state: MonthUiState, viewModel: MonthViewModel) {
             it,
             onEdit = viewModel::editFromSheet,
             onLead = viewModel::toggleLeadFromSheet,
+            onAlarm = viewModel::setAlarmFromSheet,
             onArchive = viewModel::archiveFromSheet,
             onDismiss = viewModel::closeHabitSheet,
         )

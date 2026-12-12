@@ -99,6 +99,8 @@ data class HabitEntity(
     @ColumnInfo(name = "pending_minutes") val pendingMinutes: Int? = null,
     @ColumnInfo(name = "pending_start_time") val pendingStartTime: LocalTime? = null,
     @ColumnInfo(name = "pending_clear_time", defaultValue = "0") val pendingClearTime: Boolean = false,
+    /** Su aviso suena como alarma (v11, D-042). No versionado ni pendiente: vale desde que se cambia. */
+    @ColumnInfo(defaultValue = "0") val alarm: Boolean = false,
     @Embedded val sync: SyncColumns,
 ) {
     /** La fila con los campos editables de [habit] (título, área, tipo, minutos, hora, archivo y pendiente). */
@@ -232,6 +234,7 @@ fun HabitEntity.toDomain() = Habit(
     templateKey = templateKey,
     startTime = startTime,
     pending = pendingChange(),
+    alarm = alarm,
 )
 
 /** El cambio pendiente de la fila, o `null` si no hay (o si no cambia ningún campo). */

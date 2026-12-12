@@ -48,4 +48,10 @@ interface HabitRepository {
      * detrás). Solo cambia el orden de la lista, nunca la historia.
      */
     suspend fun reorder(habitIds: List<String>): HabitWriteResult
+
+    /**
+     * Cómo suena el aviso del hábito (D-042): [alarm] `true` = `ALARMA`. Vale desde ya, sin tocar la
+     * historia. Archivado: [HabitWriteResult.AlreadyArchived].
+     */
+    suspend fun setAlarm(habitId: String, alarm: Boolean): HabitWriteResult
 }

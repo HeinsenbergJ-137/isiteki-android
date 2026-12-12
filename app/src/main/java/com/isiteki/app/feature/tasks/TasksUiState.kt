@@ -13,6 +13,7 @@ import com.isiteki.app.domain.rules.taskStatus
 import com.isiteki.app.domain.rules.tasksDoneOn
 import com.isiteki.app.domain.rules.tasksDueOn
 import com.isiteki.app.domain.rules.upcomingTaskDays
+import com.isiteki.app.domain.rules.withAlarmLabel
 import com.isiteki.app.ui.components.SystemNoticeUi
 import com.isiteki.app.ui.formatDayTag
 import com.isiteki.app.ui.formatLongDate
@@ -45,6 +46,8 @@ data class TaskSheetUi(
     val title: String,
     val date: LocalDate?,
     val time: LocalTime?,
+    /** `ALARMA` elegida (D-042); solo se ofrece con hora. */
+    val alarm: Boolean = false,
     val quick: List<QuickDateUi>,
     val otherDate: String?,
     val pickerMin: LocalDate,
@@ -78,6 +81,7 @@ internal data class SheetDraft(
     val title: String,
     val date: LocalDate?,
     val time: LocalTime?,
+    val alarm: Boolean,
     /** Día y hora de la tarea al abrir la hoja: al guardar se comparan con la fila (`TaskSchedule`). */
     val seen: TaskSchedule,
     val errors: Set<TaskError> = emptySet(),
@@ -141,7 +145,7 @@ private fun row(task: Task, today: LocalDate): TaskRowUi {
         task.isDone -> null
         overdue -> listOfNotNull(task.dueDate?.let(::formatDayTag), time).joinToString(" · ")
         else -> time
-    }
+    }.let { withAlarmLabel(it, task.alarm && !task.isDone) }
     return TaskRowUi(task.id, task.title, task.isDone, label, overdue)
 }
 
@@ -151,6 +155,7 @@ private fun sheet(draft: SheetDraft, today: LocalDate): TaskSheetUi {
         title = draft.title,
         date = draft.date,
         time = draft.time,
+        alarm = draft.alarm && draft.time != null,
         quick = quick,
         otherDate = draft.date?.takeIf { date -> quick.none { it.date == date } }?.let(::formatLongDate),
         pickerMin = today,

@@ -12,6 +12,7 @@ import kotlinx.datetime.LocalTime
  * @param completedOn día local en que se completó, o `null` si sigue abierta.
  * @param createdOn día local de alta.
  * @param createdAtMillis instante de alta: solo ordena (lo último capturado, arriba), nunca decide el día.
+ * @param alarm su aviso suena como alarma (D-042); solo con [dueTime].
  */
 data class Task(
     val id: String,
@@ -21,6 +22,7 @@ data class Task(
     val dueTime: LocalTime? = null,
     val completedOn: LocalDate? = null,
     val createdAtMillis: Long = 0,
+    val alarm: Boolean = false,
 ) {
     val isDone: Boolean get() = completedOn != null
 }

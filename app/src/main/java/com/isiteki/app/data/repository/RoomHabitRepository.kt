@@ -99,6 +99,13 @@ class RoomHabitRepository(
         }
     }
 
+    override suspend fun setAlarm(habitId: String, alarm: Boolean): HabitWriteResult = tx.inTransaction {
+        val habit = habitDao.get(habitId) ?: return@inTransaction HabitWriteResult.UnknownHabit
+        if (habit.isArchivedBy(editableFrom())) return@inTransaction HabitWriteResult.AlreadyArchived
+        if (habit.alarm != alarm) habitDao.upsert(habit.copy(alarm = alarm, sync = habit.sync.touched(dates.nowMillis())))
+        HabitWriteResult.Ok
+    }
+
     override suspend fun reorder(habitIds: List<String>): HabitWriteResult = tx.inTransaction {
         val all = habitDao.getAll()
         if (habitIds.any { id -> all.none { it.id == id } }) return@inTransaction HabitWriteResult.UnknownHabit

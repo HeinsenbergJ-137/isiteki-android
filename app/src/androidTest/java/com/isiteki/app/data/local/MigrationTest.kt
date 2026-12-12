@@ -322,6 +322,33 @@ class MigrationTest {
     }
 
     @Test
+    fun la_migracion_10_a_11_pone_las_alarmas_apagadas_y_no_toca_ninguna_fila_D042() {
+        helper.createDatabase(TEST_DB, 10).use { db ->
+            V4_ROWS.forEach(db::execSQL)
+            db.execSQL(
+                "INSERT INTO tasks (id, profile_id, title, created_on, due_date, due_time, completed_on, completed_at, " +
+                    "created_at, updated_at, server_revision, sync_status, is_deleted) " +
+                    "VALUES ('t1', 'p1', 'Llamar al banco', '2026-12-10', '2026-12-11', '09:00', NULL, NULL, 1, 1, NULL, 'PENDING', 0)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 11, true, MIGRATION_10_11).use { db ->
+            V4_CHECKS.forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
+            }
+            // Todo lo que ya existía sigue como AVISO.
+            assertThat(texts(db, "SELECT DISTINCT alarm FROM habits")).containsExactly("0")
+            assertThat(texts(db, "SELECT title || '|' || due_time || '|' || alarm FROM tasks")).containsExactly("Llamar al banco|09:00|0")
+            db.execSQL("UPDATE tasks SET alarm = 1")
+            assertThat(texts(db, "SELECT alarm FROM tasks")).containsExactly("1")
+        }
+    }
+
+    @Test
     fun la_app_abre_una_base_v2_con_sus_migraciones_sin_borrado_automatico() = runBlocking<Unit> {
         helper.createDatabase(TEST_DB, 2).close()
         val room = IsitekiDatabase.build(instrumentation.targetContext, TEST_DB)

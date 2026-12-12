@@ -74,6 +74,8 @@ data class HabitSheetUi(
     val confirmArchive: Boolean = false,
     /** Es el protagonista del mes (D-039). */
     val lead: Boolean = false,
+    /** Su aviso suena como alarma (D-042). */
+    val alarm: Boolean = false,
     /** `MARCAR COMO PROTAGONISTA` (o quitarlo): solo el mes en curso y si puede serlo (`canLead`). */
     val canLead: Boolean = false,
     /** Mes cuyas cifras y protagonista muestra la hoja: solo se cambia el protagonista de este mes. */

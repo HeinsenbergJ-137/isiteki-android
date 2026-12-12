@@ -12,6 +12,7 @@ import com.isiteki.app.domain.repository.TaskSchedule
 import com.isiteki.app.domain.rules.canReopen
 import com.isiteki.app.domain.rules.normalizeLine
 import com.isiteki.app.domain.rules.randomId
+import com.isiteki.app.domain.rules.taskAlarm
 import com.isiteki.app.domain.rules.taskSnoozedTime
 import com.isiteki.app.domain.rules.validateTask
 import com.isiteki.app.domain.time.DateProvider
@@ -60,6 +61,7 @@ class RoomTaskRepository(
         dueDate: LocalDate?,
         dueTime: LocalTime?,
         seen: TaskSchedule?,
+        alarm: Boolean?,
     ): TaskResult = tx.inTransaction {
         val row = when (val found = find(id)) {
             is Found.Row -> found.row
@@ -74,8 +76,9 @@ class RoomTaskRepository(
         val errors = validateTask(title, target.date, target.time, dates.currentDate(), previousDate = row.dueDate)
         if (errors.isNotEmpty()) return@inTransaction TaskResult.Invalid(errors)
         val line = checkNotNull(normalizeLine(title))
-        if (line == row.title && target == row.schedule()) return@inTransaction TaskResult.Unchanged(row.toDomain())
-        write(row.copy(title = line, dueDate = target.date, dueTime = target.time))
+        val ring = taskAlarm(target.time, alarm ?: row.alarm)
+        if (line == row.title && target == row.schedule() && ring == row.alarm) return@inTransaction TaskResult.Unchanged(row.toDomain())
+        write(row.copy(title = line, dueDate = target.date, dueTime = target.time, alarm = ring))
     }
 
     override suspend fun setDone(id: String, done: Boolean): TaskResult = tx.inTransaction {

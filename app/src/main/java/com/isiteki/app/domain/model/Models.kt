@@ -54,6 +54,8 @@ data class Habit(
     val templateKey: String? = null,
     val startTime: LocalTime? = null,
     val pending: PendingHabitChange? = null,
+    /** Su aviso suena como alarma (D-042): fuerte, en bucle y a pantalla completa. No versionado. */
+    val alarm: Boolean = false,
 )
 
 /**

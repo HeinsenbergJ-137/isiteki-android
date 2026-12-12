@@ -11,11 +11,14 @@ import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.repository.TaskResult
 import com.isiteki.app.domain.repository.TaskSchedule
+import com.isiteki.app.domain.rules.ALARM_RING_MINUTES
 import com.isiteki.app.domain.rules.ReminderTarget
 import com.isiteki.app.domain.rules.SnoozeCheck
 import com.isiteki.app.domain.rules.TASK_ALREADY_DONE_TEXT
 import com.isiteki.app.domain.rules.TASK_DONE_TEXT
 import com.isiteki.app.domain.rules.habitDoneConfirmation
+import com.isiteki.app.domain.rules.ringsAsAlarm
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -50,6 +53,7 @@ class ReminderReceiver : BroadcastReceiver() {
 
     private suspend fun handle(c: AppContainer, intent: Intent) {
         val id = intent.getStringExtra(ReminderIntents.EXTRA_ID) ?: return
+        if (intent.action == ReminderIntents.ACTION_QUIET) return c.reminderNotifier.quiet(id)
         val date = intent.getStringExtra(ReminderIntents.EXTRA_DATE)?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return
         val habitId = intent.getStringExtra(ReminderIntents.EXTRA_HABIT)
         val taskId = intent.getStringExtra(ReminderIntents.EXTRA_TASK)
@@ -60,7 +64,10 @@ class ReminderReceiver : BroadcastReceiver() {
             ReminderIntents.ACTION_FIRE -> {
                 val at = intent.getLongExtra(ReminderIntents.EXTRA_AT, NO_INSTANT).takeIf { it != NO_INSTANT } ?: return
                 val mode = intent.getStringExtra(ReminderIntents.EXTRA_MODE) ?: return
-                c.rescheduleReminders.findDelivery(id, date, Instant.fromEpochMilliseconds(at), mode)?.let(c.reminderNotifier::show)
+                val reminder = c.rescheduleReminders.findDelivery(id, date, Instant.fromEpochMilliseconds(at), mode) ?: return
+                c.reminderNotifier.show(reminder)
+                // Una alarma suena como mucho `ALARM_RING_MINUTES` (D-042); después queda callada en la bandeja.
+                if (ringsAsAlarm(reminder)) c.reminderScheduler.scheduleQuiet(id, ALARM_RING_MINUTES.minutes)
             }
             ReminderIntents.ACTION_DONE -> {
                 if (habitId == null) return

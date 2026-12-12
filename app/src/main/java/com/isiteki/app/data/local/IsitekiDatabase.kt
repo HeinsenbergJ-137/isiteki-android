@@ -43,7 +43,7 @@ abstract class IsitekiDatabase : RoomDatabase() {
 
     companion object {
         /** Versión del esquema. Subirla exige el JSON de `app/schemas/` y una migración (ARCHITECTURE.md §5.1). */
-        const val VERSION = 10
+        const val VERSION = 11
 
         const val NAME = "isiteki.db"
 

@@ -45,7 +45,7 @@ com.isiteki.app/
 │   │                        PlanRules, ReminderRules, CelebrationRules, FocusRules, ToneRules, HabitRules,
 │   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids, RankRules,
 │   │                        LeadHabitRules, LifeMarkRules, MonthSummaryRules, WeekOverviewRules,
-│   │                        MonthInsightRules, TaskRules
+│   │                        MonthInsightRules, TaskRules, AlarmRules
 │   ├── repository/          contratos y resultados tipados (un archivo por repositorio o sistema
 │   │                        externo: ReminderScheduler, BatteryOptimization, SoundPlayer,
 │   │                        FocusNotificationPoster, DebugTools)

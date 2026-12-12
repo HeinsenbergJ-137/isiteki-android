@@ -142,7 +142,7 @@ Anotaciones del equipo que no entran ahora. Ninguna se implementa sin aprobació
 
 ### 18. Alarma a pantalla completa por hábito
 
-- **Estado**: APROBADA (2026-12-12, aprobada por Jesús) → [D-041](DECISIONS.md): Fase 10, como opción por tarea y por hábito (`AVISO` o `ALARMA`), con excepción registrada a D-030 y a «nada de popups».
+- **Estado**: APROBADA (2026-12-12, aprobada por Jesús) → [D-041](DECISIONS.md): Fase 10, como opción por tarea y por hábito (`AVISO` o `ALARMA`), con excepción registrada a D-030 y a «nada de popups». Hecha en [D-042](DECISIONS.md).
 - **Idea**: opción por hábito para que su aviso sea una alarma a pantalla completa, como un despertador.
 - **Por qué esperar**: demasiado agresiva para 5 hábitos al día (D-029); se añade si se echa de menos.
 - **Fase**: después de la 5, si el equipo la pide tras usar los avisos.

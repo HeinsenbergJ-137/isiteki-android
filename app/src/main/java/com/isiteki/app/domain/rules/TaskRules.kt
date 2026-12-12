@@ -194,6 +194,7 @@ fun taskRemindersOn(date: LocalDate, zone: TimeZone, tasks: Collection<Task>): L
             text = TASK_REMINDER_TEXT,
             target = ReminderTarget.TASKS,
             taskId = task.id,
+            alarm = task.alarm,
         )
     }
 

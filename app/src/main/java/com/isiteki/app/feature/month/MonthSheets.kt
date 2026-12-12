@@ -20,9 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import com.isiteki.app.domain.rules.AlertStyle
+import com.isiteki.app.domain.rules.alertStyleOf
 import com.isiteki.app.ui.components.DoneBox
 import com.isiteki.app.ui.components.PrimaryButton
 import com.isiteki.app.ui.components.SectionLabel
+import com.isiteki.app.ui.components.SelectChip
 import com.isiteki.app.ui.theme.IsitekiColors
 import com.isiteki.app.ui.theme.Spacing
 import com.isiteki.app.ui.theme.monoStyle
@@ -50,10 +53,17 @@ internal fun MonthSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.
 
 /**
  * Hoja del hábito (al tocar una tarjeta o un número de la cuadrícula): `% este mes`, veces, minutos,
- * EDITAR, `MARCAR COMO PROTAGONISTA` (D-039, solo el mes en curso) y ARCHIVAR.
+ * EDITAR, `AVISO · ALARMA` (D-042), `MARCAR COMO PROTAGONISTA` (D-039, solo el mes en curso) y ARCHIVAR.
  */
 @Composable
-internal fun HabitSheet(sheet: HabitSheetUi, onEdit: () -> Unit, onLead: () -> Unit, onArchive: () -> Unit, onDismiss: () -> Unit) {
+internal fun HabitSheet(
+    sheet: HabitSheetUi,
+    onEdit: () -> Unit,
+    onLead: () -> Unit,
+    onAlarm: (Boolean) -> Unit,
+    onArchive: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     MonthSheet(onDismiss) {
         Text(sheet.title, style = MaterialTheme.typography.titleLarge, color = IsitekiColors.White)
         StatRow(sheet.percentLabel, sheet.percent)
@@ -61,6 +71,13 @@ internal fun HabitSheet(sheet: HabitSheetUi, onEdit: () -> Unit, onLead: () -> U
         StatRow("MINUTOS", sheet.minutes)
         if (sheet.canEdit) {
             PrimaryButton("EDITAR", onClick = onEdit, modifier = Modifier.padding(top = Spacing.s))
+            // Cómo suena su aviso (D-042): vale desde ya.
+            SectionLabel("// CÓMO SUENA")
+            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                AlertStyle.entries.forEach { style ->
+                    SelectChip(style.label, selected = alertStyleOf(sheet.alarm) == style, onClick = { onAlarm(style == AlertStyle.ALARM) })
+                }
+            }
             if (sheet.canLead) {
                 Text(
                     if (sheet.lead) "QUITAR COMO PROTAGONISTA" else "MARCAR COMO PROTAGONISTA",

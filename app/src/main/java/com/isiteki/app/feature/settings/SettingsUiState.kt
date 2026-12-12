@@ -48,6 +48,8 @@ data class SettingsUiState(
     val exactAlarms: Boolean = true,
     /** Optimización de batería activa (D-038): la línea `[Optimización de batería activa. …]` con `AJUSTAR`. */
     val batteryOptimized: Boolean = false,
+    /** Android 14+ deja abrir la pantalla completa de una alarma (D-042). */
+    val fullScreenAlarms: Boolean = true,
     val hardMode: Boolean = true,
     /** `Sonidos` al marcar (D-030). */
     val sounds: Boolean = true,

@@ -201,4 +201,22 @@ class TaskRepositoryTest {
         added("Ocupa el hueco")
         assertThat(repos.task.setDone(first.id, false)).isEqualTo(TaskResult.Invalid(setOf(TaskError.TOO_MANY)))
     }
+
+    @Test
+    fun `la alarma de una tarea se guarda con hora y se pierde al quitarla`() = runTest {
+        setUp()
+        val task = (repos.task.add("Llamar", dec(10), LocalTime(9, 0)) as TaskResult.Ok).task
+        assertThat(task.alarm).isFalse()
+        val loud = (repos.task.update(task.id, "Llamar", dec(10), LocalTime(9, 0), alarm = true) as TaskResult.Ok).task
+        assertThat(loud.alarm).isTrue()
+        // Sin decir nada de la alarma, se conserva; al aplazar también.
+        assertThat((repos.task.update(task.id, "Llamar al banco", dec(10), LocalTime(9, 0)) as TaskResult.Ok).task.alarm).isTrue()
+        assertThat((repos.task.snooze(task.id, nine) { LocalTime(9, 0) } as TaskResult.Ok).task.alarm).isTrue()
+        // Sin hora no hay aviso: la alarma se guarda apagada.
+        assertThat((repos.task.update(task.id, "Llamar al banco", dec(10), null, alarm = true) as TaskResult.Ok).task.alarm).isFalse()
+        // Mismos valores: sin cambios.
+        assertThat(
+            repos.task.update(task.id, "Llamar al banco", dec(10), null, alarm = false),
+        ).isInstanceOf(TaskResult.Unchanged::class.java)
+    }
 }

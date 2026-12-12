@@ -20,6 +20,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
+import com.isiteki.app.domain.rules.AlertStyle
+import com.isiteki.app.domain.rules.alertStyleOf
 import com.isiteki.app.ui.components.DateInRangePickerDialog
 import com.isiteki.app.ui.components.IsitekiTextField
 import com.isiteki.app.ui.components.LinkLabel
@@ -59,6 +61,11 @@ internal fun TaskSheet(sheet: TaskSheetUi, actions: TasksActions) {
             WhenChips(sheet, actions)
             SectionLabel("// HORA DEL AVISO")
             TimeChips(sheet, actions)
+            // Cómo suena (D-042): solo con hora, que es cuando hay aviso.
+            if (sheet.time != null) {
+                SectionLabel("// CÓMO SUENA")
+                AlertChips(sheet.alarm, actions.onPickAlarm)
+            }
             sheet.errors.forEach { Text("[${taskErrorText(it)}]", style = monoStyle(12), color = IsitekiColors.White) }
             PrimaryButton("GUARDAR", actions.onSave)
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -86,6 +93,15 @@ private fun WhenChips(sheet: TaskSheetUi, actions: TasksActions) {
             onPick = { actions.onPickDate(it) },
             onDismiss = { picking = false },
         )
+    }
+}
+
+@Composable
+private fun AlertChips(alarm: Boolean, onPick: (Boolean) -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+        AlertStyle.entries.forEach { style ->
+            SelectChip(style.label, selected = alertStyleOf(alarm) == style, onClick = { onPick(style == AlertStyle.ALARM) })
+        }
     }
 }
 

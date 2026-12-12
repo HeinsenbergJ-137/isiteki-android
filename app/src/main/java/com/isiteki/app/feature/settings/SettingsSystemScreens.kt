@@ -44,6 +44,15 @@ internal fun openBatteryOptimizationSettings(context: Context): Boolean = openFi
     { openAppDetails(context) },
 )
 
+/** «Notificaciones a pantalla completa» de la app (Android 14+, D-042); si no se puede abrir, la ficha de la app. */
+internal fun openFullScreenSettings(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+    return openFirstAvailable(
+        { context.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri(context))) },
+        { openAppDetails(context) },
+    )
+}
+
 private fun openAppDetails(context: Context) =
     context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri(context)))
 

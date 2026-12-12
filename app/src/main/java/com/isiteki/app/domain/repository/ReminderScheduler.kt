@@ -1,6 +1,7 @@
 package com.isiteki.app.domain.repository
 
 import com.isiteki.app.domain.rules.Reminder
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 // Contrato del sistema de alarmas (D-029). La implementación con AlarmManager vive en
@@ -28,4 +29,16 @@ interface ReminderScheduler {
 
     /** Despertador sin notificación que vuelve a calcular los avisos en [at] (la ventana de 36 h avanza). */
     fun scheduleRefresh(at: Instant)
+
+    /**
+     * Calla la alarma del aviso [id] dentro de [after], si sigue sonando (D-042). Es un temporizador,
+     * no una hora: no depende del reloj ni de la fecha simulada.
+     */
+    fun scheduleQuiet(id: String, after: Duration) = Unit
+
+    /**
+     * Si el sistema deja abrir la pantalla completa de una alarma (Android 14+ lo pide aparte). Sin
+     * ella, la alarma suena igual, pero como notificación.
+     */
+    fun canUseFullScreen(): Boolean = true
 }

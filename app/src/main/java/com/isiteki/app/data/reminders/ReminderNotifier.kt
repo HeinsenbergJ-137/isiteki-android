@@ -11,6 +11,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.media.AudioAttributes
+import android.media.RingtoneManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -23,6 +24,7 @@ import com.isiteki.app.domain.rules.ReminderKind
 import com.isiteki.app.domain.rules.ReminderTarget
 import com.isiteki.app.domain.rules.SNOOZE_TOO_LATE_TEXT
 import com.isiteki.app.domain.rules.canSnooze
+import com.isiteki.app.domain.rules.ringsAsAlarm
 import kotlinx.datetime.LocalDate
 
 /**
@@ -30,9 +32,13 @@ import kotlinx.datetime.LocalDate
  * para la hora de cada hábito y de cada tarea (D-041) y canal `rutina` (importancia por defecto) para la mañana y la noche.
  * Sin permiso de notificaciones no muestra nada (las alarmas siguen programadas).
  *
+ * Un hábito o una tarea con `ALARMA` (D-042) van por el canal `alarmas`: sonido de alarma del sistema
+ * en bucle (`FLAG_INSISTENT`, uso «alarma»: suena también en silencio), vibración y pantalla completa.
+ *
  * @param receiver el receptor de los botones `HECHO` y `+10 MIN`.
+ * @param alarmScreen la pantalla completa de una alarma.
  */
-class ReminderNotifier(context: Context, private val receiver: Class<*>) {
+class ReminderNotifier(context: Context, private val receiver: Class<*>, private val alarmScreen: Class<*>? = null) {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
 
@@ -53,7 +59,20 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
             appContext.getString(R.string.channel_routine),
             NotificationManager.IMPORTANCE_DEFAULT,
         ).apply { description = appContext.getString(R.string.channel_routine_description) }
-        manager.createNotificationChannels(listOf(habits, routine))
+        val alarmSound = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM) ?: sound
+        val alarmAudio = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        val alarms = NotificationChannel(CHANNEL_ALARMS, appContext.getString(R.string.channel_alarms), NotificationManager.IMPORTANCE_HIGH)
+            .apply {
+                description = appContext.getString(R.string.channel_alarms_description)
+                setSound(alarmSound, alarmAudio)
+                enableVibration(true)
+                vibrationPattern = ALARM_VIBRATION
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
+        manager.createNotificationChannels(listOf(habits, routine, alarms))
     }
 
     /**
@@ -67,7 +86,13 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
         val habit = reminder.kind == ReminderKind.HABIT
         // Una tarea avisa como un hábito (canal alto, `HECHO` y `+10 MIN`), sin `EMPEZAR`: no tiene minutos.
         val timed = habit || reminder.kind == ReminderKind.TASK
-        val builder = NotificationCompat.Builder(appContext, if (timed) CHANNEL_HABITS else CHANNEL_ROUTINE)
+        val alarm = ringsAsAlarm(reminder, snoozeRefused)
+        val channel = when {
+            alarm -> CHANNEL_ALARMS
+            timed -> CHANNEL_HABITS
+            else -> CHANNEL_ROUTINE
+        }
+        val builder = NotificationCompat.Builder(appContext, channel)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(NOTIFICATION_COLOR)
             .setContentTitle(reminder.title)
@@ -85,7 +110,16 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
             }
         }
         if (reminder.kind == ReminderKind.TASK) builder.addExtras(bundleOf(EXTRA_TASK_TIME to reminder.time.toString()))
-        post(reminder.id, builder.build())
+        if (alarm) {
+            builder.setCategory(NotificationCompat.CATEGORY_ALARM)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .addExtras(bundleOf(EXTRA_ALARM to true))
+            alarmScreenIntent(reminder)?.let { builder.setFullScreenIntent(it, true) }
+        }
+        val notification = builder.build()
+        // En bucle hasta que se toque, se quite o se calle a los `ALARM_RING_MINUTES` ([quiet]).
+        if (alarm) notification.flags = notification.flags or Notification.FLAG_INSISTENT
+        post(reminder.id, notification)
     }
 
     /**
@@ -107,6 +141,22 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
     }
 
     fun cancel(id: String) = manager.cancel(id, ReminderIntents.requestCode(id))
+
+    /**
+     * Calla la alarma [id] si sigue sonando (D-042): la misma notificación, sin bucle ni pantalla
+     * completa y sin volver a sonar. Sigue en la bandeja con sus botones.
+     */
+    fun quiet(id: String) {
+        val shown =
+            manager.activeNotifications.firstOrNull { it.tag == id && it.notification.flags and Notification.FLAG_INSISTENT != 0 } ?: return
+        val notification = shown.notification
+        notification.flags = (notification.flags and Notification.FLAG_INSISTENT.inv()) or Notification.FLAG_ONLY_ALERT_ONCE
+        notification.fullScreenIntent = null
+        post(id, notification)
+    }
+
+    /** Si la alarma [id] sigue en la bandeja: la pantalla de alarma se cierra cuando ya no está. */
+    fun isShown(id: String): Boolean = manager.activeNotifications.any { it.tag == id }
 
     /**
      * Retira de la bandeja los avisos de tarea que ya no valen (D-041): la tarea se completó, se borró,
@@ -154,6 +204,24 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
         }
     }
 
+    /** Pantalla completa de la alarma (D-042), con lo que necesita para sus botones. */
+    private fun alarmScreenIntent(reminder: Reminder): PendingIntent? {
+        val screen = alarmScreen ?: return null
+        val intent = Intent(appContext, screen)
+            .setData("isiteki://alarm/${android.net.Uri.encode(reminder.id)}".toUri())
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION)
+            .putExtra(ReminderIntents.EXTRA_ID, reminder.id)
+            .putExtra(ReminderIntents.EXTRA_DATE, reminder.date.toString())
+            .putExtra(ReminderIntents.EXTRA_HABIT, reminder.habitId)
+            .putExtra(ReminderIntents.EXTRA_TASK, reminder.taskId)
+            .putExtra(ReminderIntents.EXTRA_TIME, reminder.time.toString())
+            .putExtra(ReminderIntents.EXTRA_TITLE, reminder.title)
+            .putExtra(ReminderIntents.EXTRA_TEXT, reminder.text)
+            .putExtra(ReminderIntents.EXTRA_CAN_SNOOZE, canSnooze(reminder.time))
+        val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        return PendingIntent.getActivity(appContext, ReminderIntents.requestCode(reminder.id), intent, flags)
+    }
+
     private fun action(action: String, reminder: Reminder): PendingIntent {
         val intent = ReminderIntents.broadcast(appContext, receiver, action, reminder.id)
             .putExtra(ReminderIntents.EXTRA_ID, reminder.id)
@@ -169,6 +237,13 @@ class ReminderNotifier(context: Context, private val receiver: Class<*>) {
     private companion object {
         const val CHANNEL_HABITS = "habitos"
         const val CHANNEL_ROUTINE = "rutina"
+        const val CHANNEL_ALARMS = "alarmas"
+
+        /** Marca de una notificación que es una alarma (D-042). */
+        const val EXTRA_ALARM = "isiteki_alarm"
+
+        /** Vibración de la alarma: larga y repetida por el bucle del sonido. */
+        val ALARM_VIBRATION = longArrayOf(0, 800, 400, 800, 400, 800)
         const val DONE_TIMEOUT_MS = 4_000L
 
         /** Extra de la notificación de una tarea con la hora que anuncia ([retireTaskNotices]). */

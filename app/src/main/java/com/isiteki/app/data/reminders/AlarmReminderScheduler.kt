@@ -1,12 +1,15 @@
 package com.isiteki.app.data.reminders
 
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.edit
 import com.isiteki.app.domain.repository.ReminderScheduler
 import com.isiteki.app.domain.rules.Reminder
+import kotlin.time.Duration
 import kotlin.time.Instant
 
 /**
@@ -43,7 +46,48 @@ class AlarmReminderScheduler(context: Context, private val receiver: Class<*>, p
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        if (reminder.alarm && setAlarmClock(at.toEpochMilliseconds(), pending)) return
         setAlarm(at.toEpochMilliseconds(), pending)
+    }
+
+    /**
+     * Una alarma (D-042) va con `setAlarmClock`: el sistema la trata como un despertador (icono de
+     * alarma, nunca la retrasa el ahorro de batería). Necesita «Avisos puntuales»; sin ellos, `false`.
+     */
+    private fun setAlarmClock(millis: Long, pending: PendingIntent): Boolean {
+        if (!canScheduleExact()) return false
+        val launch = appContext.packageManager.getLaunchIntentForPackage(appContext.packageName) ?: return false
+        val show = PendingIntent.getActivity(
+            appContext,
+            SHOW_CODE,
+            launch,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        return try {
+            alarms.setAlarmClock(AlarmManager.AlarmClockInfo(millis, show), pending)
+            true
+        } catch (e: SecurityException) {
+            android.util.Log.w(TAG, "Sin alarmas exactas", e)
+            false
+        }
+    }
+
+    override fun scheduleQuiet(id: String, after: Duration) {
+        val intent = ReminderIntents.broadcast(appContext, receiver, ReminderIntents.ACTION_QUIET, id)
+            .putExtra(ReminderIntents.EXTRA_ID, id)
+        val pending = PendingIntent.getBroadcast(
+            appContext,
+            ReminderIntents.requestCode(id),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+        val trigger = SystemClock.elapsedRealtime() + after.inWholeMilliseconds
+        alarms.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, trigger, pending)
+    }
+
+    override fun canUseFullScreen(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return true
+        return appContext.getSystemService(NotificationManager::class.java)?.canUseFullScreenIntent() ?: true
     }
 
     override fun cancel(id: String) {
@@ -86,5 +130,6 @@ class AlarmReminderScheduler(context: Context, private val receiver: Class<*>, p
         const val KEY_IDS = "scheduled_ids"
         const val REFRESH_ID = "refresh"
         const val WINDOW_MS = 10 * 60 * 1000L
+        const val SHOW_CODE = 0x15e7
     }
 }

@@ -348,6 +348,23 @@ class RepositoryTest {
             .isEqualTo(LogResult.Rejected(LogCheck.DAY_CLOSED_BY_REVIEW))
     }
 
+    // ---- Alarma del hábito (D-042) ----
+
+    @Test
+    fun `la alarma de un habito se cambia sin tocar su historia y no en uno archivado`() = runTest {
+        val (own) = setUp()
+        assertThat(repos.log.setDone(own, dec(1), done = true)).isEqualTo(LogResult.Ok)
+        val before = db.activeLogs()
+        assertThat(repos.habit.setAlarm(own, true)).isEqualTo(HabitWriteResult.Ok)
+        assertThat(repos.habit.observeHabits().first().first { it.habit.id == own }.habit.alarm).isTrue()
+        assertThat(db.activeLogs()).isEqualTo(before)
+        assertThat(repos.habit.setAlarm("nadie", true)).isEqualTo(HabitWriteResult.UnknownHabit)
+        dates.set(dec(2))
+        repos.habit.archive(own)
+        assertThat(repos.habit.setAlarm(own, false)).isEqualTo(HabitWriteResult.AlreadyArchived)
+        assertThat(repos.habit.observeHabits().first().first { it.habit.id == own }.habit.alarm).isTrue()
+    }
+
     // ---- Programación versionada ----
 
     @Test

@@ -67,6 +67,9 @@ class SettingsViewModel(
     /** Optimización de batería activa (D-038): también se vuelve a leer al volver a Ajustes. */
     private val batteryOptimized = MutableStateFlow(battery?.isActive() ?: false)
 
+    /** Pantalla completa de las alarmas (D-042): también se vuelve a leer al volver a Ajustes. */
+    private val fullScreen = MutableStateFlow(reminders?.canUseFullScreen() ?: true)
+
     private val main: Flow<SettingsUiState> = combine(
         profiles.observeProfile(),
         profiles.observeFutureSelf(),
@@ -94,8 +97,10 @@ class SettingsViewModel(
         )
     }
 
-    val state: StateFlow<SettingsUiState> = combine(main, transient, debugState, exactAlarms, batteryOptimized) { m, t, d, exact, saver ->
-        m.copy(notice = t.notice, debug = d, exactAlarms = exact, batteryOptimized = saver)
+    private val system = combine(exactAlarms, batteryOptimized, fullScreen) { exact, saver, full -> Triple(exact, saver, full) }
+
+    val state: StateFlow<SettingsUiState> = combine(main, transient, debugState, system) { m, t, d, sys ->
+        m.copy(notice = t.notice, debug = d, exactAlarms = sys.first, batteryOptimized = sys.second, fullScreenAlarms = sys.third)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(debug = debug?.let { DebugUi(it.isTestMode) }))
 
     // ---- Tú ----
@@ -128,6 +133,7 @@ class SettingsViewModel(
     fun refreshSystemSettings() {
         exactAlarms.value = reminders?.canScheduleExact() ?: true
         batteryOptimized.value = battery?.isActive() ?: false
+        fullScreen.value = reminders?.canUseFullScreen() ?: true
     }
 
     /** Ni la pantalla del sistema pedida ni la ficha de la app se dejaron abrir (D-038). */

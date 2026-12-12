@@ -55,6 +55,7 @@ import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.domain.usecase.StartFocus
 import com.isiteki.app.domain.usecase.TaskDoneCue
+import com.isiteki.app.reminders.AlarmActivity
 import com.isiteki.app.reminders.FocusReceiver
 import com.isiteki.app.reminders.ReminderReceiver
 import kotlin.time.Instant
@@ -250,7 +251,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     /** Alarmas de AlarmManager: comunes a los dos modos (los ids programados se guardan aparte). */
     val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(appContext, ReminderReceiver::class.java, mode.name) }
 
-    val reminderNotifier: ReminderNotifier by lazy { ReminderNotifier(appContext, ReminderReceiver::class.java) }
+    val reminderNotifier: ReminderNotifier by lazy { ReminderNotifier(appContext, ReminderReceiver::class.java, AlarmActivity::class.java) }
 
     /** Optimización de batería del sistema, para la línea de Ajustes > Avisos (D-038). */
     val batteryOptimization: BatteryOptimization by lazy { PowerBatteryOptimization(appContext) }

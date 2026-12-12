@@ -76,6 +76,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onHabitAlarms = viewModel::setHabitAlarms,
                         onExactAlarms = { if (!openExactAlarmSettings(context)) viewModel.onSystemSettingsUnavailable() },
                         onBattery = { if (!openBatteryOptimizationSettings(context)) viewModel.onSystemSettingsUnavailable() },
+                        onFullScreen = { if (!openFullScreenSettings(context)) viewModel.onSystemSettingsUnavailable() },
                         onHardMode = viewModel::setHardMode,
                         onSounds = viewModel::setSounds,
                     )
@@ -151,6 +152,7 @@ private fun LazyListScope.remindersSections(
     onHabitAlarms: (Boolean) -> Unit,
     onExactAlarms: () -> Unit,
     onBattery: () -> Unit,
+    onFullScreen: () -> Unit,
     onHardMode: (Boolean) -> Unit,
     onSounds: (Boolean) -> Unit,
 ) {
@@ -170,6 +172,8 @@ private fun LazyListScope.remindersSections(
     if (!state.exactAlarms) item { ValueRow("Avisos puntuales", "NO ›", onClick = onExactAlarms) }
     // Las capas de algunos fabricantes (HONOR) cierran la app y retrasan las alarmas (D-038).
     if (state.batteryOptimized) item { BatteryRow(onAdjust = onBattery) }
+    // Android 14+: sin este permiso, una ALARMA suena igual pero sin pantalla completa (D-042).
+    if (!state.fullScreenAlarms) item { ValueRow("Alarmas a pantalla completa", "NO ›", onClick = onFullScreen) }
 
     item { Label("MODO") }
     item { SwitchRow("Modo duro", state.hardMode) { onHardMode(!state.hardMode) } }

@@ -160,6 +160,7 @@ private fun habitSheet(grid: MonthGridData, s: MonthSources, id: String, confirm
         canEdit = canEdit,
         confirmArchive = confirmArchive && canEdit,
         lead = plan?.leadHabitId == id,
+        alarm = item.habit.alarm,
         canLead = current && (plan?.leadHabitId == id || canLead(item, month, grid.today)),
         month = month,
     )

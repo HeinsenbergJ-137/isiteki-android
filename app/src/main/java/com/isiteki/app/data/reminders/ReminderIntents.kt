@@ -16,6 +16,9 @@ object ReminderIntents {
     const val ACTION_DONE = "com.isiteki.app.reminder.DONE"
     const val ACTION_SNOOZE = "com.isiteki.app.reminder.SNOOZE"
 
+    /** Calla una alarma que lleva sonando `ALARM_RING_MINUTES` (D-042): queda en la bandeja, sin sonido. */
+    const val ACTION_QUIET = "com.isiteki.app.reminder.QUIET"
+
     const val EXTRA_ID = "reminder_id"
     const val EXTRA_DATE = "reminder_date"
     const val EXTRA_HABIT = "reminder_habit"
@@ -26,6 +29,10 @@ object ReminderIntents {
     /** Hora `HH:mm` que anunciaba el aviso de una tarea: sus botones la comparan con la tarea de ahora. */
     const val EXTRA_TIME = "reminder_time"
     const val EXTRA_TITLE = "reminder_title"
+
+    /** Texto del aviso y si aún cabe `+10 MIN`: los muestra la pantalla de alarma (D-042). */
+    const val EXTRA_TEXT = "reminder_text"
+    const val EXTRA_CAN_SNOOZE = "reminder_can_snooze"
 
     /** Instante del aviso al programarlo (en la línea de tiempo de su modo) y modo de datos (D-019). */
     const val EXTRA_AT = "reminder_at"

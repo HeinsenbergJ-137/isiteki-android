@@ -172,6 +172,12 @@ class MonthViewModel(
         write { habits.archive(sheet.id) == HabitWriteResult.Ok }
     }
 
+    /** `AVISO` o `ALARMA` en la hoja del hábito (D-042): vale desde ya, sin tocar la historia. */
+    fun setAlarmFromSheet(alarm: Boolean) {
+        val sheet = state.value.habitSheet?.takeIf { it.canEdit && it.alarm != alarm } ?: return
+        write { habits.setAlarm(sheet.id, alarm) == HabitWriteResult.Ok }
+    }
+
     // ---- Mantra, objetivos y lo mejor del día ----
 
     /**

@@ -22,6 +22,22 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-042 · Alarmas fuertes: AVISO o ALARMA por hábito y por tarea
+
+- **Fecha**: 2026-12-12
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (Fase 10; orden de D-041, pedida por Jesús: «alarmas que suenen fuerte y hagan acordar»; hecha sin especificación previa porque Jesús pidió avanzar sin poder probar)
+- **Decisión**:
+  - Cada hábito (en Mes, hoja del hábito) y cada tarea con hora (en su hoja) eligen **cómo suena** su aviso: `AVISO` (la notificación de D-029, por defecto) o `ALARMA`. Vale desde que se cambia; no es un cambio por fecha ni toca la historia, horas, racha ni semana.
+  - Una `ALARMA` usa el canal `alarmas`: **sonido de alarma del sistema con uso «alarma»** (suena también con el móvil en silencio o vibración; «No molestar» lo decide el sistema), **en bucle** (`FLAG_INSISTENT`) y con vibración larga. Suena como mucho **3 minutos** (`ALARM_RING_MINUTES`): después se calla y queda en la bandeja con sus botones.
+  - **Pantalla completa** sobre el bloqueo (`AlarmActivity`): título, texto, `HECHO`, `+10 MIN` (si aún cabe) y `APAGAR`. Los botones mandan las mismas órdenes que los de la notificación, revalidadas igual (D-029, D-041). Es la **excepción registrada a D-030 y a «nada de popups»** que aprobó D-041. En Android 14+ la pantalla completa necesita un permiso aparte: si falta, Ajustes > Avisos muestra `Alarmas a pantalla completa  NO ›` y la alarma suena igual como notificación.
+  - Se programa con `setAlarmClock` si hay «Avisos puntuales» (el sistema la trata como un despertador y no la retrasa por batería); si no, como cualquier aviso.
+  - La mañana, la noche y la notificación de `Ya no se puede aplazar hoy.` nunca son alarma (`ringsAsAlarm`). Una tarea sin hora no guarda alarma (`taskAlarm`). Las filas con alarma lo dicen junto a la hora: `07:00 · ALARMA`.
+- **Cómo se implementa**: `AlarmRules.kt` (puras, con tests), `Habit.alarm` y `Task.alarm`, **Room v11** (`MIGRATION_10_11`: columna `alarm` en `habits` y `tasks`, `0` en todo lo que existía), `HabitRepository.setAlarm`, `TaskRepository.update(alarm = …)`, `Reminder.alarm`; en Android, el canal `alarmas`, `ReminderNotifier.quiet`, `ReminderScheduler.scheduleQuiet` y `canUseFullScreen`, y `AlarmActivity`. La Fase de Cuentas usará la v12.
+- **Alternativas descartadas**: un servicio en primer plano que reproduzca el sonido (más permisos y más batería para lo mismo); alarma sin límite de tiempo (si no estás, suena toda la noche); alarma también para la mañana y la noche (son recordatorios de rutina, no compromisos con hora).
+- **Revisado por**: Claude (Fable 5.2 / Opus 5.5) + Codex (`gpt-6.2-astra`, esfuerzo alto): `docs/audit/codex-fase10-review.md`.
+- **Origen**: idea 18 de `IDEAS_INBOX.md`, aprobada en D-041.
+
 ### D-041 · Tareas e inbox, y el camino al MCP
 
 - **Fecha**: 2026-12-12

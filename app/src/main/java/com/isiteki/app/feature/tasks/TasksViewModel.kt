@@ -82,7 +82,7 @@ class TasksViewModel(
             // Foto fija a propósito: el borrador de la hoja parte de la tarea tal como está al abrirla.
             val task = tasks.observeTasks().first().firstOrNull { it.id == id && !it.isDone } ?: return@launch
             val seen = TaskSchedule(task.dueDate, task.dueTime)
-            transient.update { it.copy(sheet = SheetDraft(task.id, task.title, task.dueDate, task.dueTime, seen)) }
+            transient.update { it.copy(sheet = SheetDraft(task.id, task.title, task.dueDate, task.dueTime, task.alarm, seen)) }
         }
     }
 
@@ -95,10 +95,13 @@ class TasksViewModel(
 
     fun pickTime(time: LocalTime?) = sheet { it.copy(time = time, errors = emptySet()) }
 
+    /** `AVISO` o `ALARMA` (D-042): cómo suena el aviso de la tarea. */
+    fun pickAlarm(alarm: Boolean) = sheet { it.copy(alarm = alarm) }
+
     fun save() {
         val draft = transient.value.sheet ?: return
         write {
-            when (val result = tasks.update(draft.id, draft.title, draft.date, draft.time, draft.seen)) {
+            when (val result = tasks.update(draft.id, draft.title, draft.date, draft.time, draft.seen, draft.alarm)) {
                 is TaskResult.Ok, is TaskResult.Unchanged -> closeSheet()
                 is TaskResult.Invalid -> sheet { it.copy(errors = result.errors) }
                 // Se movió desde el aviso mientras la hoja estaba abierta: se cierra sin pisar ese cambio.

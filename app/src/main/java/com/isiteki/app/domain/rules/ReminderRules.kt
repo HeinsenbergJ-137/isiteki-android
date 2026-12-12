@@ -39,6 +39,7 @@ enum class ReminderTarget { TODAY, REVIEW, PLAN, TASKS }
  * @param date día local al que pertenece.
  * @param time hora local a la que suena.
  * @param minutes minutos efectivos del hábito ese día (solo [ReminderKind.HABIT]).
+ * @param alarm suena como alarma (D-042): solo un hábito o una tarea que lo pidan.
  */
 data class Reminder(
     val id: String,
@@ -52,6 +53,7 @@ data class Reminder(
     val minutes: Int? = null,
     val target: ReminderTarget = ReminderTarget.TODAY,
     val taskId: String? = null,
+    val alarm: Boolean = false,
 )
 
 /** Interruptores y horas de Ajustes que deciden los avisos (ajustes locales, D-018). */
@@ -148,6 +150,7 @@ fun habitRemindersOn(date: LocalDate, zone: TimeZone, input: ReminderInput): Lis
             text = habitReminderText(minutes),
             habitId = item.habit.id,
             minutes = minutes,
+            alarm = item.habit.alarm,
         )
     }
 }

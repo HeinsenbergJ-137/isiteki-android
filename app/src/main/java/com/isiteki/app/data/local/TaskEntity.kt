@@ -33,6 +33,8 @@ data class TaskEntity(
     @ColumnInfo(name = "completed_on") val completedOn: LocalDate?,
     /** Instante en que se completó, epoch ms; va siempre junto a [completedOn]. Solo auditoría y sync. */
     @ColumnInfo(name = "completed_at") val completedAt: Long?,
+    /** Su aviso suena como alarma (v11, D-042); solo con [dueTime]. */
+    @ColumnInfo(defaultValue = "0") val alarm: Boolean = false,
     @Embedded val sync: SyncColumns,
 ) {
     fun toDomain() = Task(
@@ -43,5 +45,6 @@ data class TaskEntity(
         dueTime = dueTime,
         completedOn = completedOn,
         createdAtMillis = sync.createdAt,
+        alarm = alarm,
     )
 }
