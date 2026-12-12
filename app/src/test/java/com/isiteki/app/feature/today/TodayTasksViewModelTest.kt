@@ -1,0 +1,99 @@
+package com.isiteki.app.feature.today
+
+import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.testing.FakeDatabase
+import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.onboardingInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+// Bloque de tareas de Hoy (D-041). Hoy es el jueves 10/12/2026.
+@OptIn(ExperimentalCoroutinesApi::class)
+class TodayTasksViewModelTest {
+
+    private val dispatcher = UnconfinedTestDispatcher()
+    private val db = FakeDatabase()
+    private val dates = FakeDateProvider(dec(9))
+    private val repos = db.repositories(dates)
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private suspend fun TestScope.viewModel(): TodayTasksViewModel {
+        repos.profile.completeOnboarding(onboardingInput())
+        val vm = TodayTasksViewModel(dates, repos.task)
+        backgroundScope.launch(dispatcher) { vm.state.collect {} }
+        advanceUntilIdle()
+        return vm
+    }
+
+    private suspend fun add(title: String, date: LocalDate? = null, time: LocalTime? = null) =
+        (repos.task.add(title, date, time) as TaskResult.Ok).task
+
+    @Test
+    fun `sin tareas de hoy ni inbox el bloque no existe`() = runTest(dispatcher) {
+        val vm = viewModel()
+        add("Mañana", dec(10))
+        advanceUntilIdle()
+        assertThat(vm.state.value.isEmpty).isTrue()
+    }
+
+    @Test
+    fun `solo con inbox sale el enlace, sin filas ni cuenta`() = runTest(dispatcher) {
+        val vm = viewModel()
+        add("Capturada")
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertThat(s.rows).isEmpty()
+        assertThat(s.count).isNull()
+        assertThat(s.inbox).isEqualTo("INBOX 01 ›")
+    }
+
+    @Test
+    fun `atrasadas primero, despues hoy por hora y al final las hechas`() = runTest(dispatcher) {
+        val vm = viewModel()
+        add("Ayer", dec(9))
+        dates.set(dec(10))
+        add("Sin hora", dec(10))
+        add("Temprano", dec(10), LocalTime(8, 0))
+        val done = add("Hecha", dec(10))
+        repos.task.setDone(done.id, true)
+        advanceUntilIdle()
+        val s = vm.state.value
+        assertThat(s.rows.map { it.title }).containsExactly("Ayer", "Temprano", "Sin hora", "Hecha").inOrder()
+        assertThat(s.rows.map { it.label }).containsExactly("MIÉ 9", "08:00", null, null).inOrder()
+        assertThat(s.rows.first().overdue).isTrue()
+        assertThat(s.count).isEqualTo("1 DE 4")
+    }
+
+    @Test
+    fun `marcar y desmarcar desde Hoy escribe por el repositorio`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val task = add("Llamar", dec(9))
+        advanceUntilIdle()
+        vm.toggle(task.id, true)
+        advanceUntilIdle()
+        assertThat(vm.state.value.rows.single().done).isTrue()
+        assertThat(vm.state.value.count).isEqualTo("1 DE 1")
+        vm.toggle(task.id, false)
+        advanceUntilIdle()
+        assertThat(vm.state.value.rows.single().done).isFalse()
+    }
+}

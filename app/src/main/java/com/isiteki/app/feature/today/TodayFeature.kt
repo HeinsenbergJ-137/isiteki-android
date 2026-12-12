@@ -36,6 +36,14 @@ object TodayFeature : Feature {
         }
     }
 
+    /** Bloque de tareas de Hoy (D-041): ViewModel propio, solo con el repositorio de tareas. */
+    val TasksFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            val c = container()
+            TodayTasksViewModel(c.dateProvider, c.taskRepository)
+        }
+    }
+
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
         graph.composable(Routes.TODAY) { entry ->
             // Aviso que deja otra pantalla al volver (p. ej. `Día planificado.` del plan del día).
@@ -47,6 +55,7 @@ object TodayFeature : Feature {
                 onOpenReview = { target -> nav.open(Routes.review(target)) },
                 onOpenPlan = { date -> nav.open(Routes.plan(date)) },
                 onOpenMonth = { nav.openTab(Routes.monthHabits()) },
+                onOpenTasks = { nav.openTab(Routes.TASKS) },
                 onOpenFocus = { nav.open(Routes.FOCUS) },
                 resultNotice = resultNotice,
                 onResultNoticeShown = { handle[Routes.NOTICE_RESULT] = null },

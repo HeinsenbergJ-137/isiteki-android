@@ -98,6 +98,8 @@ internal fun TodayPage(state: TodayUiState, actions: TodayActions, streakFx: Str
             items(state.weekly, key = { "w-${it.id}" }) { row(it) }
         }
         skippedSection(state, actions)
+        // Tareas sueltas (D-041): debajo de los hábitos, que siguen siendo lo primero.
+        item { TodayTasksBlock(actions.openTasks) }
         val tomorrow = state.tomorrowDate
         if (state.planTomorrow && tomorrow != null) {
             item { PlanLine("Planifica mañana ›", IsitekiColors.Secondary) { actions.openPlan(tomorrow) } }

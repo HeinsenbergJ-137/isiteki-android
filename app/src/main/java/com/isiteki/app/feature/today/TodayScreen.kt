@@ -52,6 +52,7 @@ fun TodayScreen(
     onOpenReview: (LocalDate) -> Unit,
     onOpenPlan: (LocalDate) -> Unit,
     onOpenMonth: () -> Unit,
+    onOpenTasks: () -> Unit,
     onOpenFocus: () -> Unit,
     resultNotice: String?,
     onResultNoticeShown: () -> Unit,
@@ -68,6 +69,7 @@ fun TodayScreen(
             toggle = viewModel::toggle,
             openSolo = viewModel::openSolo,
             openMonth = onOpenMonth,
+            openTasks = onOpenTasks,
             openSettings = onOpenSettings,
             openFullReview = onOpenReview,
             openPlan = onOpenPlan,
@@ -156,6 +158,8 @@ internal class TodayActions(
     val openSolo: (String) -> Unit,
     /** `IR A MES` del estado vacío: los hábitos se gestionan en Mes (D-031). */
     val openMonth: () -> Unit,
+    /** Bloque de tareas de Hoy: abre la pestaña TAREAS (D-041). */
+    val openTasks: () -> Unit,
     val openSettings: () -> Unit,
     /** Abre la revisión del día que muestra la pestaña AYER (capturado al pintarla). */
     val openFullReview: (LocalDate) -> Unit,

@@ -1,0 +1,70 @@
+package com.isiteki.app.feature.today
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.isiteki.app.ui.components.TaskRow
+import com.isiteki.app.ui.theme.BorderWidth
+import com.isiteki.app.ui.theme.IsitekiColors
+import com.isiteki.app.ui.theme.Spacing
+
+/**
+ * Bloque `TAREAS` de Hoy (D-041), debajo de los hábitos: las atrasadas, las de hoy y las hechas hoy,
+ * marcables aquí. Tocar el título o `INBOX 04 ›` lleva a TAREAS, donde se programan. Sin tareas de hoy
+ * ni inbox no se pinta nada.
+ */
+@Composable
+internal fun TodayTasksBlock(onOpenTasks: () -> Unit, viewModel: TodayTasksViewModel = viewModel(factory = TodayFeature.TasksFactory)) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val haptics = LocalHapticFeedback.current
+    TodayTasksContent(
+        state = state,
+        onToggle = { id, done ->
+            if (done) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            viewModel.toggle(id, done)
+        },
+        onOpenTasks = onOpenTasks,
+    )
+}
+
+@Composable
+private fun TodayTasksContent(state: TodayTasksUi, onToggle: (String, Boolean) -> Unit, onOpenTasks: () -> Unit) {
+    if (state.isEmpty) return
+    Column {
+        SectionTitle(listOfNotNull("TAREAS", state.count).joinToString("  "))
+        state.rows.forEach { row ->
+            TaskRow(
+                title = row.title,
+                done = row.done,
+                onToggle = { onToggle(row.id, !row.done) },
+                modifier = Modifier.padding(start = SideMargin - Spacing.m, end = SideMargin),
+                label = row.label,
+                emphasis = row.overdue,
+                onOpen = onOpenTasks,
+            )
+            HorizontalDivider(thickness = BorderWidth, color = IsitekiColors.Line)
+        }
+        state.inbox?.let { inbox ->
+            Text(
+                inbox,
+                style = mono(12),
+                color = IsitekiColors.Secondary,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(role = Role.Button, onClick = onOpenTasks)
+                    .padding(horizontal = SideMargin, vertical = Spacing.l),
+            )
+        }
+    }
+}
