@@ -17,6 +17,7 @@ import com.isiteki.app.data.reminders.AlarmReminderScheduler
 import com.isiteki.app.data.reminders.PowerBatteryOptimization
 import com.isiteki.app.data.reminders.ReminderNotifier
 import com.isiteki.app.data.remote.SupabaseAccount
+import com.isiteki.app.data.remote.SupabaseAssistantLink
 import com.isiteki.app.data.remote.SupabaseConfig
 import com.isiteki.app.data.remote.SupabaseTaskStore
 import com.isiteki.app.data.remote.SyncAlarm
@@ -37,6 +38,7 @@ import com.isiteki.app.data.sound.SoundPoolPlayer
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
 import com.isiteki.app.domain.repository.AccountRepository
+import com.isiteki.app.domain.repository.AssistantLinkRepository
 import com.isiteki.app.domain.repository.BatteryOptimization
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
@@ -259,6 +261,11 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
             dateProvider,
             enabled = mode == DataMode.REAL,
         )
+    }
+
+    /** Enlace secreto del asistente (D-045). */
+    val assistantLink: AssistantLinkRepository by lazy {
+        SupabaseAssistantLink(SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY), accountRepository)
     }
 
     /** Sincronización de fondo cada hora mientras hay sesión (D-044). */

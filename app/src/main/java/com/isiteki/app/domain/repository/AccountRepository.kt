@@ -79,3 +79,15 @@ interface TaskSyncLocal {
     /** Aplica lo que llega de la nube con `mergeRemote`, en una transacción. */
     suspend fun applyRemote(rows: List<RemoteTask>)
 }
+
+/**
+ * Enlace secreto del asistente (D-045): la URL del servidor MCP con un secreto que identifica al
+ * usuario. Crear uno nuevo anula el anterior; la nube guarda solo su huella.
+ */
+interface AssistantLinkRepository {
+    /** Crea un enlace nuevo para la sesión, con la zona horaria [timeZone] del móvil. */
+    suspend fun create(timeZone: String): Remote<String>
+
+    /** Anula todos los enlaces de la sesión. */
+    suspend fun revoke(): Remote<Unit>
+}

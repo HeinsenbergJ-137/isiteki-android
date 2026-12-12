@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.isiteki.app.domain.repository.AccountRepository
 import com.isiteki.app.domain.repository.AccountResult
+import com.isiteki.app.domain.repository.AssistantLinkRepository
+import com.isiteki.app.domain.repository.Remote
 import com.isiteki.app.domain.rules.emailInput
 import com.isiteki.app.domain.rules.isValidEmail
 import com.isiteki.app.domain.rules.isValidOtp
@@ -43,6 +45,10 @@ data class AccountUi(
     val error: String? = null,
     val busy: Boolean = false,
     val confirmSignOut: Boolean = false,
+    /** Enlace del asistente recién creado (D-045): se muestra una vez para copiarlo. */
+    val assistantUrl: String? = null,
+    val assistantLine: String? = null,
+    val confirmRevoke: Boolean = false,
 )
 
 private data class AccountTransient(
@@ -53,6 +59,9 @@ private data class AccountTransient(
     val busy: Boolean = false,
     val confirmSignOut: Boolean = false,
     val problem: String? = null,
+    val assistantUrl: String? = null,
+    val assistantLine: String? = null,
+    val confirmRevoke: Boolean = false,
 )
 
 class AccountViewModel(
@@ -60,6 +69,7 @@ class AccountViewModel(
     private val sync: SyncTasks,
     private val testMode: Boolean,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    private val assistant: AssistantLinkRepository? = null,
 ) : ViewModel() {
     private val transient = MutableStateFlow(AccountTransient())
 
@@ -75,6 +85,9 @@ class AccountViewModel(
             error = t.error,
             busy = t.busy,
             confirmSignOut = t.confirmSignOut,
+            assistantUrl = t.assistantUrl,
+            assistantLine = t.assistantLine,
+            confirmRevoke = t.confirmRevoke,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AccountUi())
 
@@ -126,6 +139,31 @@ class AccountViewModel(
         }
     }
 
+    /** `CREAR ENLACE` (D-045): un enlace nuevo para el asistente; el anterior deja de valer. */
+    fun createAssistantLink() {
+        val repo = assistant ?: return
+        busy {
+            when (val r = repo.create(zone().id)) {
+                is Remote.Ok -> transient.update { it.copy(assistantUrl = r.value, assistantLine = null, confirmRevoke = false) }
+                else -> transient.update { it.copy(assistantLine = remoteProblemText(r)) }
+            }
+        }
+    }
+
+    fun closeAssistantLink() = transient.update { it.copy(assistantUrl = null) }
+
+    /** `ANULAR`: el primer toque pide confirmación; después el asistente deja de entrar. */
+    fun revokeAssistantLink() {
+        val repo = assistant ?: return
+        if (!transient.value.confirmRevoke) return transient.update { it.copy(confirmRevoke = true) }
+        busy {
+            val r = repo.revoke()
+            transient.update {
+                it.copy(confirmRevoke = false, assistantLine = if (r is Remote.Ok) "Enlace anulado." else remoteProblemText(r))
+            }
+        }
+    }
+
     /** `SALIR`: el primer toque pide confirmación. Las tareas se quedan en el móvil. */
     fun signOut() {
         if (!transient.value.confirmSignOut) return transient.update { it.copy(confirmSignOut = true) }
@@ -166,6 +204,14 @@ internal fun syncProblemText(result: SyncResult): String? = when (result) {
     SyncResult.OTHER_ACCOUNT -> "Este móvil ya está ligado a otra cuenta."
     SyncResult.OFFLINE -> "Sin conexión. Se sincroniza al volver."
     SyncResult.FAILED -> "No se pudo sincronizar. Se reintenta solo."
+}
+
+/** Texto de una llamada a la nube que no salió. */
+internal fun remoteProblemText(r: Remote<*>): String = when (r) {
+    is Remote.Ok -> ""
+    Remote.Offline -> "Sin conexión. Inténtalo otra vez."
+    Remote.Unauthorized -> "Sesión caducada. Vuelve a entrar."
+    is Remote.Failed -> "No se pudo. Inténtalo otra vez."
 }
 
 /** `Sincronizado 12/12 13:05`. */

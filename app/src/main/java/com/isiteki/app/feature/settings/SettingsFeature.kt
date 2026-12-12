@@ -41,7 +41,7 @@ object SettingsFeature : Feature {
     val AccountFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            AccountViewModel(c.accountRepository, c.syncTasks, testMode = c.isTestMode)
+            AccountViewModel(c.accountRepository, c.syncTasks, testMode = c.isTestMode, assistant = c.assistantLink)
         }
     }
 

@@ -1,0 +1,6 @@
+# Isiteki · Supabase (D-044, D-045).
+project_id = "isiteki"
+
+# El servidor MCP comprueba él mismo el enlace secreto del asistente: la pasarela no pide JWT.
+[functions.mcp]
+verify_jwt = false
