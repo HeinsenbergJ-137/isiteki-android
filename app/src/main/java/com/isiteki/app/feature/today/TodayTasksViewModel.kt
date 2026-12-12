@@ -14,6 +14,7 @@ import com.isiteki.app.domain.rules.taskStatus
 import com.isiteki.app.domain.rules.tasksDoneOn
 import com.isiteki.app.domain.rules.tasksDueOn
 import com.isiteki.app.domain.time.DateProvider
+import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.ui.formatDayTag
 import com.isiteki.app.ui.formatTime
 import com.isiteki.app.ui.twoDigits
@@ -53,7 +54,11 @@ data class TodayTasksUi(
  * Tareas de Hoy. ViewModel propio y pequeño: el de Hoy solo sabe de hábitos, y las tareas no tocan
  * horas, racha ni celebraciones. Marca por la misma ruta que TAREAS (`TaskRepository.setDone`).
  */
-class TodayTasksViewModel(dates: DateProvider, private val tasks: TaskRepository) : ViewModel() {
+class TodayTasksViewModel(
+    dates: DateProvider,
+    private val tasks: TaskRepository,
+    private val doneCue: TaskDoneCue,
+) : ViewModel() {
     private val effects = MutableStateFlow(Effects())
 
     val state: StateFlow<TodayTasksUi> = combine(dates.today, tasks.observeTasks(), effects) { today, list, fx ->
@@ -69,7 +74,9 @@ class TodayTasksViewModel(dates: DateProvider, private val tasks: TaskRepository
         viewModelScope.launch {
             try {
                 val result = tasks.setDone(id, done)
-                effects.update { Effects(todayTaskNotice(result), it.doneTick + if (done && result is TaskResult.Ok) 1 else 0) }
+                val completed = done && result is TaskResult.Ok
+                effects.update { Effects(todayTaskNotice(result), it.doneTick + if (completed) 1 else 0) }
+                if (completed) doneCue.play()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

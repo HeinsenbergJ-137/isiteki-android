@@ -54,6 +54,7 @@ import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.reminders.FocusReceiver
 import com.isiteki.app.reminders.ReminderReceiver
 import kotlin.time.Instant
@@ -241,6 +242,8 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     /** Sonidos de las celebraciones (D-030). */
     val soundPlayer: SoundPlayer by lazy { SoundPoolPlayer(appContext) }
+
+    val taskDoneCue: TaskDoneCue by lazy { TaskDoneCue(settingsRepository, soundPlayer) }
 
     // ---- Avisos (D-029) ----
 

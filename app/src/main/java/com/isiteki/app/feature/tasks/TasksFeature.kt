@@ -19,7 +19,7 @@ object TasksFeature : Feature {
     val Factory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            TasksViewModel(c.dateProvider, c.taskRepository)
+            TasksViewModel(c.dateProvider, c.taskRepository, c.taskDoneCue)
         }
     }
 

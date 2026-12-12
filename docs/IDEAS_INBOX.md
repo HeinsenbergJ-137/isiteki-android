@@ -179,7 +179,6 @@ Anotaciones del equipo que no entran ahora. Ninguna se implementa sin aprobació
 
 ### 23. Sonido al completar una tarea
 
-- **Estado**: PROPUESTA (2026-12-12, Claude; Codex recomienda no hacerlo)
+- **Estado**: APROBADA (2026-12-12, aprobada por Jesús; Codex recomendaba no hacerlo) → [D-041](DECISIONS.md): Fase 9, hecha.
 - **Idea**: que completar una tarea suene como marcar un hábito (`marca`).
-- **Por qué esperar**: Codex recomienda reservar el sonido a los hábitos, para que el progreso del personaje siga sonando distinto. Hoy una tarea da vibración corta y la línea `3 de 5 hoy.`
-- **Fase**: se decide en la prueba en el móvil de la 9.
+- **Nota**: Codex recomendaba reservar el sonido a los hábitos, para que el progreso del personaje siga sonando distinto. Se usa solo `marca`, nunca los sonidos de día.

@@ -91,3 +91,10 @@ val MILESTONE_VIBRATION_MS: List<Long> = listOf(40, 60, 40, 60, 120)
  * real aunque el registro que lo cruzó fuera tardío o llegara desde una notificación.
  */
 fun milestoneSound(soundOn: Boolean): CelebrationSound? = if (soundOn) CelebrationSound.MILESTONE else null
+
+/**
+ * Sonido al completar una tarea (D-041): el mismo `marca` de un hábito, con las reglas de silencio de
+ * D-030 ([soundOn]). Nunca los sonidos de día (`dia_cuenta`, `dia_completo`): una tarea no hace que el
+ * día cuente. Desmarcar no suena.
+ */
+fun taskDoneSound(soundOn: Boolean): CelebrationSound? = if (soundOn) CelebrationSound.MARK else null

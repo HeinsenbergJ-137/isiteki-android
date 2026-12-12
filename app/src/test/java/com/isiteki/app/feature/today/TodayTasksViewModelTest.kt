@@ -2,9 +2,13 @@ package com.isiteki.app.feature.today
 
 import com.google.common.truth.Truth.assertThat
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.rules.CelebrationSound
 import com.isiteki.app.domain.rules.TaskError
+import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.FakeSettings
+import com.isiteki.app.testing.FakeSoundPlayer
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +34,8 @@ class TodayTasksViewModelTest {
     private val db = FakeDatabase()
     private val dates = FakeDateProvider(dec(9))
     private val repos = db.repositories(dates)
+    private val settings = FakeSettings()
+    private val sounds = FakeSoundPlayer()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -39,7 +45,7 @@ class TodayTasksViewModelTest {
 
     private suspend fun TestScope.viewModel(): TodayTasksViewModel {
         repos.profile.completeOnboarding(onboardingInput())
-        val vm = TodayTasksViewModel(dates, repos.task)
+        val vm = TodayTasksViewModel(dates, repos.task, TaskDoneCue(settings, sounds))
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
         return vm
@@ -115,5 +121,28 @@ class TodayTasksViewModelTest {
         assertThat(
             todayTaskNotice(TaskResult.Invalid(setOf(TaskError.TOO_MANY))),
         ).isEqualTo("Demasiadas tareas abiertas. Cierra otra antes.")
+    }
+
+    @Test
+    fun `completar suena marca salvo con Sonidos apagado o el movil en silencio`() = runTest(dispatcher) {
+        val vm = viewModel()
+        val a = add("A", dec(9))
+        val b = add("B", dec(9))
+        val c = add("C", dec(9))
+        vm.toggle(a.id, true)
+        advanceUntilIdle()
+        assertThat(sounds.played).containsExactly(CelebrationSound.MARK)
+        // Desmarcar no suena.
+        vm.toggle(a.id, false)
+        advanceUntilIdle()
+        settings.setSoundsEnabled(false)
+        vm.toggle(b.id, true)
+        advanceUntilIdle()
+        settings.setSoundsEnabled(true)
+        sounds.ringerAudible = false
+        vm.toggle(c.id, true)
+        advanceUntilIdle()
+        assertThat(sounds.played).containsExactly(CelebrationSound.MARK)
+        assertThat(vm.state.value.doneTick).isEqualTo(3)
     }
 }

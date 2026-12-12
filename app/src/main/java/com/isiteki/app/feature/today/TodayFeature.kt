@@ -40,7 +40,7 @@ object TodayFeature : Feature {
     val TasksFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            TodayTasksViewModel(c.dateProvider, c.taskRepository)
+            TodayTasksViewModel(c.dateProvider, c.taskRepository, c.taskDoneCue)
         }
     }
 

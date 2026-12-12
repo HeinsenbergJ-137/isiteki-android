@@ -9,6 +9,7 @@ import com.isiteki.app.domain.rules.taskDayCount
 import com.isiteki.app.domain.rules.taskDoneLine
 import com.isiteki.app.domain.rules.taskTitleInput
 import com.isiteki.app.domain.time.DateProvider
+import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.ui.components.SystemNoticeUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +27,11 @@ import kotlinx.datetime.LocalTime
  * TAREAS (D-041): capturar en el inbox, clarificar (día y hora) y completar. No contiene reglas:
  * valida y escribe el repositorio con `TaskRules`.
  */
-class TasksViewModel(private val dates: DateProvider, private val tasks: TaskRepository) : ViewModel() {
+class TasksViewModel(
+    private val dates: DateProvider,
+    private val tasks: TaskRepository,
+    private val doneCue: TaskDoneCue,
+) : ViewModel() {
     private val transient = MutableStateFlow(TasksTransient())
     private var noticeId = 0L
 
@@ -60,6 +65,7 @@ class TasksViewModel(private val dates: DateProvider, private val tasks: TaskRep
         when (val result = tasks.setDone(id, done)) {
             is TaskResult.Ok -> if (done) {
                 transient.update { it.copy(doneTick = it.doneTick + 1) }
+                doneCue.play()
                 notice(taskDoneLine(taskDayCount(tasks.observeTasks().first(), dates.currentDate())))
             }
             is TaskResult.Unchanged -> Unit

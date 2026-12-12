@@ -1,9 +1,13 @@
 package com.isiteki.app.feature.tasks
 
 import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.domain.rules.CelebrationSound
 import com.isiteki.app.domain.rules.TaskError
+import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.FakeSettings
+import com.isiteki.app.testing.FakeSoundPlayer
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +33,8 @@ class TasksViewModelTest {
     private val db = FakeDatabase()
     private val dates = FakeDateProvider(dec(10))
     private val repos = db.repositories(dates)
+    private val settings = FakeSettings()
+    private val sounds = FakeSoundPlayer()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -38,7 +44,7 @@ class TasksViewModelTest {
 
     private suspend fun TestScope.viewModel(): TasksViewModel {
         repos.profile.completeOnboarding(onboardingInput())
-        val vm = TasksViewModel(dates, repos.task)
+        val vm = TasksViewModel(dates, repos.task, TaskDoneCue(settings, sounds))
         backgroundScope.launch(dispatcher) { vm.state.collect {} }
         advanceUntilIdle()
         return vm
@@ -168,8 +174,9 @@ class TasksViewModelTest {
         advanceUntilIdle()
         assertThat(vm.state.value.doneToday).isEmpty()
         assertThat(vm.state.value.notice).isNull()
-        // Desmarcar no vibra.
+        // Desmarcar no vibra ni suena: solo sonó la marca de antes.
         assertThat(vm.state.value.doneTick).isEqualTo(1)
+        assertThat(sounds.played).containsExactly(CelebrationSound.MARK)
     }
 
     @Test
