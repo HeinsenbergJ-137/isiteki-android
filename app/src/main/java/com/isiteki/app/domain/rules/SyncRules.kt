@@ -29,6 +29,9 @@ fun mergeRemote(local: LocalSyncState?, remote: RemoteTask): MergeDecision = whe
     else -> MergeDecision.APPLY
 }
 
+/** `updated_at` de una escritura local: el reloj, pero siempre posterior a la versión [previous] que cambia. */
+fun nextTaskVersion(now: Long, previous: Long): Long = maxOf(now, previous + 1)
+
 /** Revisión desde la que seguir bajando: la mayor de [rows], o [since] si no trajo ninguna. */
 fun nextCursor(since: Long, rows: List<RemoteTask>): Long = maxOf(since, rows.maxOfOrNull { it.revision ?: since } ?: since)
 

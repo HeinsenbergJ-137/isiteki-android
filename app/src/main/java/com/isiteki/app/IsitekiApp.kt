@@ -18,6 +18,9 @@ class IsitekiApp : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** Si [candidate] es el contenedor del modo activo (D-019). */
+    fun isActive(candidate: AppContainer): Boolean = ::container.isInitialized && container === candidate
+
     /** Vigilancia de los avisos (D-029) del contenedor activo; la del otro modo se cancela al cambiar. */
     private var reminders: Job? = null
 

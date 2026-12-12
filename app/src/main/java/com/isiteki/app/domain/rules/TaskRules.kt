@@ -15,6 +15,13 @@ import kotlinx.datetime.plus
 /** Máximo de grafemas del título de una tarea. */
 const val TASK_TITLE_MAX = 80
 
+/**
+ * Tope de la nube (`char_length` de la tabla `tasks`, en puntos de código, D-044): un título de 80
+ * grafemas muy compuestos (familias de emojis con tono de piel) puede pasarlo. Se comprueba aquí para
+ * que el móvil nunca guarde una tarea que la nube no admite.
+ */
+const val TASK_TITLE_STORED_MAX = 640
+
 /** Máximo de tareas abiertas por perfil: un tope de cordura (también para lo que cree un asistente). */
 const val TASKS_OPEN_MAX = 200
 
@@ -79,7 +86,11 @@ fun validateTask(
 ): Set<TaskError> = buildSet {
     val line = normalizeLine(title)
     if (line == null) add(TaskError.EMPTY_TITLE)
-    if (line != null && takeGraphemes(line, TASK_TITLE_MAX).length < line.length) add(TaskError.TITLE_TOO_LONG)
+    if (line != null &&
+        (takeGraphemes(line, TASK_TITLE_MAX).length < line.length || line.codePointCount(0, line.length) > TASK_TITLE_STORED_MAX)
+    ) {
+        add(TaskError.TITLE_TOO_LONG)
+    }
     if (dueDate != null && dueDate < today && dueDate != previousDate) add(TaskError.PAST_DATE)
     if (dueDate == null && dueTime != null) add(TaskError.TIME_WITHOUT_DATE)
     if (otherOpen != null && otherOpen >= TASKS_OPEN_MAX) add(TaskError.TOO_MANY)

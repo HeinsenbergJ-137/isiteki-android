@@ -10,6 +10,7 @@ import com.isiteki.app.domain.repository.TaskRepository
 import com.isiteki.app.domain.repository.TaskResult
 import com.isiteki.app.domain.repository.TaskSchedule
 import com.isiteki.app.domain.rules.canReopen
+import com.isiteki.app.domain.rules.nextTaskVersion
 import com.isiteki.app.domain.rules.normalizeLine
 import com.isiteki.app.domain.rules.randomId
 import com.isiteki.app.domain.rules.taskAlarm
@@ -131,16 +132,23 @@ class RoomTaskRepository(
             is Found.Row -> found.row
             is Found.Missing -> return@inTransaction found.result
         }
-        val deleted = row.copy(sync = row.sync.touched(dates.nowMillis(), deleted = true))
+        val deleted = row.copy(sync = row.sync.touched(nextVersion(row), deleted = true))
         taskDao.upsert(deleted)
         TaskResult.Ok(deleted.toDomain())
     }
 
     private suspend fun write(row: TaskEntity): TaskResult {
-        val touched = row.copy(sync = row.sync.touched(dates.nowMillis()))
+        val touched = row.copy(sync = row.sync.touched(nextVersion(row)))
         taskDao.upsert(touched)
         return TaskResult.Ok(touched.toDomain())
     }
+
+    /**
+     * `updated_at` de una escritura: nunca menor ni igual que el de la versión que se cambia, aunque el
+     * reloj vaya atrás o llegara de un móvil adelantado. Así la nube no la rechaza por «más antigua» y
+     * dos escrituras seguidas nunca se confunden al marcarlas subidas.
+     */
+    private fun nextVersion(row: TaskEntity): Long = nextTaskVersion(dates.nowMillis(), row.sync.updatedAt)
 
     private fun TaskEntity.schedule() = TaskSchedule(dueDate, dueTime)
 

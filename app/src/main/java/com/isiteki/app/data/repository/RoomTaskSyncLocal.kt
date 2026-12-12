@@ -41,13 +41,28 @@ class RoomTaskSyncLocal(
 
     override suspend fun markSynced(pushed: List<RemoteTask>, accepted: List<RemoteTask>) = tx.inTransaction {
         val revisions = accepted.associate { it.id to it.revision }
-        pushed.forEach { sent ->
-            val row = taskDao.getAny(sent.id) ?: return@forEach
-            // Cambió otra vez mientras subía: sigue pendiente y se subirá en la próxima.
-            if (row.sync.updatedAt != sent.updatedAtMillis || row.sync.isDeleted != sent.isDeleted) return@forEach
-            val revision = revisions[sent.id] ?: row.sync.serverRevision
-            taskDao.upsert(row.copy(sync = row.sync.copy(syncStatus = SyncStatus.SYNCED, serverRevision = revision)))
+        // Solo las aceptadas: una rechazada sigue pendiente hasta conciliarla con la de la nube.
+        pushed.filter { it.id in revisions }.forEach { sent ->
+            val row = unchangedSince(sent) ?: return@forEach
+            taskDao.upsert(row.copy(sync = row.sync.copy(syncStatus = SyncStatus.SYNCED, serverRevision = revisions[sent.id])))
         }
+    }
+
+    override suspend fun resolveRejected(sent: List<RemoteTask>, remote: List<RemoteTask>) = tx.inTransaction {
+        val profile = profileDao.get() ?: return@inTransaction
+        val byId = remote.associateBy { it.id }
+        sent.forEach { mine ->
+            val theirs = byId[mine.id] ?: return@forEach
+            val row = unchangedSince(mine) ?: return@forEach
+            if (row.profileId != profile.id) return@forEach
+            taskDao.upsert(theirs.toEntity(profile.id))
+        }
+    }
+
+    /** La fila de [sent] si no cambió desde que se leyó para subirla; si cambió, se subirá en la próxima. */
+    private suspend fun unchangedSince(sent: RemoteTask): TaskEntity? {
+        val row = taskDao.getAny(sent.id) ?: return null
+        return row.takeIf { it.sync.updatedAt == sent.updatedAtMillis && it.sync.isDeleted == sent.isDeleted }
     }
 
     override suspend fun applyRemote(rows: List<RemoteTask>) = tx.inTransaction {

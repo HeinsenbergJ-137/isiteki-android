@@ -12,6 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -66,8 +69,12 @@ fun TasksScreen(modifier: Modifier = Modifier, viewModel: TasksViewModel = viewM
         onCloseSheet = viewModel::closeSheet,
     )
     // Vibración corta cuando la tarea queda completada de verdad (no al tocar ni al desmarcar).
+    // Vibra solo por una tarea completada ahora: al volver a la pantalla o girar el móvil, el contador
+    // ya visto no vuelve a vibrar.
+    var seenTick by rememberSaveable { mutableIntStateOf(state.doneTick) }
     LaunchedEffect(state.doneTick) {
-        if (state.doneTick > 0) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        if (state.doneTick > seenTick) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        seenTick = state.doneTick
     }
     Box(modifier.fillMaxSize()) {
         TasksContent(state, actions)

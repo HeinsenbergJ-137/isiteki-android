@@ -84,6 +84,9 @@ internal data class SheetDraft(
     val alarm: Boolean,
     /** Día y hora de la tarea al abrir la hoja: al guardar se comparan con la fila (`TaskSchedule`). */
     val seen: TaskSchedule,
+    /** Título y alarma al abrir la hoja: si no se tocan, se guarda lo que tenga la fila al guardar. */
+    val seenTitle: String = title,
+    val seenAlarm: Boolean = alarm,
     val errors: Set<TaskError> = emptySet(),
     val confirmDelete: Boolean = false,
 )

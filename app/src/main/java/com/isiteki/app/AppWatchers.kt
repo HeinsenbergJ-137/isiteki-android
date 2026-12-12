@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 // Vigilantes del modo activo: trabajos que viven en `appScope` y que `IsitekiApp` arranca para el
@@ -55,13 +56,16 @@ fun AppContainer.startMilestones(): Job = appScope.launch {
  * Sincroniza las tareas con la nube (D-044) al entrar y cada vez que cambian, con una pausa de 2 s
  * para juntar escrituras seguidas, y programa la sincronización de fondo mientras hay sesión. Solo
  * con los datos reales y si la compilación tiene proyecto de Supabase.
+ *
+ * Una pasada nunca se cancela a medias por un cambio nuevo (sus propias escrituras cambian la tabla):
+ * los cambios que llegan mientras sincroniza se juntan en una sola pasada después (`conflate`).
  */
 fun AppContainer.startSync(): Job = appScope.launch {
     if (mode != DataMode.REAL || !accountRepository.isConfigured) return@launch
-    combine(accountRepository.observe(), taskRepository.observeTasks()) { account, _ -> account }.collectLatest { account ->
+    combine(accountRepository.observe(), taskRepository.observeTasks()) { account, _ -> account }.conflate().collect { account ->
         if (account == null) {
             syncAlarm.cancel()
-            return@collectLatest
+            return@collect
         }
         syncAlarm.schedule()
         delay(SYNC_DEBOUNCE_MS)

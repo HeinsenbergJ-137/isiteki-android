@@ -26,7 +26,8 @@ class SyncTasksTest {
         val db = FakeDatabase()
         val dates = FakeDateProvider(dec(10))
         val repos = db.repositories(dates)
-        val sync = SyncTasks(account, RoomTaskSyncLocal(db.profileDao, db.taskDao, db.tx, dates), cloud.store, dates, enabled)
+        val sync = SyncTasks(account, RoomTaskSyncLocal(db.profileDao, db.taskDao, db.tx, dates), cloud.store, dates) { enabled && active }
+        var active = true
 
         suspend fun setUp() = apply {
             assertThat(repos.profile.completeOnboarding(onboardingInput())).isInstanceOf(SetupResult.Ok::class.java)
@@ -146,6 +147,84 @@ class SyncTasksTest {
         a.repos.task.update(task.id, "Leer más", null, null)
         local.markSynced(sent, sent.map { it.copy(revision = 1) })
         assertThat(a.db.tasks.value.getValue(task.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+    }
+
+    @Test
+    fun `si se cambia de cuenta a mitad de la pasada no se escribe nada de la anterior`() = runTest {
+        val a = Phone().setUp()
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        cloud.write("u1", remote("t-u1", "De la cuenta 1"))
+        a.repos.task.add("Hecha en el móvil", null, null)
+        cloud.beforePull = { a.account.switchTo("u2") }
+        assertThat(a.sync.run()).isEqualTo(SyncResult.NOT_SIGNED_IN)
+        cloud.beforePull = {}
+        // Lo subido fue con la sesión de u1, entera: nada cruzó a u2.
+        assertThat(cloud.all("u1").map { it.title }).contains("Hecha en el móvil")
+        assertThat(cloud.all("u2")).isEmpty()
+        // Lo que bajó para u1 después del cambio no se aplicó y el cursor no avanzó.
+        assertThat(a.tasks().map { it.title }).doesNotContain("De la cuenta 1")
+        assertThat(a.account.cursor).isEqualTo(0)
+    }
+
+    @Test
+    fun `pasar al modo prueba a mitad de la pasada corta la escritura`() = runTest {
+        val a = Phone().setUp()
+        cloud.write("u1", remote("t-u1", "De la nube"))
+        cloud.beforePull = { a.active = false }
+        assertThat(a.sync.run()).isEqualTo(SyncResult.DISABLED)
+        cloud.beforePull = {}
+        assertThat(a.tasks()).isEmpty()
+        assertThat(a.account.cursor).isEqualTo(0)
+    }
+
+    @Test
+    fun `una rechazada sigue pendiente si se cae la red y se concilia en la siguiente`() = runTest {
+        val a = Phone().setUp()
+        val b = Phone().setUp()
+        val task = (a.repos.task.add("Pagar el gas", null, null) as TaskResult.Ok).task
+        a.sync.run()
+        b.sync.run()
+        b.tick(5_000)
+        b.repos.task.update(task.id, "Pagar el gas (B)", null, null)
+        b.sync.run()
+        // A edita con el reloj por detrás de B: la nube lo rechaza y la red cae antes de bajarla.
+        a.tick(1_000)
+        a.repos.task.update(task.id, "Pagar el gas (A)", null, null)
+        cloud.fetchOffline = true
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OFFLINE)
+        assertThat(a.db.tasks.value.getValue(task.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        cloud.fetchOffline = false
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(a.tasks().single().title).isEqualTo("Pagar el gas (B)")
+        assertThat(a.db.tasks.value.getValue(task.id).sync.syncStatus).isEqualTo(SyncStatus.SYNCED)
+    }
+
+    @Test
+    fun `una fila que la nube no admite no frena a las demas ni la bajada`() = runTest {
+        val a = Phone().setUp()
+        val bad = (a.repos.task.add("No cabe", null, null) as TaskResult.Ok).task
+        a.repos.task.add("Normal", null, null)
+        cloud.refused += bad.id
+        cloud.write("u1", remote("t-nube", "Desde el asistente"))
+        assertThat(a.sync.run()).isEqualTo(SyncResult.FAILED)
+        assertThat(cloud.all("u1").map { it.title }).containsExactly("Normal", "Desde el asistente")
+        assertThat(a.tasks().map { it.title }).contains("Desde el asistente")
+        assertThat(a.db.tasks.value.getValue(bad.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        // Un fallo pasajero del lote entero tampoco pierde nada.
+        cloud.refused.clear()
+        cloud.failNextBatches = 1
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(cloud.all("u1").map { it.title }).contains("No cabe")
+    }
+
+    @Test
+    fun `con el reloj atrasado una tarea que vino adelantada se puede completar`() = runTest {
+        val a = Phone().setUp()
+        cloud.write("u1", remote("t-futura", "De un móvil adelantado").copy(updatedAtMillis = 9_000_000_000))
+        a.sync.run()
+        assertThat(a.repos.task.setDone("t-futura", true)).isInstanceOf(TaskResult.Ok::class.java)
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(cloud.all("u1").single().completedOn).isEqualTo(dec(10))
     }
 
     private fun remote(id: String, title: String) = RemoteTask(

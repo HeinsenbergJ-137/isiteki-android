@@ -57,7 +57,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
   - La URL y la clave publicable van en `supabase.properties` (raíz, se puede subir al repo: son públicas, la seguridad es RLS). Sin ese archivo, la app funciona igual y CUENTA no sale.
 - **Pasos para activarlo** (cuando Jesús apruebe crear el proyecto): crear el proyecto `isiteki`; aplicar la migración; ejecutar `supabase/tests/rls_tasks_test.sql` (debe terminar en `RLS OK`); en Auth > Email, que la plantilla «Magic Link» incluya `{{ .Token }}` (el código); escribir `supabase.properties`; compilar.
 - **Alternativas descartadas**: sincronizar ya todas las tablas (mucho más trabajo y riesgo; el MCP solo necesita tareas); contraseña (más fricción); enlace mágico (necesita enlaces profundos); `supabase-kt` (dependencias pesadas para cuatro llamadas).
-- **Revisado por**: Claude (Opus 5.5) + Codex: `docs/audit/codex-fase11-review.md`.
+- **Revisado por**: Claude (Opus 5.5) + Codex: la revisión de la Fase 11 no llegó a guardarse; la hizo la auditoría de la pila, `docs/audit/codex-pila-review.md`, con sus correcciones.
 
 ### D-043 · APK firmado para el segundo usuario
 
@@ -67,7 +67,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 - **Decisión**:
   - `assembleRelease` firma con una clave propia (RSA 4096, válida 10.000 días) si existe `keystore.properties` en la raíz (fuera de Git, como `*.jks`). La clave y sus datos viven en `%USERPROFILE%\.isiteki\` de la máquina de Jesús: **hay que copiar esa carpeta a un sitio seguro**. Sin esa clave no se puede actualizar la app instalada con ella: habría que desinstalar y se perderían los datos.
   - `versionCode` sube con cada APK que se reparte (Android no instala encima una versión igual o menor): `10` / `0.10.0` en la Fase 10.
-  - La compilación debug y la de release comparten `applicationId` pero no firma: **no se instala una encima de la otra** sin desinstalar. El segundo usuario instala la de release. Jesús sigue con la debug (y su DEPURACIÓN) hasta que la Fase 11 (Cuentas) le deje subir sus datos y bajarlos en la de release.
+  - La compilación debug y la de release comparten `applicationId` pero no firma: **no se instala una encima de la otra** sin desinstalar. El segundo usuario instala la de release en un móvil limpio. Jesús sigue con la debug (y su DEPURACIÓN). **Corrección (2026-12-12, auditoría de la pila, hallazgo 11)**: la Fase 11 solo sincroniza tareas, así que pasar de debug a release (desinstalar) borraría hábitos, registros, revisiones, horas e hitos. No se cambia de firma en un móvil con progreso hasta tener una exportación y restauración completas y verificadas (pendiente, O-014).
 - **Alternativas descartadas**: firmar la release con la clave debug de la máquina (su contraseña es pública y cambia si se reinstala el SDK); cambiar el `applicationId` de la debug (la debug ya instalada no se actualizaría y también perdería sus datos).
 - **Revisado por**: Claude (Opus 5.5).
 

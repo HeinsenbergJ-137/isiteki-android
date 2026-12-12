@@ -42,6 +42,11 @@ class TaskRulesTest {
         assertThat(validateTask("   ", null, null, today)).containsExactly(TaskError.EMPTY_TITLE)
         assertThat(validateTask("  ${"a".repeat(80)}  ", null, null, today)).isEmpty()
         assertThat(validateTask("a".repeat(81), null, null, today)).containsExactly(TaskError.TITLE_TOO_LONG)
+        // 80 grafemas que pasan de 640 puntos de código no caben en la nube (O-010): familia con tonos de piel.
+        val family = "\uD83D\uDC68\uD83C\uDFFB\u200D\uD83D\uDC69\uD83C\uDFFD\u200D\uD83D\uDC67\uD83C\uDFFF\u200D\uD83D\uDC66\uD83C\uDFFE"
+        assertThat(family.codePointCount(0, family.length) * 80).isGreaterThan(TASK_TITLE_STORED_MAX)
+        assertThat(validateTask(family.repeat(80), null, null, today)).containsExactly(TaskError.TITLE_TOO_LONG)
+        assertThat(validateTask(family.repeat(10), null, null, today)).isEmpty()
         assertThat(validateTask("📌".repeat(80), null, null, today)).isEmpty()
         assertThat(taskTitleInput("a".repeat(100))).hasLength(80)
         assertThat(taskTitleInput("uno\ndos")).isEqualTo("uno dos")

@@ -76,3 +76,33 @@ Estados: ABIERTA · RESUELTA · DESCARTADA. Al cerrar una, se deja con su estado
 - **Estado**: ABIERTA (2026-12-12, Fase 12)
 - **Qué pasa**: `mcp_tokens_test.sql` prueba el enlace en la base, pero falta una prueba de punta a punta con dos cuentas contra la función desplegada: las cinco herramientas, rotación, anulación y que una cuenta no toca las tareas de la otra; y la secuencia `initialize` → `tools/list` → `tools/call` de Claude (Codex, Fase 12, hallazgo 11). Tampoco se han ejecutado aún los tests de `rules.ts` en Deno (Codex los pasó en Node).
 - **Cómo se cierra**: al desplegar, un script con dos enlaces de prueba que recorra las herramientas, y `deno test supabase/functions/mcp/rules_test.ts`.
+
+### O-012 · Correo del código y recorrido del segundo usuario
+
+- **Estado**: ABIERTA (2026-12-12, auditoría de la pila, hallazgo 4)
+- **Qué pasa**: el correo que trae Supabase por defecto solo entrega a miembros del equipo del proyecto y con un límite muy bajo por hora: el segundo usuario puede no recibir el código. Además, nada de la Fase 11 ni de la 12 se ha probado contra un proyecto real.
+- **Cómo se cierra**: configurar SMTP propio en Auth (y la plantilla con `{{ .Token }}`), y probar con el APK firmado y dos cuentas: acceso, aislamiento RLS, las cinco herramientas MCP, rotación y anulación del enlace, y una alarma creada desde el asistente.
+
+### O-013 · Entrega puntual de lo que crea el asistente
+
+- **Estado**: ABIERTA (2026-12-12, auditoría de la pila, hallazgo 10; también Fase 12, hallazgo 12)
+- **Qué pasa**: la sincronización de fondo es una alarma inexacta cada hora que Android puede retrasar en Doze, y el receptor hace la red dentro de `goAsync()`. Una tarea con hora creada por el asistente puede llegar al móvil después de su hora. El servidor ya avisa al asistente de que pida abrir Isiteki si falta menos de una hora.
+- **Cómo se cierra**: pasar la bajada de fondo a WorkManager (con red y reintentos) y, si se quiere puntualidad con la app cerrada, una señal de entrega (notificación push) probada con la pantalla apagada y el ahorro de batería.
+
+### O-014 · Exportar y restaurar todos los datos antes de cambiar de firma
+
+- **Estado**: ABIERTA (2026-12-12, auditoría de la pila, hallazgo 11)
+- **Qué pasa**: pasar un móvil de la compilación debug a la release obliga a desinstalar, y la Fase 11 solo sincroniza tareas: se perderían hábitos, registros, revisiones, horas e hitos (D-043 corregida).
+- **Cómo se cierra**: una exportación y restauración completas y verificadas (o sincronizar todas las tablas) antes de pasar el móvil de Jesús a release.
+
+### O-015 · Sincronización: lo que falta de la auditoría de la pila
+
+- **Estado**: ABIERTA (2026-12-12, auditoría de la pila, hallazgos 5, 9, 14, 15, 16 y 17)
+- **Qué pasa**:
+  - 5: la pasada ya no se cancela a sí misma y guarda el cursor por página, pero falta la prueba con Room real, 501 filas y el observador activo.
+  - 9: el secreto del asistente va en la URL (`?key=`); los conectores personalizados de Claude no admiten cabeceras propias. Riesgo aceptado en D-045 con 2 usuarios; comprobar qué guardan los registros de Supabase con un enlace desechable.
+  - 14: «Reiniciar mis datos» (solo debug) conserva la sesión y el cursor: el perfil nuevo se ligaría a la cuenta con el cursor avanzado y no bajaría las tareas antiguas.
+  - 15: las sincronizaciones automáticas no actualizan la línea de Ajustes, y 429 y 5xx se muestran igual.
+  - 16: el tope de 200 abiertas se puede pasar entre el móvil y el asistente (ver O-009).
+  - 17: sin el permiso de alarmas exactas, una alarma fuerte puede sonar hasta 5 minutos en vez de 3.
+- **Cómo se cierra**: cada punto con su test; el 14 y el 16 antes de desplegar si se quiere el tope en la nube.

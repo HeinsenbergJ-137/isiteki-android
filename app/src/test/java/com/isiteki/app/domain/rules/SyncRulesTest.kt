@@ -39,4 +39,13 @@ class SyncRulesTest {
         assertThat(isValidOtp("12345")).isFalse()
         assertThat(isValidOtp("123456")).isTrue()
     }
+
+    @Test
+    fun `la version local nunca va hacia atras`() {
+        assertThat(nextTaskVersion(now = 500, previous = 100)).isEqualTo(500)
+        // Reloj atrasado o tarea que vino de un móvil adelantado: una más que la anterior.
+        assertThat(nextTaskVersion(now = 100, previous = 9_000)).isEqualTo(9_001)
+        // Dos escrituras en el mismo milisegundo no se confunden.
+        assertThat(nextTaskVersion(now = 100, previous = 100)).isEqualTo(101)
+    }
 }

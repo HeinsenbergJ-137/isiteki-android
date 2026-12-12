@@ -101,7 +101,14 @@ class TasksViewModel(
     fun save() {
         val draft = transient.value.sheet ?: return
         write {
-            when (val result = tasks.update(draft.id, draft.title, draft.date, draft.time, draft.seen, draft.alarm)) {
+            // Lo que no se tocó en la hoja no pisa lo que cambió entretanto (el asistente, el otro móvil).
+            val title = if (draft.title == draft.seenTitle) {
+                tasks.observeTasks().first().firstOrNull { it.id == draft.id }?.title ?: draft.title
+            } else {
+                draft.title
+            }
+            val alarm = draft.alarm.takeIf { it != draft.seenAlarm }
+            when (val result = tasks.update(draft.id, title, draft.date, draft.time, draft.seen, alarm)) {
                 is TaskResult.Ok, is TaskResult.Unchanged -> closeSheet()
                 is TaskResult.Invalid -> sheet { it.copy(errors = result.errors) }
                 // Se movió desde el aviso mientras la hoja estaba abierta: se cierra sin pisar ese cambio.

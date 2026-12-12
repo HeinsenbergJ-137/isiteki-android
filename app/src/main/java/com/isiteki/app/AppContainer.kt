@@ -252,14 +252,17 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
         SupabaseAccount(appContext, SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY), dateProvider)
     }
 
-    /** Sincronización de tareas (D-044). En el modo prueba (D-019) no hace nada. */
+    /**
+     * Sincronización de tareas (D-044). Solo trabaja mientras este contenedor es el del modo activo y
+     * es el de los datos reales: al pasar al modo prueba (D-019), una pasada en vuelo deja de escribir.
+     */
     val syncTasks: SyncTasks by lazy {
         SyncTasks(
             accountRepository,
             RoomTaskSyncLocal(database.profileDao(), database.taskDao(), tx, dateProvider),
             SupabaseTaskStore(SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)),
             dateProvider,
-            enabled = mode == DataMode.REAL,
+            active = { mode == DataMode.REAL && (appContext as? IsitekiApp)?.isActive(this) == true },
         )
     }
 

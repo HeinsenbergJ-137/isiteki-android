@@ -5,6 +5,8 @@
     <!-- Avisos (D-029): notificaciones, alarmas puntuales (Android 12+; no USE_EXACT_ALARM, que es para
          apps de reloj o calendario) y reprogramar tras reiniciar el móvil. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Cuentas, sincronización y enlace del asistente (D-044, D-045): Supabase por HTTPS. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Vibración de 3 pulsos de la celebración grande (D-034). -->

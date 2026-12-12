@@ -7,6 +7,22 @@ import kotlinx.coroutines.flow.Flow
 // Contratos de la cuenta y la sincronización (D-044, Fase 11). La implementación con Supabase vive en
 // `data/remote`; qué gana en un conflicto lo decide `SyncRules`, y quién sincroniza, `SyncTasks`.
 
+/**
+ * La sesión para una operación con la nube: usuario y token leídos juntos, y la [generation] de la
+ * sesión en ese momento. Salir, entrar con otra cuenta o perder la sesión cambia la generación: lo
+ * que empezó antes ya no escribe nada (`isCurrent`).
+ */
+data class Session(val userId: String, val token: String, val generation: Long)
+
+/** Si hay sesión para trabajar con la nube, o por qué no. */
+sealed interface SessionResult {
+    data class Ok(val session: Session) : SessionResult
+
+    data object SignedOut : SessionResult
+
+    data object Offline : SessionResult
+}
+
 /** Resultado de entrar con el código del correo. */
 enum class AccountResult { OK, CODE_SENT, INVALID_EMAIL, INVALID_CODE, OFFLINE, NOT_CONFIGURED, FAILED }
 
@@ -29,6 +45,15 @@ interface AccountRepository {
 
     /** Token de acceso vigente (lo renueva si caducó); `null` sin sesión o sin conexión. */
     suspend fun accessToken(): String?
+
+    /** Usuario, token y generación del mismo instante (renueva el token si caducó). */
+    suspend fun session(): SessionResult
+
+    /** Si [generation] sigue siendo la sesión actual: nadie salió ni entró con otra cuenta desde entonces. */
+    fun isCurrent(generation: Long): Boolean
+
+    /** La nube rechazó el token (401) antes de su caducidad: la próxima vez se renueva. */
+    fun tokenRejected()
 
     /** Revisión de la nube hasta la que ya se bajó todo. */
     suspend fun syncCursor(): Long
@@ -73,8 +98,17 @@ interface TaskSyncLocal {
     /** Tareas con cambios sin subir, borradas incluidas. */
     suspend fun pending(): List<RemoteTask>
 
-    /** Marca subidas las [pushed] que no cambiaron desde que se leyeron, con la revisión de [accepted]. */
+    /**
+     * Marca subidas las [accepted] que no cambiaron desde que se leyeron en [pushed], con su revisión.
+     * Las rechazadas siguen pendientes hasta `resolveRejected`: si no, se perderían con una caída de red.
+     */
     suspend fun markSynced(pushed: List<RemoteTask>, accepted: List<RemoteTask>)
+
+    /**
+     * Las [sent] que la nube rechazó, con su versión de allí ([remote]): cada una que no cambió desde
+     * que se envió pasa a ser la de la nube, ya subida. Las que no vinieron siguen pendientes.
+     */
+    suspend fun resolveRejected(sent: List<RemoteTask>, remote: List<RemoteTask>)
 
     /** Aplica lo que llega de la nube con `mergeRemote`, en una transacción. */
     suspend fun applyRemote(rows: List<RemoteTask>)

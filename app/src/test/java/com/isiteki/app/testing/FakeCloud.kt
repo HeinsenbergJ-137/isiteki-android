@@ -6,6 +6,8 @@ import com.isiteki.app.domain.repository.AccountRepository
 import com.isiteki.app.domain.repository.AccountResult
 import com.isiteki.app.domain.repository.Remote
 import com.isiteki.app.domain.repository.RemoteTaskStore
+import com.isiteki.app.domain.repository.Session
+import com.isiteki.app.domain.repository.SessionResult
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 
@@ -20,6 +22,18 @@ class FakeCloud {
     private val rows = mutableMapOf<String, Row>()
     private var revision = 0L
     var offline = false
+
+    /** Cuántos lotes de [push] más falla la nube con un error de servidor (el lote entero). */
+    var failNextBatches = 0
+
+    /** Si `fetch` falla por red (la caída entre subir y bajar las rechazadas). */
+    var fetchOffline = false
+
+    /** Ids que la nube no admite nunca (como un título que no cabe en la tabla). */
+    val refused = mutableSetOf<String>()
+
+    /** Se llama antes de cada `pull`: para cambiar de cuenta o de modo a mitad de una pasada. */
+    var beforePull: () -> Unit = {}
 
     fun all(owner: String): List<RemoteTask> = rows.values.filter { it.owner == owner }.map { it.task }
 
@@ -42,16 +56,23 @@ class FakeCloud {
     val store = object : RemoteTaskStore {
         override suspend fun push(token: String, rows: List<RemoteTask>): Remote<List<RemoteTask>> {
             if (offline) return Remote.Offline
+            if (failNextBatches > 0) {
+                failNextBatches--
+                return Remote.Failed("HTTP 500")
+            }
+            // Como PostgREST: una fila que no cabe tumba el lote entero.
+            if (rows.any { it.id in refused }) return Remote.Failed("HTTP 400")
             return runCatching { rows.mapNotNull { upsert(token, it) } }.fold({ Remote.Ok(it) }, { Remote.Failed(it.message.orEmpty()) })
         }
 
         override suspend fun pull(token: String, since: Long, limit: Int): Remote<List<RemoteTask>> {
             if (offline) return Remote.Offline
+            beforePull()
             return Remote.Ok(all(token).filter { (it.revision ?: 0) > since }.sortedBy { it.revision }.take(limit))
         }
 
         override suspend fun fetch(token: String, ids: List<String>): Remote<List<RemoteTask>> {
-            if (offline) return Remote.Offline
+            if (offline || fetchOffline) return Remote.Offline
             return Remote.Ok(all(token).filter { it.id in ids })
         }
     }
@@ -71,12 +92,33 @@ class FakeAccount(user: String? = "u1", override val isConfigured: Boolean = tru
 
     override suspend fun verify(email: String, code: String) = AccountResult.OK
 
+    var generation = 0L
+    var rejectedTokens = 0
+
     override suspend fun signOut() {
+        generation++
         account.value = null
         cursor = 0
     }
 
+    /** Entra con otra cuenta, como `verify`: nueva generación. */
+    fun switchTo(user: String) {
+        generation++
+        account.value = Account(user, "$user@isiteki.test")
+    }
+
     override suspend fun accessToken(): String? = account.value?.userId
+
+    override suspend fun session(): SessionResult {
+        val user = account.value ?: return SessionResult.SignedOut
+        return SessionResult.Ok(Session(user.userId, user.userId, generation))
+    }
+
+    override fun isCurrent(generation: Long): Boolean = this.generation == generation && account.value != null
+
+    override fun tokenRejected() {
+        rejectedTokens++
+    }
 
     override suspend fun syncCursor(): Long = cursor
 

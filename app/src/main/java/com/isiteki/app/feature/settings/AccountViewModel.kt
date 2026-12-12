@@ -61,6 +61,8 @@ private data class AccountTransient(
     val confirmSignOut: Boolean = false,
     val problem: String? = null,
     val assistantUrl: String? = null,
+    /** Cuenta que creó [assistantUrl]: con otra cuenta no se muestra. */
+    val assistantFor: String? = null,
     val assistantLine: String? = null,
     val confirmCreate: Boolean = false,
     val confirmRevoke: Boolean = false,
@@ -78,6 +80,9 @@ class AccountViewModel(
     /** Sube al salir: la respuesta de una llamada de una sesión anterior se descarta. */
     private var session = 0
 
+    /** Sube al cancelar el acceso: la respuesta de un envío o un código ya cancelados se descarta. */
+    private var attempt = 0
+
     val state: StateFlow<AccountUi> = combine(account.observe(), account.observeLastSync(), transient) { current, last, t ->
         AccountUi(
             available = account.isConfigured,
@@ -90,8 +95,8 @@ class AccountViewModel(
             error = t.error,
             busy = t.busy,
             confirmSignOut = t.confirmSignOut,
-            // El secreto solo se ve con la sesión abierta.
-            assistantUrl = t.assistantUrl.takeIf { current != null },
+            // El secreto solo se ve con la sesión abierta de la cuenta que lo creó.
+            assistantUrl = t.assistantUrl.takeIf { current != null && current.userId == t.assistantFor },
             assistantLine = t.assistantLine,
             confirmCreate = t.confirmCreate,
             confirmRevoke = t.confirmRevoke,
@@ -100,7 +105,10 @@ class AccountViewModel(
 
     fun open() = transient.update { it.copy(step = AccountStep.EMAIL, error = null, code = "") }
 
-    fun close() = transient.update { it.copy(step = null, error = null, busy = false) }
+    fun close() {
+        attempt++
+        transient.update { it.copy(step = null, error = null, busy = false) }
+    }
 
     fun setEmail(text: String) = transient.update { it.copy(email = emailInput(text), error = null) }
 
@@ -110,8 +118,11 @@ class AccountViewModel(
     fun sendCode() {
         val email = transient.value.email
         if (!isValidEmail(email)) return transient.update { it.copy(error = "Revisa el correo.") }
+        val started = attempt
         busy {
-            when (val result = account.sendCode(email)) {
+            val result = account.sendCode(email)
+            if (started != attempt) return@busy
+            when (result) {
                 AccountResult.CODE_SENT -> transient.update { it.copy(step = AccountStep.CODE, code = "") }
                 else -> transient.update { it.copy(error = accountErrorText(result)) }
             }
@@ -122,8 +133,12 @@ class AccountViewModel(
     fun verify() {
         val t = transient.value
         if (!isValidOtp(t.code)) return transient.update { it.copy(error = "El código son 6 cifras o más.") }
+        val started = attempt
         busy {
-            when (val result = account.verify(t.email, t.code)) {
+            val result = account.verify(t.email, t.code)
+            // Cancelado mientras se comprobaba: si entró, la sesión queda (se ve en CUENTA), sin diálogo.
+            if (started != attempt) return@busy
+            when (result) {
                 AccountResult.OK -> {
                     transient.update { it.copy(step = null, code = "") }
                     syncNow()
@@ -158,11 +173,14 @@ class AccountViewModel(
             }
         }
         val started = session
+        val owner = account.current()?.userId ?: return
         busy {
             val r = repo.create(zone().id)
-            if (started != session) return@busy
+            if (started != session || account.current()?.userId != owner) return@busy
             when (r) {
-                is Remote.Ok -> transient.update { it.copy(assistantUrl = r.value, assistantLine = null, confirmCreate = false) }
+                is Remote.Ok -> transient.update {
+                    it.copy(assistantUrl = r.value, assistantFor = owner, assistantLine = null, confirmCreate = false)
+                }
                 else -> transient.update { it.copy(assistantLine = remoteProblemText(r), confirmCreate = false) }
             }
         }
@@ -170,7 +188,7 @@ class AccountViewModel(
 
     /** `COPIAR`: el enlace sale de la pantalla en cuanto se copia. */
     fun assistantLinkCopied() = transient.update {
-        it.copy(assistantUrl = null, assistantLine = "Copiado. Pégalo en Claude: Ajustes > Conectores.")
+        it.copy(assistantUrl = null, assistantFor = null, assistantLine = "Copiado. Pégalo en Claude: Ajustes > Conectores.")
     }
 
     /** `ANULAR`: el primer toque pide confirmación; después el asistente deja de entrar. */
