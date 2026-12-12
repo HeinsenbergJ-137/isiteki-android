@@ -180,6 +180,8 @@ private fun LazyListScope.remindersSections(
     item { SwitchRow("Sonidos", state.sounds) { onSounds(!state.sounds) } }
     state.sereneLine?.let { line -> item { InfoLine(line) } }
 
+    item { AccountSection() }
+
     item { Label("COMPAÑERO") }
     item { ValueRow("Vincular", "Disponible pronto", enabled = false) {} }
 

@@ -23,6 +23,7 @@ class IsitekiApp : Application() {
 
     /** Vigilancia de los hitos (D-034) del contenedor activo. */
     private var milestones: Job? = null
+    private var sync: Job? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -62,5 +63,7 @@ class IsitekiApp : Application() {
         reminders = container.startReminders()
         milestones?.cancel()
         milestones = container.startMilestones()
+        sync?.cancel()
+        sync = container.startSync()
     }
 }

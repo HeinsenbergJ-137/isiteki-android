@@ -16,6 +16,10 @@ import com.isiteki.app.data.preferences.isitekiTestDataStore
 import com.isiteki.app.data.reminders.AlarmReminderScheduler
 import com.isiteki.app.data.reminders.PowerBatteryOptimization
 import com.isiteki.app.data.reminders.ReminderNotifier
+import com.isiteki.app.data.remote.SupabaseAccount
+import com.isiteki.app.data.remote.SupabaseConfig
+import com.isiteki.app.data.remote.SupabaseTaskStore
+import com.isiteki.app.data.remote.SyncAlarm
 import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
 import com.isiteki.app.data.repository.RoomDayPlanRepository
@@ -28,9 +32,11 @@ import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.repository.RoomTaskRepository
+import com.isiteki.app.data.repository.RoomTaskSyncLocal
 import com.isiteki.app.data.sound.SoundPoolPlayer
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
+import com.isiteki.app.domain.repository.AccountRepository
 import com.isiteki.app.domain.repository.BatteryOptimization
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
@@ -54,6 +60,7 @@ import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.domain.usecase.SyncTasks
 import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.reminders.AlarmActivity
 import com.isiteki.app.reminders.FocusReceiver
@@ -234,6 +241,28 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     /** Tareas sueltas e inbox (D-041). */
     val taskRepository: TaskRepository by lazy { RoomTaskRepository(database.profileDao(), database.taskDao(), tx, dateProvider) }
+
+    /** Modo prueba activo (D-019): las features lo consultan sin importar `data`. */
+    val isTestMode: Boolean get() = mode == DataMode.TEST
+
+    /** Cuenta de Supabase (D-044): la misma sesión para los dos modos; solo sincronizan los datos reales. */
+    val accountRepository: AccountRepository by lazy {
+        SupabaseAccount(appContext, SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY), dateProvider)
+    }
+
+    /** Sincronización de tareas (D-044). En el modo prueba (D-019) no hace nada. */
+    val syncTasks: SyncTasks by lazy {
+        SyncTasks(
+            accountRepository,
+            RoomTaskSyncLocal(database.profileDao(), database.taskDao(), tx, dateProvider),
+            SupabaseTaskStore(SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)),
+            dateProvider,
+            enabled = mode == DataMode.REAL,
+        )
+    }
+
+    /** Sincronización de fondo cada hora mientras hay sesión (D-044). */
+    val syncAlarm: SyncAlarm by lazy { SyncAlarm(appContext, ReminderReceiver::class.java) }
 
     /** Hitos de la celebración grande (D-034). */
     val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.milestoneDao(), milestoneLedger, tx) }

@@ -37,6 +37,14 @@ object SettingsFeature : Feature {
         }
     }
 
+    /** CUENTA de Ajustes (D-044). */
+    val AccountFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            val c = container()
+            AccountViewModel(c.accountRepository, c.syncTasks, testMode = c.isTestMode)
+        }
+    }
+
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
         graph.composable(
             Routes.SETTINGS_PATTERN,

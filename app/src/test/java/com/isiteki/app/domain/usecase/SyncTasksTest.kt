@@ -1,0 +1,164 @@
+package com.isiteki.app.domain.usecase
+
+import com.google.common.truth.Truth.assertThat
+import com.isiteki.app.data.local.SyncStatus
+import com.isiteki.app.data.repository.RoomTaskSyncLocal
+import com.isiteki.app.domain.model.RemoteTask
+import com.isiteki.app.domain.repository.SetupResult
+import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.testing.FakeAccount
+import com.isiteki.app.testing.FakeCloud
+import com.isiteki.app.testing.FakeDatabase
+import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.dec
+import com.isiteki.app.testing.onboardingInput
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.test.runTest
+import kotlinx.datetime.LocalTime
+import org.junit.Test
+
+// Sincronización de tareas (D-044): dos móviles de la misma cuenta y una nube falsa con las reglas
+// del SQL (dueño, borrado definitivo, el último que escribe gana, revisión por escritura).
+class SyncTasksTest {
+    private val cloud = FakeCloud()
+
+    private inner class Phone(user: String = "u1", val account: FakeAccount = FakeAccount(user), enabled: Boolean = true) {
+        val db = FakeDatabase()
+        val dates = FakeDateProvider(dec(10))
+        val repos = db.repositories(dates)
+        val sync = SyncTasks(account, RoomTaskSyncLocal(db.profileDao, db.taskDao, db.tx, dates), cloud.store, dates, enabled)
+
+        suspend fun setUp() = apply {
+            assertThat(repos.profile.completeOnboarding(onboardingInput())).isInstanceOf(SetupResult.Ok::class.java)
+        }
+
+        suspend fun tasks() = repos.task.observeTasks().first()
+
+        fun tick(ms: Long = 1_000) {
+            dates.millis += ms
+        }
+    }
+
+    @Test
+    fun `una tarea creada en un movil llega al otro con su dia, hora y alarma`() = runTest {
+        val a = Phone().setUp()
+        val b = Phone().setUp()
+        val task = (a.repos.task.add("Llamar al banco", dec(11), LocalTime(9, 0)) as TaskResult.Ok).task
+        a.tick()
+        a.repos.task.update(task.id, "Llamar al banco", dec(11), LocalTime(9, 0), alarm = true)
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(a.db.tasks.value.values.single().sync.syncStatus).isEqualTo(SyncStatus.SYNCED)
+        assertThat(b.sync.run()).isEqualTo(SyncResult.OK)
+        val got = b.tasks().single()
+        assertThat(got.title).isEqualTo("Llamar al banco")
+        assertThat(got.dueTime).isEqualTo(LocalTime(9, 0))
+        assertThat(got.alarm).isTrue()
+        // Lo bajado no queda pendiente de subir.
+        assertThat(b.db.tasks.value.values.single().sync.syncStatus).isEqualTo(SyncStatus.SYNCED)
+    }
+
+    @Test
+    fun `gana el ultimo que escribe y un borrado gana siempre`() = runTest {
+        val a = Phone().setUp()
+        val b = Phone().setUp()
+        val task = (a.repos.task.add("Comprar pan", null, null) as TaskResult.Ok).task
+        a.sync.run()
+        b.sync.run()
+        // B la cambia después que A: gana B en los dos.
+        a.tick(1_000)
+        a.repos.task.update(task.id, "Comprar pan A", null, null)
+        b.tick(5_000)
+        b.repos.task.update(task.id, "Comprar pan B", null, null)
+        a.sync.run()
+        b.sync.run()
+        a.sync.run()
+        assertThat(a.tasks().single().title).isEqualTo("Comprar pan B")
+        assertThat(b.tasks().single().title).isEqualTo("Comprar pan B")
+        // A la borra; B la cambia más tarde: el borrado gana igual.
+        a.tick(10_000)
+        a.repos.task.delete(task.id)
+        b.tick(20_000)
+        b.repos.task.update(task.id, "Comprar pan C", null, null)
+        a.sync.run()
+        b.sync.run()
+        a.sync.run()
+        assertThat(a.tasks()).isEmpty()
+        assertThat(b.tasks()).isEmpty()
+        assertThat(cloud.all("u1").single().isDeleted).isTrue()
+    }
+
+    @Test
+    fun `lo que escribe un asistente en la nube llega al movil y otra cuenta no lo ve`() = runTest {
+        val a = Phone().setUp()
+        a.sync.run()
+        cloud.write("u1", remote("t-asistente", "Preparar la reunión"))
+        cloud.write("u2", remote("t-ajena", "Tarea de otra persona"))
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(a.tasks().map { it.title }).containsExactly("Preparar la reunión")
+        // La otra cuenta no puede reescribir una tarea ajena aunque conozca su id.
+        val other = Phone("u2").setUp()
+        other.db.tasks.value += "t-asistente" to a.db.tasks.value.getValue("t-asistente").let {
+            it.copy(
+                profileId = other.db.profiles.value.keys.single(),
+                title = "Robada",
+                sync = it.sync.copy(syncStatus = SyncStatus.PENDING, updatedAt = 99_999),
+            )
+        }
+        assertThat(other.sync.run()).isEqualTo(SyncResult.FAILED)
+        assertThat(cloud.all("u1").single { it.id == "t-asistente" }.title).isEqualTo("Preparar la reunión")
+    }
+
+    @Test
+    fun `sin conexion no pierde nada y lo sube al volver`() = runTest {
+        val a = Phone().setUp()
+        a.repos.task.add("Pagar luz", null, null)
+        cloud.offline = true
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OFFLINE)
+        assertThat(a.db.tasks.value.values.single().sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        cloud.offline = false
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(cloud.all("u1").map { it.title }).containsExactly("Pagar luz")
+    }
+
+    @Test
+    fun `un movil ligado a otra cuenta, sin sesion o en modo prueba no sincroniza`() = runTest {
+        val a = Phone().setUp()
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        a.account.account.value = com.isiteki.app.domain.model.Account("u9", "otra@isiteki.test")
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OTHER_ACCOUNT)
+        a.account.account.value = null
+        assertThat(a.sync.run()).isEqualTo(SyncResult.NOT_SIGNED_IN)
+        val test = Phone(enabled = false).setUp()
+        test.repos.task.add("Secreta", null, null)
+        assertThat(test.sync.run()).isEqualTo(SyncResult.DISABLED)
+        assertThat(cloud.all("u1").map { it.title }).doesNotContain("Secreta")
+        val fresh = Phone()
+        assertThat(fresh.sync.run()).isEqualTo(SyncResult.NO_PROFILE)
+    }
+
+    @Test
+    fun `un cambio local durante la subida sigue pendiente`() = runTest {
+        val a = Phone().setUp()
+        val task = (a.repos.task.add("Leer", null, null) as TaskResult.Ok).task
+        val local = RoomTaskSyncLocal(a.db.profileDao, a.db.taskDao, a.db.tx, a.dates)
+        val sent = local.pending()
+        a.tick()
+        a.repos.task.update(task.id, "Leer más", null, null)
+        local.markSynced(sent, sent.map { it.copy(revision = 1) })
+        assertThat(a.db.tasks.value.getValue(task.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+    }
+
+    private fun remote(id: String, title: String) = RemoteTask(
+        id = id,
+        title = title,
+        createdOn = dec(10),
+        dueDate = dec(10),
+        dueTime = null,
+        completedOn = null,
+        completedAtMillis = null,
+        alarm = false,
+        isDeleted = false,
+        createdAtMillis = 5,
+        updatedAtMillis = 5,
+    )
+}

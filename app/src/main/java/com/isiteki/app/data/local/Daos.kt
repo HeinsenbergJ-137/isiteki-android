@@ -214,4 +214,12 @@ interface TaskDao {
 
     @Upsert
     suspend fun upsert(task: TaskEntity)
+
+    /** La fila [id] aunque esté borrada (sincronización, D-044). */
+    @Query("SELECT * FROM tasks WHERE id = :id")
+    suspend fun getAny(id: String): TaskEntity?
+
+    /** Cambios locales sin subir, borrados incluidos (D-044). */
+    @Query("SELECT * FROM tasks WHERE profile_id = :profileId AND sync_status = 'PENDING' ORDER BY updated_at, id")
+    suspend fun pending(profileId: String): List<TaskEntity>
 }

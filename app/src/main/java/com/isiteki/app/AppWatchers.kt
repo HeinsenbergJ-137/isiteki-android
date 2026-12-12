@@ -1,10 +1,13 @@
 package com.isiteki.app
 
 import android.util.Log
+import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.domain.rules.liveShownReminders
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 // Vigilantes del modo activo: trabajos que viven en `appScope` y que `IsitekiApp` arranca para el
@@ -47,3 +50,29 @@ fun AppContainer.startMilestones(): Job = appScope.launch {
         }
     }
 }
+
+/**
+ * Sincroniza las tareas con la nube (D-044) al entrar y cada vez que cambian, con una pausa de 2 s
+ * para juntar escrituras seguidas, y programa la sincronización de fondo mientras hay sesión. Solo
+ * con los datos reales y si la compilación tiene proyecto de Supabase.
+ */
+fun AppContainer.startSync(): Job = appScope.launch {
+    if (mode != DataMode.REAL || !accountRepository.isConfigured) return@launch
+    combine(accountRepository.observe(), taskRepository.observeTasks()) { account, _ -> account }.collectLatest { account ->
+        if (account == null) {
+            syncAlarm.cancel()
+            return@collectLatest
+        }
+        syncAlarm.schedule()
+        delay(SYNC_DEBOUNCE_MS)
+        try {
+            syncTasks.run()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w("IsitekiSync", "No se pudo sincronizar", e)
+        }
+    }
+}
+
+private const val SYNC_DEBOUNCE_MS = 2_000L

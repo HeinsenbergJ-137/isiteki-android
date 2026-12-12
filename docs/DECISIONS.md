@@ -22,6 +22,24 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-044 · Cuentas con Supabase y sincronización de tareas
+
+- **Fecha**: 2026-12-12
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada en código (Fase 11, orden de D-041). **Falta crear el proyecto de Supabase** (lo aprueba Jesús: es un servicio externo) y ejecutar en él la migración y la prueba de RLS.
+- **Decisión**:
+  - **Cuenta con código por correo** (Supabase Auth, OTP): Ajustes > CUENTA > `ENTRAR`, el correo, y el código de 6 cifras que llega. Sin contraseñas. `SALIR` borra la sesión del móvil; los datos locales se quedan.
+  - **Solo se sincronizan las tareas** (lo que necesita el MCP, Fase 12). Hábitos, registros y el resto siguen solo en el móvil (backlog). Nada local-only (`future_self`, `month_plans`, `day_notes`, `life_marks`, hitos) sube nunca.
+  - **Servidor**: tabla `public.tasks` (`supabase/migrations/20261212120000_tasks.sql`) con **RLS por `auth.uid()`**: cada cuenta ve y escribe solo lo suyo y el dueño lo pone la nube, nunca el móvil. Sin `DELETE` (tombstones). Un disparador decide los conflictos: **un borrado es definitivo**, **una escritura más antigua no pisa la guardada** (el último que escribe gana, por `updated_at` del cliente) y cada escritura aceptada lleva una **revisión** nueva de una secuencia.
+  - **Móvil** (`SyncTasks`): sube lo pendiente (`sync_status = PENDING`), marca subido solo lo que no cambió mientras subía, baja por revisión desde un cursor y mezcla con `mergeRemote` (`SyncRules.kt`, puro y con tests). Las que la nube rechazó se bajan tal como están allí.
+  - **Cuándo**: al cambiar las tareas (con 2 s de pausa), al abrir la app y cada hora en segundo plano (`SyncAlarm`, inexacta) mientras hay sesión; así una tarea creada por un asistente suena aunque no se abra la app.
+  - El perfil del móvil se liga a la primera cuenta (`profiles.remote_user_id`); otra cuenta en ese móvil no sincroniza (`Este móvil ya está ligado a otra cuenta.`). **El modo prueba (D-019) nunca sincroniza.**
+  - Cliente HTTP propio (`HttpURLConnection` y `org.json`, sin dependencias) en vez de `supabase-kt`: solo hacen falta cuatro llamadas, y así no entran Ktor ni el plugin de serialización.
+  - La URL y la clave publicable van en `supabase.properties` (raíz, se puede subir al repo: son públicas, la seguridad es RLS). Sin ese archivo, la app funciona igual y CUENTA no sale.
+- **Pasos para activarlo** (cuando Jesús apruebe crear el proyecto): crear el proyecto `isiteki`; aplicar la migración; ejecutar `supabase/tests/rls_tasks_test.sql` (debe terminar en `RLS OK`); en Auth > Email, que la plantilla «Magic Link» incluya `{{ .Token }}` (el código); escribir `supabase.properties`; compilar.
+- **Alternativas descartadas**: sincronizar ya todas las tablas (mucho más trabajo y riesgo; el MCP solo necesita tareas); contraseña (más fricción); enlace mágico (necesita enlaces profundos); `supabase-kt` (dependencias pesadas para cuatro llamadas).
+- **Revisado por**: Claude (Opus 5.5) + Codex: `docs/audit/codex-fase11-review.md`.
+
 ### D-043 · APK firmado para el segundo usuario
 
 - **Fecha**: 2026-12-12

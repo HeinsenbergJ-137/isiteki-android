@@ -7,6 +7,7 @@ import android.util.Log
 import com.isiteki.app.AppContainer
 import com.isiteki.app.IsitekiApp
 import com.isiteki.app.data.reminders.ReminderIntents
+import com.isiteki.app.data.remote.SyncAlarm
 import com.isiteki.app.domain.repository.DoneResult
 import com.isiteki.app.domain.repository.SnoozeResult
 import com.isiteki.app.domain.repository.TaskResult
@@ -52,6 +53,11 @@ class ReminderReceiver : BroadcastReceiver() {
     }
 
     private suspend fun handle(c: AppContainer, intent: Intent) {
+        // Sincronización de fondo (D-044): baja lo que llegó de la nube; después se reprograma todo.
+        if (intent.action == SyncAlarm.ACTION) {
+            c.syncTasks.run()
+            return
+        }
         val id = intent.getStringExtra(ReminderIntents.EXTRA_ID) ?: return
         if (intent.action == ReminderIntents.ACTION_QUIET) return c.reminderNotifier.quiet(id)
         // Un botón de otros datos (se cambió de modo con el aviso en la bandeja, D-019) no escribe.

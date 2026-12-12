@@ -15,6 +15,12 @@ val releaseSigning = rootProject.file("keystore.properties").takeIf { it.exists(
     Properties().apply { file.inputStream().use(::load) }
 }
 
+// Proyecto de Supabase (D-044): `supabase.properties` en la raíz con `url` y `publishableKey`. Ambos
+// son públicos por diseño (la seguridad la pone RLS). Sin él, la app funciona sin cuentas.
+val supabase = rootProject.file("supabase.properties").takeIf { it.exists() }?.let { file ->
+    Properties().apply { file.inputStream().use(::load) }
+}
+
 android {
     namespace = "com.isiteki.app"
     // API 37 (Android 17), versión menor 37.2: Compose 1.13 exige al menos 37.1.
@@ -34,6 +40,9 @@ android {
 
         // Tests instrumentados (ARCHITECTURE.md §7.3): `connectedDebugAndroidTest` con el móvil conectado.
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField("String", "SUPABASE_URL", "\"${supabase?.getProperty("url").orEmpty()}\"")
+        buildConfigField("String", "SUPABASE_KEY", "\"${supabase?.getProperty("publishableKey").orEmpty()}\"")
     }
 
     signingConfigs {
