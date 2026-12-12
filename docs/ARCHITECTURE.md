@@ -45,7 +45,7 @@ com.isiteki.app/
 │   │                        PlanRules, ReminderRules, CelebrationRules, FocusRules, ToneRules, HabitRules,
 │   │                        OnboardingRules, OnboardingDraft, LifeClock, Progress, Ids, RankRules,
 │   │                        LeadHabitRules, LifeMarkRules, MonthSummaryRules, WeekOverviewRules,
-│   │                        MonthInsightRules
+│   │                        MonthInsightRules, TaskRules
 │   ├── repository/          contratos y resultados tipados (un archivo por repositorio o sistema
 │   │                        externo: ReminderScheduler, BatteryOptimization, SoundPlayer,
 │   │                        FocusNotificationPoster, DebugTools)
@@ -73,7 +73,7 @@ com.isiteki.app/
 └── feature/                 una carpeta por feature (ver la tabla de abajo)
     ├── onboarding/          ├── today/      ├── plan/       ├── review/
     ├── month/               ├── prepare/    ├── character/  ├── settings/
-    └── focus/
+    ├── focus/               └── tasks/
 ```
 
 Una feature empieza con tres archivos y **se parte por responsabilidad** cuando pasa del límite de §6.3 (300 líneas por archivo). Los nombres siempre empiezan por el de la feature:

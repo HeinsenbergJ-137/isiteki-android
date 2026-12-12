@@ -142,8 +142,44 @@ Anotaciones del equipo que no entran ahora. Ninguna se implementa sin aprobació
 
 ### 18. Alarma a pantalla completa por hábito
 
-- **Estado**: EN EVALUACIÓN (2026-12-11) → [D-039](DECISIONS.md): pendiente de conversar.
+- **Estado**: APROBADA (2026-12-12, aprobada por Jesús) → [D-041](DECISIONS.md): Fase 10, como opción por tarea y por hábito (`AVISO` o `ALARMA`), con excepción registrada a D-030 y a «nada de popups».
 - **Idea**: opción por hábito para que su aviso sea una alarma a pantalla completa, como un despertador.
 - **Por qué esperar**: demasiado agresiva para 5 hábitos al día (D-029); se añade si se echa de menos.
 - **Fase**: después de la 5, si el equipo la pide tras usar los avisos.
 - **Nota (D-039)**: recomendación de Claude: descartar (genera presión; Android 14 limita la pantalla completa a alarmas y llamadas). Se decide al conversarla.
+
+## Ideas del camino al MCP (Fase 9, 2026-12-12)
+
+### 19. Tareas sueltas e inbox
+
+- **Estado**: APROBADA (2026-12-12, pedida y aprobada por Jesús) → [D-041](DECISIONS.md): Fase 9.
+- **Idea**: tareas que se hacen una vez, con inbox para capturarlas, día y hora para programarlas y aviso a su hora, al estilo de *Getting Things Done*. No dan horas ni tocan racha.
+- **Fase**: 9.
+
+### 20. Servidor MCP para organizar el día conversando
+
+- **Estado**: APROBADA (2026-12-12, pedida y aprobada por Jesús) → [D-041](DECISIONS.md): Fase 12, después de Cuentas. Estaba en el backlog del roadmap.
+- **Idea**: un servidor MCP propio y remoto para que un asistente (Claude) vea las tareas de hoy y el inbox, y cree, programe y complete tareas mientras se conversa.
+- **Por qué esperar**: necesita las tareas en la nube y una cuenta por usuario (Fase 11).
+- **Fase**: 12.
+
+### 21. Tres tareas principales del día
+
+- **Estado**: PROPUESTA (2026-12-12, Claude)
+- **Idea**: en Hoy, elegir hasta 3 tareas principales; más de 3 solo avisa. Pocas y claras se cumplen más.
+- **Por qué esperar**: añade una marca por tarea y otro paso; primero hay que usar las tareas a secas.
+- **Fase**: después de la 9, tras la prueba en el móvil.
+
+### 22. Vaciar el inbox en la revisión matutina
+
+- **Estado**: PROPUESTA (2026-12-12, Claude)
+- **Idea**: un paso opcional de la revisión (o del plan del día) que enseña el inbox y pide ponerle día a cada tarea. Convierte el clarificar en ritual diario, y es donde encajará el asistente del MCP.
+- **Por qué esperar**: alarga la revisión, que hoy no se confirma sin ánimo (D-035); se decide tras usar TAREAS unos días.
+- **Fase**: después de la 9.
+
+### 23. Sonido al completar una tarea
+
+- **Estado**: PROPUESTA (2026-12-12, Claude; Codex recomienda no hacerlo)
+- **Idea**: que completar una tarea suene como marcar un hábito (`marca`).
+- **Por qué esperar**: Codex recomienda reservar el sonido a los hábitos, para que el progreso del personaje siga sonando distinto. Hoy una tarea da vibración corta y la línea `3 de 5 hoy.`
+- **Fase**: se decide en la prueba en el móvil de la 9.

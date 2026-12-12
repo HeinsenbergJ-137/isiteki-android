@@ -22,6 +22,29 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-041 · Tareas e inbox, y el camino al MCP
+
+- **Fecha**: 2026-12-12
+- **Tipo**: Producto | Técnica
+- **Estado**: Aceptada (Fase 9; pedida y aprobada por Jesús en la sesión, sin especificación previa)
+- **Contexto**: Jesús quiere que él y su primo usen ya la app, y que sirva de puente con un asistente (Claude) que organice el día conversando. Para eso faltan tres cosas: **tareas sueltas** (lo que se hace una vez, que un hábito no cubre), **alarmas que no se puedan ignorar** y un **servidor MCP**. Un asistente no puede leer la base de un móvil: el MCP necesita las tareas en la nube, así que va después de Cuentas.
+- **Decisión, orden nuevo de las fases** (sustituye el orden del 2026-12-09): **9 Tareas e inbox** (esta) · **10 Alarmas fuertes** (opción por tarea y por hábito, idea 18) · APK firmado para el segundo usuario · **11 Cuentas** (Supabase y sincronización) · **12 MCP** · después **Amigos** y **Respirar**, y el onboarding pulido.
+- **Decisión, tareas** (inspiradas en *Getting Things Done*: capturar, clarificar, hacer):
+  - **Una tarea no es un hábito**: se hace una vez. **No da horas, ni racha, ni % de semana, ni hitos**, y no entra en la revisión matutina: el personaje solo progresa con hábitos (sin dopamina fácil).
+  - **Estados** (derivados, `taskStatus`): `INBOX` (sin fecha: capturada y sin clarificar), `SCHEDULED` (hoy o después), `OVERDUE` (fecha pasada) y `DONE`. **Nada se mueve solo**: lo que no se hizo se queda en `ATRASADAS`, sin culpa, hasta que se completa o se reprograma.
+  - **Capturar**: un campo fijo arriba y Enter. En INBOX va al inbox; en PRÓXIMO, a hoy. Es la única acción principal de la pantalla.
+  - **Clarificar**: tocar una tarea abre su hoja: `INBOX · HOY · MAÑANA · SÁB 12 · LUN 14 · OTRA FECHA` (un toque; los atajos nunca repiten fecha) y la hora del aviso, opcional. No se programa en el pasado; una atrasada puede cambiar de título sin fecha nueva. Hora sin fecha no vale.
+  - **Hacer**: la casilla. Completar guarda el día de hoy y conserva la fecha en que tocaba. Solo se desmarca el mismo día (`canReopen`). Recompensa: vibración corta y la línea `3 de 5 hoy.` (hechas hoy frente a hechas hoy + de hoy + atrasadas; el inbox no cuenta), que se va sola. **Sin sonido** por ahora (Codex: reservar `marca` a los hábitos); lo decide el equipo.
+  - **Límites**: título de 1 a 80 grafemas, una línea; 200 tareas abiertas por perfil (un tope de cordura, también para lo que cree un asistente).
+  - **Avisos**: una tarea con hora avisa a su hora por el sistema de D-029 (id `task|<id>|<día>`, canal de hábitos) con `HECHO` y `+10 MIN`. Los dos botones revalidan al escribir: una tarea movida, hecha o borrada no cambia, y un segundo `HECHO` solo confirma. `+10 MIN` mueve la hora de la tarea (la hora **es** la del aviso), nunca de día ni pasadas las 23:50. Una hora ya pasada de hoy no dispara nada. Un día cerrado por revisión no avisa.
+  - **Dónde se ve**: pestaña nueva **TAREAS** (`HOY · TAREAS · MES · PERSONAJE`) con `INBOX 04 · PRÓXIMO` y `HECHAS HOY`; y en **Hoy**, un bloque `TAREAS  1 DE 3` debajo de los hábitos con las atrasadas, las de hoy y las hechas hoy, y el enlace `INBOX 04 ›`. Sin tareas de hoy ni inbox, Hoy no cambia.
+- **Cómo se implementa**: `Task` (`domain/model/Task.kt`), reglas puras con tests en `TaskRules.kt`, `TaskRepository` con resultados tipados (`Ok`, `Unchanged`, `Invalid`, `Locked`, `NotFound`, `NoProfile`) y `RoomTaskRepository`. **Room v10** (`MIGRATION_9_10`): tabla `tasks` con `profile_id`, `due_date`, `due_time`, `completed_on`, `completed_at`, las columnas de `SyncColumns` y tombstone, **preparada para sync**. `feature/tasks/` con su ViewModel; Hoy usa un ViewModel propio (`TodayTasksViewModel`) para no mezclar tareas con hábitos; la fila se comparte en `ui/components/TaskRow.kt`. Los avisos entran por `ReminderInput.tasks` y `RescheduleReminders`.
+- **Para las Fases 11 y 12** (Codex, revisión del diseño): las operaciones del repositorio (capturar, programar, completar, borrar) serán las herramientas del MCP. El servidor será **propio y remoto** (una Edge Function de Supabase), nunca el MCP oficial de Supabase, que da acceso total a la base. El dueño de cada tarea sale de la sesión autenticada (RLS por `profiles.remote_user_id`), con lectura y escritura separadas; los títulos se tratan como texto aunque contengan órdenes; la regla de conflicto de sync es por operación (un tombstone gana) con clave idempotente; y la prueba de aceptación es que una segunda cuenta que conoce un id no pueda leer, completar ni borrar la tarea de la primera.
+- **Aplazado, en el buzón**: elegir hasta 3 tareas principales del día (idea 21), vaciar el inbox como paso de la revisión matutina (idea 22) y sonido al completar una tarea (idea 23).
+- **Alternativas descartadas**: que las tareas den horas (rompe «solo progreso real» y permite inflar el personaje con recados); mover solas las tareas no hechas al día siguiente (esconde lo que no se hizo); usar el MCP oficial de Supabase (herramienta de desarrollo, sin límites por usuario); un MCP local en el ordenador (no funciona desde el móvil ni para el segundo usuario).
+- **Revisado por**: Jesús (aprobación en la sesión) + Claude (Fable 5.2) + Codex (`gpt-6.2-astra`, esfuerzo alto, solo lectura): diseño en `docs/audit/codex-fase9-plan-review.md`.
+- **Origen**: ideas 18, 19 y 20 de `IDEAS_INBOX.md`.
+
 ### D-040 · Mes de un vistazo
 
 - **Fecha**: 2026-12-11

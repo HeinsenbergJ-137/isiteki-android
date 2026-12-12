@@ -285,6 +285,43 @@ class MigrationTest {
     }
 
     @Test
+    fun la_migracion_9_a_10_crea_las_tareas_vacias_y_no_toca_ninguna_fila_D041() {
+        helper.createDatabase(TEST_DB, 9).use { db ->
+            V4_ROWS.forEach(db::execSQL)
+            db.execSQL(PLAN_ROW)
+            db.execSQL("INSERT INTO day_notes VALUES ('2026-12-05', 'Concierto en vivo')")
+            db.execSQL("INSERT INTO life_marks VALUES ('m1', 'p1', '2027-03-12', 'Cumpleaños de mamá', 1)")
+        }
+
+        helper.runMigrationsAndValidate(TEST_DB, 10, true, MIGRATION_9_10).use { db ->
+            // Ninguna fila v9 cambia.
+            V4_CHECKS.forEach { (sql, expected) ->
+                db.query(sql).use { c ->
+                    assertThat(c.moveToFirst()).isTrue()
+                    assertThat((0 until c.columnCount).map { if (c.isNull(it)) null else c.getString(it) }).isEqualTo(expected)
+                    assertThat(c.moveToNext()).isFalse()
+                }
+            }
+            assertThat(texts(db, "SELECT id || '|' || skipped FROM habit_day_plans")).containsExactly("pl1|1")
+            assertThat(texts(db, "SELECT best_of_day FROM day_notes")).containsExactly("Concierto en vivo")
+            assertThat(texts(db, "SELECT label FROM life_marks")).containsExactly("Cumpleaños de mamá")
+            // tasks empieza vacía; una tarea del inbox (sin fecha, hora ni completada) y su id no se repite.
+            assertThat(texts(db, "SELECT id FROM tasks")).isEmpty()
+            val inbox = "INSERT INTO tasks (id, profile_id, title, created_on, due_date, due_time, completed_on, completed_at, " +
+                "created_at, updated_at, server_revision, sync_status, is_deleted) " +
+                "VALUES ('t1', 'p1', 'Llamar al banco', '2026-12-10', NULL, NULL, NULL, NULL, 1, 1, NULL, 'PENDING', 0)"
+            db.execSQL(inbox)
+            assertThat(runCatching { db.execSQL(inbox) }.isFailure).isTrue()
+            db.execSQL("UPDATE tasks SET due_date = '2026-12-11', due_time = '09:00', completed_on = '2026-12-11', completed_at = 5")
+            assertThat(texts(db, "SELECT due_date || '|' || due_time || '|' || completed_on || '|' || completed_at FROM tasks"))
+                .containsExactly("2026-12-11|09:00|2026-12-11|5")
+            // La clave foránea al perfil se cumple: una tarea de un perfil que no existe no entra.
+            db.execSQL("PRAGMA foreign_keys = ON")
+            assertThat(runCatching { db.execSQL(inbox.replace("'t1', 'p1'", "'t2', 'nadie'")) }.isFailure).isTrue()
+        }
+    }
+
+    @Test
     fun la_app_abre_una_base_v2_con_sus_migraciones_sin_borrado_automatico() = runBlocking<Unit> {
         helper.createDatabase(TEST_DB, 2).close()
         val room = IsitekiDatabase.build(instrumentation.targetContext, TEST_DB)
