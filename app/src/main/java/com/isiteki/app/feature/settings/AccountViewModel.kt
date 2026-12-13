@@ -13,6 +13,7 @@ import com.isiteki.app.domain.rules.otpInput
 import com.isiteki.app.domain.usecase.SyncResult
 import com.isiteki.app.domain.usecase.SyncTasks
 import kotlin.time.Instant
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -175,7 +176,15 @@ class AccountViewModel(
 
     /** `SINCRONIZAR`: el resultado llega a la línea por [SyncTasks.observeLastResult], como el de las automáticas. */
     fun syncNow() {
-        viewModelScope.launch { sync.run() }
+        viewModelScope.launch {
+            try {
+                sync.run()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Ya contado como fallo en la línea ([SyncTasks.observeLastResult]).
+            }
+        }
     }
 
     /**

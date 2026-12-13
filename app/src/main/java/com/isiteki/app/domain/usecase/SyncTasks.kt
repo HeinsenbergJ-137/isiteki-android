@@ -63,7 +63,9 @@ class SyncTasks(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            SyncResult.FAILED
+            // Un error inesperado sale a quien llamó (lo registra), pero la línea de Ajustes lo cuenta.
+            last.value = SyncResult.FAILED
+            throw e
         }
         last.value = result
         result
