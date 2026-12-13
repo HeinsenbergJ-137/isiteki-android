@@ -42,6 +42,7 @@ import com.isiteki.app.ui.components.IsitekiTextField
 import com.isiteki.app.ui.components.LifeGrid
 import com.isiteki.app.ui.components.LinkLabel
 import com.isiteki.app.ui.components.SystemWindow
+import com.isiteki.app.ui.components.TextWithLink
 import com.isiteki.app.ui.components.ValuePickerDialog
 import com.isiteki.app.ui.components.rememberReduceMotion
 import com.isiteki.app.ui.theme.BorderWidth
@@ -52,7 +53,7 @@ import com.isiteki.app.ui.theme.monoStyle
 // ---- Paso 1 · ¿Quién eres? ----
 
 @Composable
-internal fun ColumnScope.IdentityStep(state: OnboardingUiState, vm: OnboardingViewModel) {
+internal fun ColumnScope.IdentityStep(state: OnboardingUiState, vm: OnboardingViewModel, onOpenBackup: (() -> Unit)? = null) {
     var pickDate by remember { mutableStateOf(false) }
     var pickHorizon by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
@@ -108,6 +109,9 @@ internal fun ColumnScope.IdentityStep(state: OnboardingUiState, vm: OnboardingVi
             LifeGrid(currentWeek = week, years = state.horizonYears)
         }
     }
+
+    // Quien ya tenía Isiteki (otro móvil o la compilación anterior) restaura su copia (D-046).
+    onOpenBackup?.let { TextWithLink("¿Ya tienes una copia?", "RESTAURAR", onClick = it) }
 
     if (pickDate) {
         BirthDatePickerDialog(

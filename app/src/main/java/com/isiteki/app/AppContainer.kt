@@ -3,6 +3,7 @@ package com.isiteki.app
 import android.content.Context
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.CreationExtras
+import com.isiteki.app.data.backup.FileBackupRepository
 import com.isiteki.app.data.focus.AlarmFocusEndAlarm
 import com.isiteki.app.data.focus.DataStoreFocusRepository
 import com.isiteki.app.data.focus.SystemFocusPoster
@@ -39,6 +40,7 @@ import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
 import com.isiteki.app.domain.repository.AccountRepository
 import com.isiteki.app.domain.repository.AssistantLinkRepository
+import com.isiteki.app.domain.repository.BackupRepository
 import com.isiteki.app.domain.repository.BatteryOptimization
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
@@ -278,6 +280,11 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     /** Cuándo se sincroniza: en primer plano con cada cambio, y de fondo mientras hay sesión. */
     val syncDriver: SyncDriver by lazy {
         SyncDriver(sync = { loggedSync() }, scheduler = backgroundSync, reschedule = { rescheduleReminders() })
+    }
+
+    /** Copia de todos los datos reales (D-046): exportar y restaurar. */
+    val backupRepository: BackupRepository by lazy {
+        FileBackupRepository(appContext, database, preferences, accountRepository, dateProvider, BuildConfig.VERSION_NAME)
     }
 
     /** Hitos de la celebración grande (D-034). */

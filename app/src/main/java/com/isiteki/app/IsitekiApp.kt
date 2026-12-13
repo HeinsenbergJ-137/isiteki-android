@@ -3,6 +3,7 @@ package com.isiteki.app
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import com.isiteki.app.data.backup.PendingRestore
 import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.mode.DataModeStore
 import com.isiteki.app.data.sync.BackgroundSync
@@ -35,10 +36,17 @@ class IsitekiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // El proceso de reinicio (D-046) solo cierra y abre la app: ni bases ni avisos.
+        if (RestartActivity.isRestartProcess(this)) return
+        // Una copia confirmada sustituye a la base real antes de que nadie la abra (D-046).
+        PendingRestore.applyIfReady(this)
         // La alarma horaria de sincronización de la Fase 11 se sustituyó por WorkManager (O-013).
         BackgroundSync.cancelLegacyAlarm(this, ReminderReceiver::class.java)
         select(DataModeStore.read(this))
     }
+
+    /** Cierra el proceso y vuelve a abrir la app, que arranca con la copia restaurada (D-046). */
+    fun restartProcess(activity: Activity) = RestartActivity.restart(activity)
 
     /**
      * Cambia los datos de la app (modo prueba o datos reales, D-019) y vuelve a abrir la interfaz desde

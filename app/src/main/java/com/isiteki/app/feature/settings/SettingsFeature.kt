@@ -45,6 +45,14 @@ object SettingsFeature : Feature {
         }
     }
 
+    /** DATOS de Ajustes (D-046): copia de todos los datos reales. */
+    val BackupFactory: ViewModelProvider.Factory = viewModelFactory {
+        initializer {
+            val c = container()
+            BackupViewModel(c.backupRepository, c.dateProvider, testMode = c.isTestMode)
+        }
+    }
+
     override fun register(graph: NavGraphBuilder, nav: Navigator) {
         graph.composable(
             Routes.SETTINGS_PATTERN,
@@ -71,6 +79,7 @@ object SettingsFeature : Feature {
             SettingsScreen(
                 viewModel,
                 onOpenHabits = { nav.openTab(Routes.monthHabits()) },
+                onRestartApp = { (activity.application as IsitekiApp).restartProcess(activity) },
                 focus = entry.arguments?.getString(Routes.SETTINGS_FOCUS_ARG),
             )
         }

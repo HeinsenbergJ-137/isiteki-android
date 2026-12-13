@@ -29,6 +29,8 @@ object OnboardingFeature : Feature {
             OnboardingScreen(
                 onFinished = { nav.replace(from = Routes.ONBOARDING, to = Routes.TODAY) },
                 onOpenDebug = if (hasDebug) ({ nav.open(Routes.SETTINGS) }) else null,
+                // Restaurar una copia (D-046): DATOS de Ajustes también funciona sin perfil.
+                onOpenBackup = { nav.open(Routes.SETTINGS) },
             )
         }
     }

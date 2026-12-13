@@ -33,7 +33,13 @@ import com.isiteki.app.ui.theme.Spacing
  * Cada cambio guardado baja la ventana `[ SISTEMA ] Ajuste guardado.`. DEPURACIÓN al final, solo en debug.
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modifier: Modifier = Modifier, focus: String? = null) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onOpenHabits: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: String? = null,
+    onRestartApp: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Editing?>(null) }
     // Llegar con una fila pedida (VIDA → `PONER FECHA`) la abre una sola vez, con los datos ya cargados.
@@ -77,6 +83,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onSounds = viewModel::setSounds,
                     )
                 }
+                // DATOS también sin perfil: desde el onboarding se restaura una copia (D-046).
+                item { BackupSection(onRestart = onRestartApp) }
 
                 state.debug?.let { debug ->
                     debugSection(

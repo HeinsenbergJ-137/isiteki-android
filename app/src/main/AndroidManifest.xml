@@ -50,6 +50,15 @@
             android:taskAffinity=""
             android:turnScreenOn="true" />
 
+        <!-- Reinicio tras restaurar una copia (D-046): proceso propio y sin interfaz. -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:process=":restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Alarmas y botones de los avisos: solo de la propia app. -->
         <receiver
             android:name=".reminders.ReminderReceiver"
