@@ -61,6 +61,14 @@ export function isTime(value: string): boolean {
   return TIME.test(value);
 }
 
+const REQUEST_KEY = /^[A-Za-z0-9_.:-]{1,100}$/;
+export const REQUEST_KEY_ERROR = "request_id: de 1 a 100 letras, números, '-', '_', '.' o ':'.";
+
+/** Clave de idempotencia de un alta (`mcp_task_requests.request_key`). */
+export function isRequestKey(value: string): boolean {
+  return REQUEST_KEY.test(value);
+}
+
 /**
  * Valida una tarea como `validateTask`: título de 1 a 80, fecha válida y no pasada (salvo la que ya
  * tenía), hora `HH:mm` solo con fecha, alarma solo con hora. Devuelve los errores en español.

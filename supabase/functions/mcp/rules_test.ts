@@ -1,6 +1,6 @@
 // Tests de las reglas del servidor MCP (D-045). Uso: `deno test supabase/functions/mcp/rules_test.ts`.
 import { assertEquals } from "jsr:@std/assert@1";
-import { localDate, normalizeTitle, sortTasks, statusOf, type Task, validate, view } from "./rules.ts";
+import { isRequestKey, localDate, normalizeTitle, sortTasks, statusOf, type Task, validate, view } from "./rules.ts";
 
 function task(values: Partial<Task>): Task {
   return {
@@ -90,4 +90,12 @@ Deno.test("hechas hoy: solo orden de agenda, sin mirar la fecha", () => {
     task({ id: "sin-hora", completed_on: "2026-12-12" }),
   ], true);
   assertEquals(sorted.map((t) => t.id), ["hoy-pronto", "ayer-tarde", "sin-hora"]);
+});
+
+Deno.test("la clave de idempotencia es corta y sin espacios", () => {
+  assertEquals(isRequestKey("alta-2026-12-13:1"), true);
+  assertEquals(isRequestKey("a".repeat(100)), true);
+  assertEquals(isRequestKey("a".repeat(101)), false);
+  assertEquals(isRequestKey(""), false);
+  assertEquals(isRequestKey("con espacio"), false);
 });
