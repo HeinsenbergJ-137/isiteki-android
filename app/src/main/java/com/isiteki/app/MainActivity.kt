@@ -68,7 +68,7 @@ class MainActivity : ComponentActivity() {
         (application as IsitekiApp).container.dateProvider.refresh()
         // Al abrir la app se baja lo que llegó de la nube (D-044): lo que creó un asistente, por ejemplo.
         val container = (application as IsitekiApp).container
-        container.appScope.launch { runCatching { container.syncTasks.run() } }
+        container.appScope.launch { container.syncNow() }
     }
 
     /**

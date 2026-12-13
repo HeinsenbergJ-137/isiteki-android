@@ -20,7 +20,6 @@ import com.isiteki.app.data.remote.SupabaseAccount
 import com.isiteki.app.data.remote.SupabaseAssistantLink
 import com.isiteki.app.data.remote.SupabaseConfig
 import com.isiteki.app.data.remote.SupabaseTaskStore
-import com.isiteki.app.data.remote.SyncAlarm
 import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
 import com.isiteki.app.data.repository.RoomDayPlanRepository
@@ -35,6 +34,7 @@ import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.repository.RoomTaskRepository
 import com.isiteki.app.data.repository.RoomTaskSyncLocal
 import com.isiteki.app.data.sound.SoundPoolPlayer
+import com.isiteki.app.data.sync.BackgroundSync
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
 import com.isiteki.app.domain.repository.AccountRepository
@@ -62,6 +62,7 @@ import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.domain.usecase.SyncDriver
 import com.isiteki.app.domain.usecase.SyncTasks
 import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.reminders.AlarmActivity
@@ -271,8 +272,13 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
         SupabaseAssistantLink(SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY), accountRepository)
     }
 
-    /** Sincronización de fondo cada hora mientras hay sesión (D-044). */
-    val syncAlarm: SyncAlarm by lazy { SyncAlarm(appContext, ReminderReceiver::class.java) }
+    /** Sincronización de fondo con WorkManager mientras hay sesión (D-044, O-013). */
+    val backgroundSync: BackgroundSync by lazy { BackgroundSync(appContext) }
+
+    /** Cuándo se sincroniza: en primer plano con cada cambio, y de fondo mientras hay sesión. */
+    val syncDriver: SyncDriver by lazy {
+        SyncDriver(sync = { loggedSync() }, scheduler = backgroundSync, reschedule = { rescheduleReminders() })
+    }
 
     /** Hitos de la celebración grande (D-034). */
     val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.milestoneDao(), milestoneLedger, tx) }

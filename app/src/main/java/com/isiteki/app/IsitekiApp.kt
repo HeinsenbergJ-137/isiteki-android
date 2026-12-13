@@ -5,6 +5,8 @@ import android.app.Application
 import android.content.Intent
 import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.mode.DataModeStore
+import com.isiteki.app.data.sync.BackgroundSync
+import com.isiteki.app.reminders.ReminderReceiver
 import kotlinx.coroutines.Job
 
 class IsitekiApp : Application() {
@@ -33,6 +35,8 @@ class IsitekiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // La alarma horaria de sincronización de la Fase 11 se sustituyó por WorkManager (O-013).
+        BackgroundSync.cancelLegacyAlarm(this, ReminderReceiver::class.java)
         select(DataModeStore.read(this))
     }
 
