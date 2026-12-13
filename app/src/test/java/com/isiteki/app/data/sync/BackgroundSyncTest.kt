@@ -1,29 +1,15 @@
 package com.isiteki.app.data.sync
 
 import androidx.work.BackoffPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.WorkInfo.State
 import com.google.common.truth.Truth.assertThat
-import com.isiteki.app.domain.usecase.SyncResult
 import java.util.concurrent.TimeUnit
 import org.junit.Test
 
-// Sincronización de fondo con WorkManager (O-013): qué se reintenta y cómo se piden los trabajos.
+// Sincronización de fondo con WorkManager (O-013): cómo se piden los trabajos.
 class BackgroundSyncTest {
-    @Test
-    fun `sin red o con la nube fallando se reintenta hasta el tope`() {
-        for (result in listOf(SyncResult.OFFLINE, SyncResult.FAILED)) {
-            assertThat(shouldRetrySync(result, 0)).isTrue()
-            assertThat(shouldRetrySync(result, SYNC_MAX_RETRIES - 1)).isTrue()
-            assertThat(shouldRetrySync(result, SYNC_MAX_RETRIES)).isFalse()
-        }
-    }
-
-    @Test
-    fun `lo que reintentar no arregla no se reintenta`() {
-        val final = listOf(SyncResult.OK, SyncResult.NOT_SIGNED_IN, SyncResult.NO_PROFILE, SyncResult.OTHER_ACCOUNT, SyncResult.DISABLED)
-        for (result in final) assertThat(shouldRetrySync(result, 0)).isFalse()
-    }
-
     @Test
     fun `el periodico es cada hora, con red y espera exponencial`() {
         val spec = BackgroundSync.periodicRequest().workSpec
@@ -40,5 +26,23 @@ class BackgroundSyncTest {
         assertThat(spec.constraints.requiredNetworkType).isEqualTo(NetworkType.CONNECTED)
         assertThat(spec.backoffPolicy).isEqualTo(BackoffPolicy.EXPONENTIAL)
         assertThat(spec.backoffDelayDuration).isEqualTo(TimeUnit.SECONDS.toMillis(BackgroundSync.BACKOFF_SECONDS))
+    }
+
+    @Test
+    fun `sin ninguna o con las anteriores terminadas se pide una nueva`() {
+        assertThat(BackgroundSync.soonPolicy(emptyList())).isEqualTo(ExistingWorkPolicy.REPLACE)
+        assertThat(BackgroundSync.soonPolicy(listOf(State.SUCCEEDED, State.CANCELLED))).isEqualTo(ExistingWorkPolicy.REPLACE)
+    }
+
+    @Test
+    fun `con una en marcha se anade otra detras para no perder el cambio`() {
+        assertThat(BackgroundSync.soonPolicy(listOf(State.RUNNING))).isEqualTo(ExistingWorkPolicy.APPEND_OR_REPLACE)
+    }
+
+    @Test
+    fun `con una esperando no se acumulan duplicadas`() {
+        assertThat(BackgroundSync.soonPolicy(listOf(State.ENQUEUED))).isNull()
+        // La que ya espera detrás de la que corre basta.
+        assertThat(BackgroundSync.soonPolicy(listOf(State.RUNNING, State.BLOCKED))).isNull()
     }
 }

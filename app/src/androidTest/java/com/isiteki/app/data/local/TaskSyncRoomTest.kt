@@ -27,7 +27,9 @@ import com.isiteki.app.domain.rules.SYNC_PAGE_SIZE
 import com.isiteki.app.domain.time.DateProvider
 import com.isiteki.app.domain.usecase.SyncResult
 import com.isiteki.app.domain.usecase.SyncTasks
+import java.util.Collections
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -102,18 +104,19 @@ class TaskSyncRoomTest {
         val local = (tasks().add("Del móvil", null, null) as TaskResult.Ok).task
         repeat(SYNC_PAGE_SIZE + 1) { cloud.write(remote("t-$it", "Tarea $it")) }
         val sync = sync()
-        val results = mutableListOf<SyncResult>()
+        val results = Collections.synchronizedList(mutableListOf<SyncResult>())
         // Como `startSync`: cada cambio de la tabla pide una pasada; las que llegan durante una se juntan.
         val observer = launch(Dispatchers.Default) {
             tasks().observeTasks().conflate().collect { results += sync.run() }
         }
         withTimeout(60_000) {
-            while (tasks().observeTasks().first().size < SYNC_PAGE_SIZE + 2 || account.lastSync == null) delay(50)
+            while (tasks().observeTasks().first().size < SYNC_PAGE_SIZE + 2 || account.lastSync == null || results.isEmpty()) delay(50)
         }
-        observer.cancel()
-        // Ninguna pasada se cortó por sus propias escrituras.
-        assertThat(results).doesNotContain(SyncResult.DISABLED)
-        assertThat(results).contains(SyncResult.OK)
+        observer.cancelAndJoin()
+        // Ninguna pasada se cortó ni falló por sus propias escrituras, y la primera página se bajó una sola vez.
+        assertThat(results).isNotEmpty()
+        assertThat(results.toSet()).containsExactly(SyncResult.OK)
+        assertThat(cloud.pulls.count { it == 0L }).isEqualTo(1)
         val all = tasks().observeTasks().first()
         assertThat(all.map { it.id }.toSet()).hasSize(SYNC_PAGE_SIZE + 2)
         assertThat(cloud.rows.keys).contains(local.id)
@@ -160,6 +163,9 @@ class TaskSyncRoomTest {
         val rows = mutableMapOf<String, RemoteTask>()
         var revision = 0L
 
+        /** El cursor de cada bajada pedida. */
+        val pulls = mutableListOf<Long>()
+
         @Synchronized
         fun write(task: RemoteTask): RemoteTask? {
             val old = rows[task.id]
@@ -172,6 +178,7 @@ class TaskSyncRoomTest {
         }
 
         override suspend fun pull(token: String, since: Long, limit: Int): Remote<List<RemoteTask>> = synchronized(this) {
+            pulls += since
             Remote.Ok(rows.values.filter { (it.revision ?: 0) > since }.sortedBy { it.revision }.take(limit))
         }
 

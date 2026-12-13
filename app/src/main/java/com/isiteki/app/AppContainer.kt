@@ -62,6 +62,7 @@ import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.domain.usecase.SyncDriver
 import com.isiteki.app.domain.usecase.SyncTasks
 import com.isiteki.app.domain.usecase.TaskDoneCue
 import com.isiteki.app.reminders.AlarmActivity
@@ -273,6 +274,11 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     /** Sincronización de fondo con WorkManager mientras hay sesión (D-044, O-013). */
     val backgroundSync: BackgroundSync by lazy { BackgroundSync(appContext) }
+
+    /** Cuándo se sincroniza: en primer plano con cada cambio, y de fondo mientras hay sesión. */
+    val syncDriver: SyncDriver by lazy {
+        SyncDriver(sync = { loggedSync() }, scheduler = backgroundSync, reschedule = { rescheduleReminders() })
+    }
 
     /** Hitos de la celebración grande (D-034). */
     val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.milestoneDao(), milestoneLedger, tx) }

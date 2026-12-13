@@ -2,15 +2,12 @@ package com.isiteki.app
 
 import android.util.Log
 import com.isiteki.app.data.mode.DataMode
-import com.isiteki.app.data.sync.shouldRetrySync
 import com.isiteki.app.domain.rules.liveShownReminders
 import com.isiteki.app.domain.usecase.SyncResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.launch
 
 // Vigilantes del modo activo: trabajos que viven en `appScope` y que `IsitekiApp` arranca para el
@@ -57,40 +54,26 @@ fun AppContainer.startMilestones(): Job = appScope.launch {
 /**
  * Sincroniza las tareas con la nube (D-044) al entrar y cada vez que cambian, con una pausa de 2 s
  * para juntar escrituras seguidas, y programa la sincronización de fondo (WorkManager, O-013) mientras
- * hay sesión. Solo con los datos reales y si la compilación tiene proyecto de Supabase.
- *
- * Una pasada nunca se cancela a medias por un cambio nuevo (sus propias escrituras cambian la tabla):
- * los cambios que llegan mientras sincroniza se juntan en una sola pasada después (`conflate`).
+ * hay sesión. Solo con los datos reales y si la compilación tiene proyecto de Supabase: si no (modo
+ * prueba), quita la de fondo.
  */
 fun AppContainer.startSync(): Job = appScope.launch {
-    if (mode != DataMode.REAL || !accountRepository.isConfigured) return@launch
-    combine(accountRepository.observe(), taskRepository.observeTasks()) { account, _ -> account }.conflate().collect { account ->
-        if (account == null) {
-            backgroundSync.cancel()
-            return@collect
-        }
-        backgroundSync.schedule()
-        delay(SYNC_DEBOUNCE_MS)
-        syncNow()
-    }
+    syncDriver.drive(syncEnabled, combine(accountRepository.observe(), taskRepository.observeTasks()) { account, _ -> account })
 }
 
-/**
- * Una pasada en primer plano (al abrir la app o tras un cambio). Si no pudo terminar (sin red o con la
- * nube fallando), deja a WorkManager una pasada para cuando vuelva la red, que no depende de que la
- * app siga abierta (O-013).
- */
+/** Una pasada en primer plano (al volver a la app); sin red, deja una de fondo para cuando vuelva. */
 suspend fun AppContainer.syncNow() {
-    if (mode != DataMode.REAL || !accountRepository.isConfigured) return
-    val result = try {
-        syncTasks.run()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        Log.w("IsitekiSync", "No se pudo sincronizar", e)
-        SyncResult.FAILED
-    }
-    if (shouldRetrySync(result, attempt = 0)) backgroundSync.syncSoon()
+    if (syncEnabled) syncDriver.syncNow()
 }
 
-private const val SYNC_DEBOUNCE_MS = 2_000L
+private val AppContainer.syncEnabled get() = mode == DataMode.REAL && accountRepository.isConfigured
+
+/** Una pasada de `SyncTasks`; un error inesperado queda en el registro y cuenta como fallo. */
+internal suspend fun AppContainer.loggedSync(): SyncResult = try {
+    syncTasks.run()
+} catch (e: CancellationException) {
+    throw e
+} catch (e: Exception) {
+    Log.w("IsitekiSync", "No se pudo sincronizar", e)
+    SyncResult.FAILED
+}

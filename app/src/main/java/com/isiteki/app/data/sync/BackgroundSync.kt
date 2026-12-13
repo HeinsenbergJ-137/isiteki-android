@@ -14,8 +14,12 @@ import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
+import com.isiteki.app.domain.repository.SyncScheduler
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * Sincronización de fondo con WorkManager (D-044, O-013): un trabajo periódico cada hora mientras hay
@@ -25,7 +29,7 @@ import java.util.concurrent.TimeUnit
  * Android decide cuándo corre (Doze, ahorro de batería): con la app cerrada, una tarea con hora que
  * crea el asistente llega en la siguiente ventana de mantenimiento, no al instante (sin push).
  */
-class BackgroundSync(context: Context) {
+class BackgroundSync(context: Context) : SyncScheduler {
     private val appContext = context.applicationContext
     private val work get() = WorkManager.getInstance(appContext)
 
@@ -34,20 +38,21 @@ class BackgroundSync(context: Context) {
      * (restricciones, intervalo), se aplica sin cancelar; y a diferencia de `CANCEL_AND_REENQUEUE`,
      * llamarlo a cada arranque no reinicia el periodo ni corta una pasada en marcha.
      */
-    fun schedule() {
+    override fun schedule() {
         work.enqueueUniquePeriodicWork(PERIODIC_NAME, ExistingPeriodicWorkPolicy.UPDATE, periodicRequest())
     }
 
-    /**
-     * Una pasada en cuanto haya red. `KEEP`: si ya hay una esperando (sin red o en su espera de
-     * reintento), esa basta, porque sincroniza todo lo pendiente; así no se encadenan duplicadas.
-     */
-    fun syncSoon() {
-        work.enqueueUniqueWork(SOON_NAME, ExistingWorkPolicy.KEEP, soonRequest())
+    /** Una pasada en cuanto haya red, con la política de [soonPolicy] según la que ya haya. */
+    override suspend fun syncSoon() {
+        val states = withContext(Dispatchers.IO) {
+            runCatching { work.getWorkInfosForUniqueWork(SOON_NAME).get().map { it.state } }.getOrDefault(emptyList())
+        }
+        val policy = soonPolicy(states) ?: return
+        work.enqueueUniqueWork(SOON_NAME, policy, soonRequest())
     }
 
-    /** Sin sesión, no hay nada que sincronizar. */
-    fun cancel() {
+    /** Sin sesión o fuera de los datos reales, no hay nada que sincronizar. */
+    override fun cancel() {
         work.cancelUniqueWork(PERIODIC_NAME)
         work.cancelUniqueWork(SOON_NAME)
     }
@@ -85,6 +90,19 @@ class BackgroundSync(context: Context) {
             ) ?: return
             context.getSystemService(AlarmManager::class.java)?.cancel(pending)
             pending.cancel()
+        }
+
+        /**
+         * Cómo pedir una pasada «en cuanto haya red» según los estados de la cadena que ya hay:
+         * - una esperando sin empezar (`ENQUEUED` o `BLOCKED` tras otra): ya bajará lo nuevo, nada (`null`);
+         * - una en marcha (`RUNNING`): puede haber leído antes del cambio, así que se añade otra detrás
+         *   (`APPEND_OR_REPLACE`); como esa queda `BLOCKED`, nunca hay más de una esperando;
+         * - ninguna, o terminadas: una nueva (`REPLACE`).
+         */
+        fun soonPolicy(states: List<WorkInfo.State>): ExistingWorkPolicy? = when {
+            states.any { it == WorkInfo.State.ENQUEUED || it == WorkInfo.State.BLOCKED } -> null
+            states.any { it == WorkInfo.State.RUNNING } -> ExistingWorkPolicy.APPEND_OR_REPLACE
+            else -> ExistingWorkPolicy.REPLACE
         }
 
         private const val LEGACY_ACTION = "com.isiteki.app.SYNC"
