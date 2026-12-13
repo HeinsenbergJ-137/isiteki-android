@@ -99,18 +99,30 @@ fun shiftDays(at: Instant, days: Int, zone: TimeZone): Instant {
  * no existe (salto de primavera), la que da la zona. `null` si ninguna es posterior a [realNow]: esa
  * alarma no se programa.
  */
-fun realAlarmInstant(date: LocalDate, time: LocalTime, offsetDays: Int, zone: TimeZone, realNow: Instant): Instant? {
-    val local = LocalDateTime(date.minus(offsetDays, DateTimeUnit.DAY), time)
+fun realAlarmInstant(date: LocalDate, time: LocalTime, offsetDays: Int, zone: TimeZone, realNow: Instant): Instant? =
+    nextOccurrence(date.minus(offsetDays, DateTimeUnit.DAY), time, zone, realNow)
+
+/**
+ * Instantes en que el reloj de [zone] marca [time] el día [date], en orden: dos en la hora repetida
+ * (cambio al horario de invierno), uno en el resto y, si la hora no existe (salto de primavera), la
+ * que da la zona.
+ */
+fun occurrencesOf(date: LocalDate, time: LocalTime, zone: TimeZone): List<Instant> {
+    val local = LocalDateTime(date, time)
     val base = local.toInstant(zone)
-    val occurrences = listOf(base - 3.hours, base, base + 3.hours)
+    return listOf(base - 3.hours, base, base + 3.hours)
         .map { zone.offsetAt(it) }
         .distinct()
         .map { local.toInstant(it) }
         .filter { it.toLocalDateTime(zone) == local }
         .ifEmpty { listOf(base) }
+        .distinct()
         .sorted()
-    return occurrences.firstOrNull { it > realNow }
 }
+
+/** La primera ocurrencia de [time] el día [date] posterior a [after] ([occurrencesOf]); `null` si ya pasaron todas. */
+fun nextOccurrence(date: LocalDate, time: LocalTime, zone: TimeZone, after: Instant): Instant? =
+    occurrencesOf(date, time, zone).firstOrNull { it > after }
 
 // ---- Entrega de una alarma ----
 
