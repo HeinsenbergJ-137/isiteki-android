@@ -12,7 +12,6 @@
     <!-- Vibración de 3 pulsos de la celebración grande (D-034). -->
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- «ABRIR AJUSTES» en HONOR/Huawei: pide quitar la optimización de batería de la app. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Enfoque (D-032): actualización en vivo de la notificación fijada en Android 16+. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Alarmas fuertes (D-042): pantalla completa sobre el bloqueo (Android 14+ la pide en Ajustes). -->

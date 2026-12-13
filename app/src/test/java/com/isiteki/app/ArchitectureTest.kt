@@ -133,4 +133,11 @@ class ArchitectureTest {
         "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign",
         "get", "set", "invoke", "contains", "compareTo", "rangeTo", "rangeUntil", "iterator", "next", "hasNext",
     )
+
+    @Test
+    fun `nadie pide la exencion directa de bateria`() = assertNone(
+        root.walkTopDown().filter { it.extension == "kt" } + sequenceOf(File("src/main/AndroidManifest.xml")),
+        Regex("""ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|permission\.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"""),
+        "Play restringe la exención directa: se abre la lista general de batería (O-001, D-038)",
+    )
 }
