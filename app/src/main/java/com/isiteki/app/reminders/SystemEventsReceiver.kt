@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.isiteki.app.IsitekiApp
+import com.isiteki.app.data.reminders.LockedBootAlarms
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -23,7 +24,11 @@ class SystemEventsReceiver : BroadcastReceiver() {
         val pending = goAsync()
         container.appScope.launch {
             try {
-                container.rescheduleReminders()
+                rescheduleThenRetireLocked(
+                    reschedule = { container.rescheduleReminders() },
+                    retireLocked = { LockedBootAlarms(context, LockedBootReceiver::class.java).cancelAll() },
+                    booted = intent.action == Intent.ACTION_BOOT_COMPLETED,
+                )
                 // Tras reiniciar o cambiar la hora: la notificación y la alarma del enfoque (D-032).
                 container.focusSync.republish()
             } catch (e: CancellationException) {
@@ -47,4 +52,13 @@ class SystemEventsReceiver : BroadcastReceiver() {
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
         )
     }
+}
+
+/**
+ * Reprograma los avisos y, tras un arranque ([booted]), quita las alarmas armadas antes del desbloqueo
+ * (O-008) solo si las normales se programaron: si [reschedule] falla, lanza y las de arranque siguen armadas.
+ */
+internal suspend fun rescheduleThenRetireLocked(reschedule: suspend () -> Unit, retireLocked: () -> Unit, booted: Boolean) {
+    reschedule()
+    if (booted) retireLocked()
 }

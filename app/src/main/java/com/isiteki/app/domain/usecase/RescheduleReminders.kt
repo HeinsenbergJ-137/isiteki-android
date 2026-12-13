@@ -12,6 +12,8 @@ import com.isiteki.app.domain.rules.ReminderInput
 import com.isiteki.app.domain.rules.ReminderSettings
 import com.isiteki.app.domain.rules.isCurrentDelivery
 import com.isiteki.app.domain.rules.isTaskReminderDay
+import com.isiteki.app.domain.rules.nextOccurrence
+import com.isiteki.app.domain.rules.occurrencesOf
 import com.isiteki.app.domain.rules.realAlarmInstant
 import com.isiteki.app.domain.rules.remindersBetween
 import com.isiteki.app.domain.rules.remindersOn
@@ -84,9 +86,10 @@ class RescheduleReminders(
         val offset = offsetDays()
         val realNow = realNow?.invoke() ?: shiftDays(now, -offset, zone)
         val live = window(now, input)
-        val upcoming = live.filter { it.at > now }.mapNotNull { r ->
-            realAlarmInstant(r.date, r.time, offset, zone, realNow)?.let { r to it }
-        }
+        // La ventana empieza [GRACE] antes de ahora: en la hora repetida (O-006), un aviso cuya primera
+        // ocurrencia cae en esos minutos aún tiene la segunda por delante, y esa es la que se programa.
+        val upcoming = live.mapNotNull { r -> if (r.at > now) r else nextOccurrence(r.date, r.time, zone, now)?.let { r.copy(at = it) } }
+            .mapNotNull { r -> realAlarmInstant(r.date, r.time, offset, zone, realNow)?.let { r to it } }
         val keep = live.map { it.id }.toSet()
         (scheduler.scheduledIds() - keep).forEach(scheduler::cancel)
         upcoming.forEach { (reminder, at) -> scheduler.schedule(reminder, at) }
@@ -109,7 +112,11 @@ class RescheduleReminders(
     suspend fun findDelivery(id: String, date: LocalDate, scheduledAt: Instant, mode: String): Reminder? {
         if (mode != this.mode) return null
         // Un aviso de tarea solo suena en su día (`isTaskReminderDay`): pasada la medianoche ya es una atrasada.
-        return find(id, date)?.takeIf { isCurrentDelivery(scheduledAt, it, currentInstant()) && isTaskReminderDay(it, dates.currentDate()) }
+        // En la hora repetida (O-006) el aviso puede estar programado en su segunda ocurrencia.
+        val reminder = find(id, date)?.let { r ->
+            r.copy(at = occurrencesOf(r.date, r.time, zone()).firstOrNull { it == scheduledAt } ?: r.at)
+        }
+        return reminder?.takeIf { isCurrentDelivery(scheduledAt, it, currentInstant()) && isTaskReminderDay(it, dates.currentDate()) }
     }
 
     private fun window(now: Instant, input: ReminderInput): List<Reminder> =

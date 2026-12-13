@@ -59,7 +59,6 @@ private data class AccountTransient(
     val error: String? = null,
     val busy: Boolean = false,
     val confirmSignOut: Boolean = false,
-    val problem: String? = null,
     val assistantUrl: String? = null,
     /** Cuenta que creó [assistantUrl]: con otra cuenta no se muestra. */
     val assistantFor: String? = null,
@@ -84,14 +83,23 @@ class AccountViewModel(
     private var work = 0
 
     /** Sube al cancelar el acceso: la respuesta de un envío o un código ya cancelados se descarta. */
-    private var attempt = 0
+    @Volatile private var attempt = 0
 
-    val state: StateFlow<AccountUi> = combine(account.observe(), account.observeLastSync(), transient) { current, last, t ->
+    /** Intento cuyo código abrió la sesión vigente: uno cancelado más antiguo no la cierra. */
+    private var opened = -1
+
+    val state: StateFlow<AccountUi> = combine(
+        account.observe(),
+        account.observeLastSync(),
+        sync.observeLastResult(),
+        transient,
+    ) { current, last, result, t ->
         AccountUi(
             available = account.isConfigured,
             testMode = testMode,
             email = current?.email,
-            syncLine = t.problem ?: last?.let { syncedLine(it, zone()) },
+            // La última pasada, también las automáticas (O-015.15): su problema o, si fue bien, la hora.
+            syncLine = result?.let(::syncProblemText) ?: last?.let { syncedLine(it, zone()) },
             step = t.step,
             emailDraft = t.email,
             codeDraft = t.code,
@@ -148,11 +156,16 @@ class AccountViewModel(
         if (!isValidOtp(t.code)) return transient.update { it.copy(error = "El código son 6 cifras o más.") }
         val started = attempt
         busy {
-            val result = account.verify(t.email, t.code)
-            // Cancelado mientras se comprobaba: si entró, la sesión queda (se ve en CUENTA), sin diálogo.
-            if (started != attempt) return@busy
+            val result = account.verify(t.email, t.code) { started == attempt }
+            if (started != attempt) {
+                // Cancelado justo después de guardar la sesión: se cierra, salvo que otro acceso más
+                // nuevo ya haya entrado. Antes de guardarla, el repositorio ni la publica.
+                if (result == AccountResult.OK && opened < started) account.signOut()
+                return@busy
+            }
             when (result) {
                 AccountResult.OK -> {
+                    opened = started
                     transient.update { it.copy(step = null, code = "") }
                     syncNow()
                 }
@@ -161,16 +174,16 @@ class AccountViewModel(
         }
     }
 
+    /** `SINCRONIZAR`: el resultado llega a la línea por [SyncTasks.observeLastResult], como el de las automáticas. */
     fun syncNow() {
         viewModelScope.launch {
-            val result = try {
+            try {
                 sync.run()
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
-                SyncResult.FAILED
+            } catch (_: Exception) {
+                // Ya contado como fallo en la línea ([SyncTasks.observeLastResult]).
             }
-            transient.update { it.copy(problem = syncProblemText(result)) }
         }
     }
 
@@ -261,7 +274,10 @@ internal fun syncProblemText(result: SyncResult): String? = when (result) {
     SyncResult.NO_PROFILE -> "Termina el inicio antes de sincronizar."
     SyncResult.OTHER_ACCOUNT -> "Este móvil ya está ligado a otra cuenta."
     SyncResult.OFFLINE -> "Sin conexión. Se sincroniza al volver."
+    SyncResult.RATE_LIMITED -> "La nube pide esperar. Se reintenta en un rato."
+    SyncResult.SERVER_ERROR -> "La nube no responde. Se reintenta solo."
     SyncResult.FAILED -> "No se pudo sincronizar. Se reintenta solo."
+    SyncResult.STUCK -> "Una tarea no se pudo subir. Se reintenta en la próxima."
 }
 
 /** Texto de una llamada a la nube que no salió. */

@@ -96,4 +96,57 @@ class ReminderDeliveryTest {
         assertThat(scheduler.alarms.values.all { it > realNow }).isTrue()
         assertThat(scheduler.refreshAt).isEqualTo(realNow + RescheduleReminders.REFRESH_HOURS.hours)
     }
+
+    @Test
+    fun `O-006 - una tarea y un habito de la hora repetida creados entre las dos 02-30 avisan en las segundas`() = runTest {
+        // Madrid, 25 oct 2026, sin fecha simulada: son las segundas 02:15 y las primeras 02:30 ya pasaron.
+        val fold = LocalDate(2026, 10, 25)
+        val dates = FakeDateProvider(fold)
+        val (leer, repos) = seed(dates, LocalTime(2, 30))
+        repos.task.add("Sacar la basura", fold, LocalTime(2, 30))
+        val task = repos.task.observeTasks().first().single()
+        val second = Instant.parse("2026-10-25T01:30:00Z")
+        dates.millis = Instant.parse("2026-10-25T01:15:00Z").toEpochMilliseconds()
+        val reminders = reschedule(repos, dates, fold)
+        val list = reminders()
+        val habitId = "habit|$leer|2026-10-25"
+        val taskId = "task|${task.id}|2026-10-25"
+        assertThat(list.map { it.id }).containsAtLeast(habitId, taskId)
+        assertThat(scheduler.alarms[habitId]).isEqualTo(second)
+        assertThat(scheduler.alarms[taskId]).isEqualTo(second)
+        // Al sonar en las segundas 02:30, la entrega se reconoce como vigente.
+        dates.millis = second.toEpochMilliseconds()
+        assertThat(reminders.findDelivery(habitId, fold, second, "TEST")).isNotNull()
+        assertThat(reminders.findDelivery(taskId, fold, second, "TEST")?.at).isEqualTo(second)
+    }
+
+    @Test
+    fun `O-006 - antes de la hora repetida el aviso va a las primeras 02-30`() = runTest {
+        val fold = LocalDate(2026, 10, 25)
+        val dates = FakeDateProvider(fold)
+        val (leer, repos) = seed(dates, LocalTime(2, 30))
+        val first = Instant.parse("2026-10-25T00:30:00Z")
+        dates.millis = Instant.parse("2026-10-25T00:00:00Z").toEpochMilliseconds() // las 02:00 de verano
+        val reminders = reschedule(repos, dates, fold)
+        reminders()
+        assertThat(scheduler.alarms["habit|$leer|2026-10-25"]).isEqualTo(first)
+        dates.millis = first.toEpochMilliseconds()
+        assertThat(reminders.findDelivery("habit|$leer|2026-10-25", fold, first, "TEST")?.at).isEqualTo(first)
+    }
+
+    @Test
+    fun `O-006 - a las 00-35Z, con la primera 02-30 en la gracia, se programa la segunda`() = runTest {
+        // Revisión: la ventana empieza 10 min antes; la primera 02:30 (00:30Z) cae ahí y no debe tapar la segunda.
+        val fold = LocalDate(2026, 10, 25)
+        val dates = FakeDateProvider(fold)
+        val (leer, repos) = seed(dates, LocalTime(2, 30))
+        val second = Instant.parse("2026-10-25T01:30:00Z")
+        dates.millis = Instant.parse("2026-10-25T00:35:00Z").toEpochMilliseconds()
+        val reminders = reschedule(repos, dates, fold)
+        val id = "habit|$leer|2026-10-25"
+        assertThat(reminders().map { it.id }).contains(id)
+        assertThat(scheduler.alarms[id]).isEqualTo(second)
+        dates.millis = second.toEpochMilliseconds()
+        assertThat(reminders.findDelivery(id, fold, second, "TEST")?.at).isEqualTo(second)
+    }
 }

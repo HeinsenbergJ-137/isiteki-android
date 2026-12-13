@@ -5,9 +5,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
@@ -25,7 +22,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.isiteki.app.navigation.Routes
-import com.isiteki.app.ui.components.HabitEditorSheet
 import com.isiteki.app.ui.components.ScreenHeader
 import com.isiteki.app.ui.components.SystemNotice
 import com.isiteki.app.ui.formatTime
@@ -37,7 +33,13 @@ import com.isiteki.app.ui.theme.Spacing
  * Cada cambio guardado baja la ventana `[ SISTEMA ] Ajuste guardado.`. DEPURACIÓN al final, solo en debug.
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modifier: Modifier = Modifier, focus: String? = null) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onOpenHabits: () -> Unit,
+    modifier: Modifier = Modifier,
+    focus: String? = null,
+    onRestartApp: () -> Unit = {},
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<Editing?>(null) }
     // Llegar con una fila pedida (VIDA → `PONER FECHA`) la abre una sola vez, con los datos ya cargados.
@@ -81,6 +83,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, onOpenHabits: () -> Unit, modif
                         onSounds = viewModel::setSounds,
                     )
                 }
+                // DATOS también sin perfil: desde el onboarding se restaura una copia (D-046).
+                item { BackupSection(onRestart = onRestartApp) }
 
                 state.debug?.let { debug ->
                     debugSection(

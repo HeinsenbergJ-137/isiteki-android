@@ -94,4 +94,50 @@ class ArchitectureTest {
             assertWithMessage("$name debe estar en Features.kt").that(registry).containsMatch("""\b$name\b""")
         }
     }
+
+    /**
+     * ktlint no avisa de los imports sin usar (O-003). Un import cuenta como usado si su nombre simple
+     * (o su alias) aparece como palabra en el resto del archivo. Se salvan los que se usan sin
+     * nombrarse: delegados `by` y operadores.
+     */
+    @Test
+    fun `ningun import sin usar`() {
+        val sourceSets = File("src").listFiles { f -> f.isDirectory }.orEmpty()
+        assertWithMessage("Debe haber source sets en src/ (el test corre desde el módulo app)")
+            .that(sourceSets.map { it.name }).containsAtLeast("main", "test")
+        val files = sourceSets.asSequence().flatMap { it.walkTopDown().filter { f -> f.extension == "kt" } }.toList()
+        assertWithMessage("Debe haber archivos .kt en src/main").that(files.filter { "main" in it.path }).isNotEmpty()
+        val hits = files
+            .asSequence()
+            .flatMap { file -> unusedImports(file).map { "${file.path}: $it" } }
+            .toList()
+        assertWithMessage("Imports sin usar: bórralos").that(hits).isEmpty()
+    }
+
+    private fun unusedImports(file: File): List<String> {
+        val lines = file.readLines()
+        val imports = lines.filter { it.startsWith("import ") }
+        val body = lines.filterNot { it.startsWith("import ") || it.startsWith("package ") }.joinToString("\n")
+        return imports.mapNotNull { line ->
+            val target = line.removePrefix("import ").trim()
+            if (target.endsWith(".*")) return@mapNotNull null
+            val name = target.substringAfter(" as ", target.substringAfterLast('.')).trim().removeSurrounding("`")
+            if (name in usedWithoutName || name.matches(Regex("component\\d+"))) return@mapNotNull null
+            if (Regex("""\b${Regex.escape(name)}\b""").containsMatchIn(body)) null else line.trim()
+        }
+    }
+
+    private val usedWithoutName = setOf(
+        "getValue", "setValue", "provideDelegate",
+        "plus", "minus", "times", "div", "rem", "unaryMinus", "unaryPlus", "not", "inc", "dec",
+        "plusAssign", "minusAssign", "timesAssign", "divAssign", "remAssign",
+        "get", "set", "invoke", "contains", "compareTo", "rangeTo", "rangeUntil", "iterator", "next", "hasNext",
+    )
+
+    @Test
+    fun `nadie pide la exencion directa de bateria`() = assertNone(
+        root.walkTopDown().filter { it.extension == "kt" } + sequenceOf(File("src/main/AndroidManifest.xml")),
+        Regex("""ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS|permission\.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"""),
+        "Play restringe la exención directa: se abre la lista general de batería (O-001, D-038)",
+    )
 }

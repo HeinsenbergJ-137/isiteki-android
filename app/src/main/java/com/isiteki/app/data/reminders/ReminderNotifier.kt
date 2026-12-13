@@ -19,11 +19,11 @@ import androidx.core.net.toUri
 import androidx.core.os.bundleOf
 import com.isiteki.app.R
 import com.isiteki.app.data.focus.FocusIntents
-import com.isiteki.app.domain.rules.ALARM_HARD_STOP_MINUTES
 import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.ReminderKind
 import com.isiteki.app.domain.rules.ReminderTarget
 import com.isiteki.app.domain.rules.SNOOZE_TOO_LATE_TEXT
+import com.isiteki.app.domain.rules.alarmTimeoutMinutes
 import com.isiteki.app.domain.rules.canSnooze
 import com.isiteki.app.domain.rules.ringsAsAlarm
 import kotlinx.datetime.LocalDate
@@ -45,6 +45,7 @@ class ReminderNotifier(
     private val receiver: Class<*>,
     private val alarmScreen: Class<*>? = null,
     private val mode: String? = null,
+    private val canScheduleExact: () -> Boolean = { true },
 ) {
     private val appContext = context.applicationContext
     private val manager = NotificationManagerCompat.from(appContext)
@@ -123,8 +124,8 @@ class ReminderNotifier(
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .addExtras(bundleOf(EXTRA_ALARM to true))
             alarmScreenIntent(reminder)?.let { builder.setFullScreenIntent(it, true) }
-            // Tope de seguridad: si el silenciado de los 3 min se retrasa, la alarma caduca sola.
-            builder.setTimeoutAfter(ALARM_HARD_STOP_MINUTES * 60_000L)
+            // Tope de seguridad; sin «Avisos puntuales», el silenciado puede llegar tarde y caduca a los 3 min.
+            builder.setTimeoutAfter(alarmTimeoutMinutes(canScheduleExact()) * 60_000L)
         }
         val notification = builder.build()
         // En bucle hasta que se toque, se quite o se calle a los `ALARM_RING_MINUTES` ([quiet]).
@@ -260,22 +261,22 @@ class ReminderNotifier(
         return PendingIntent.getBroadcast(appContext, ReminderIntents.requestCode(reminder.id), intent, flags)
     }
 
-    private companion object {
-        const val CHANNEL_HABITS = "habitos"
-        const val CHANNEL_ROUTINE = "rutina"
-        const val CHANNEL_ALARMS = "alarmas"
+    companion object {
+        private const val CHANNEL_HABITS = "habitos"
+        private const val CHANNEL_ROUTINE = "rutina"
+        internal const val CHANNEL_ALARMS = "alarmas"
 
         /** Marca de una notificación que es una alarma (D-042). */
-        const val EXTRA_ALARM = "isiteki_alarm"
+        private const val EXTRA_ALARM = "isiteki_alarm"
 
         /** Vibración de la alarma: larga y repetida por el bucle del sonido. */
-        val ALARM_VIBRATION = longArrayOf(0, 800, 400, 800, 400, 800)
-        const val DONE_TIMEOUT_MS = 4_000L
+        private val ALARM_VIBRATION = longArrayOf(0, 800, 400, 800, 400, 800)
+        private const val DONE_TIMEOUT_MS = 4_000L
 
         /** Extra de la notificación de un hábito o una tarea con la hora que anuncia ([retireStale]). */
-        const val EXTRA_NOTICE_TIME = "isiteki_task_time"
+        private const val EXTRA_NOTICE_TIME = "isiteki_task_time"
 
         /** Acento de la notificación en negro: sin él, algunas capas (HONOR) pintan el icono sobre su azul. */
-        const val NOTIFICATION_COLOR = Color.BLACK
+        private const val NOTIFICATION_COLOR = Color.BLACK
     }
 }

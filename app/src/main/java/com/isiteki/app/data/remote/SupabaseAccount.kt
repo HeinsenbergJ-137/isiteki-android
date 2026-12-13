@@ -20,13 +20,16 @@ import org.json.JSONObject
  * `POST /auth/v1/verify` lo canjea por una sesión, que se renueva con el token de refresco. La sesión
  * vive en preferencias privadas del móvil (fuera de las copias, D-013) y solo con los datos reales.
  */
-class SupabaseAccount(
+class SupabaseAccount internal constructor(
     context: Context,
     private val config: SupabaseConfig,
     private val dates: DateProvider,
+    private val http: SupabaseHttp,
+    prefsFile: String,
 ) : AccountRepository {
-    private val http = SupabaseHttp(config)
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    constructor(context: Context, config: SupabaseConfig, dates: DateProvider) : this(context, config, dates, SupabaseHttp(config), FILE)
+
+    private val prefs = context.applicationContext.getSharedPreferences(prefsFile, Context.MODE_PRIVATE)
     private val account = MutableStateFlow(readAccount())
     private val lastSync = MutableStateFlow(prefs.getLong(KEY_LAST_SYNC, 0L).takeIf { it > 0 })
     private val refreshing = Mutex()
@@ -57,13 +60,21 @@ class SupabaseAccount(
         }
     }
 
-    override suspend fun verify(email: String, code: String): AccountResult {
+    override suspend fun verify(email: String, code: String, stillWanted: () -> Boolean): AccountResult {
         if (!isConfigured) return AccountResult.NOT_CONFIGURED
         val body = JSONObject().put("type", "email").put("email", email).put("token", code).toString()
         val reply = http.request("POST", "/auth/v1/verify", body)
         return when {
             // Entrar es una sesión nueva: lo que estuviera en vuelo con la anterior deja de valer.
-            reply.ok -> if (saveSession(reply.body, expected = null)) AccountResult.OK else AccountResult.FAILED
+            reply.ok -> when (saveSession(reply.body, expected = null, stillWanted)) {
+                Saved.YES -> AccountResult.OK
+                Saved.CANCELLED -> {
+                    // Acceso cancelado: la sesión recién abierta en Supabase se cierra sin haberse guardado.
+                    accessTokenOf(reply.body)?.let { http.request("POST", "/auth/v1/logout?scope=local", "{}", it) }
+                    AccountResult.FAILED
+                }
+                Saved.NO -> AccountResult.FAILED
+            }
             reply.code == 0 -> AccountResult.OFFLINE
             reply.code in 400..422 -> AccountResult.INVALID_CODE
             else -> AccountResult.FAILED
@@ -99,7 +110,10 @@ class SupabaseAccount(
         val reply = http.request("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
         when {
             // Si se salió o se entró con otra cuenta mientras renovaba, saveSession no guarda nada.
-            reply.ok -> if (saveSession(reply.body, expected = started)) synchronized(lock) { prefs.getString(KEY_ACCESS, null) } else null
+            reply.ok -> {
+                val saved = saveSession(reply.body, expected = started) == Saved.YES
+                if (saved) synchronized(lock) { prefs.getString(KEY_ACCESS, null) } else null
+            }
             // El refresco ya no vale (sesión cerrada en otro sitio): hay que volver a entrar.
             reply.code in 400..401 -> synchronized(lock) {
                 if (generation.get() == started) {
@@ -151,14 +165,16 @@ class SupabaseAccount(
      * Guarda la sesión de [json] junto con la cuenta, de una vez. Con [expected] (un refresco), solo si
      * la generación sigue siendo esa; sin él (entrar), abre una generación nueva.
      */
-    private fun saveSession(json: String, expected: Long?): Boolean = runCatching {
+    private fun saveSession(json: String, expected: Long?, stillWanted: () -> Boolean = { true }): Saved = runCatching {
         val o = JSONObject(json)
         val user = o.getJSONObject("user")
         val expiresIn = o.optLong("expires_in", DEFAULT_EXPIRES_S)
         val userId = user.getString("id")
         val email = user.optString("email")
         synchronized(lock) {
-            if (expected != null && generation.get() != expected) return false
+            if (expected != null && generation.get() != expected) return Saved.NO
+            // Comprobado bajo el cerrojo: o se publica entera o no se publica nada (auditoría de la pila, 19).
+            if (!stillWanted()) return Saved.CANCELLED
             if (expected == null) generation.incrementAndGet()
             // Otra cuenta en este móvil: el cursor de la anterior no sirve.
             val previous = prefs.getString(KEY_USER, null)
@@ -172,8 +188,12 @@ class SupabaseAccount(
             }
             account.value = Account(userId, email)
         }
-        true
-    }.getOrDefault(false)
+        Saved.YES
+    }.getOrDefault(Saved.NO)
+
+    private enum class Saved { YES, NO, CANCELLED }
+
+    private fun accessTokenOf(json: String): String? = runCatching { JSONObject(json).getString("access_token") }.getOrNull()
 
     private fun readAccount(): Account? {
         val user = prefs.getString(KEY_USER, null) ?: return null
@@ -181,16 +201,27 @@ class SupabaseAccount(
         return Account(user, prefs.getString(KEY_EMAIL, null).orEmpty())
     }
 
-    private companion object {
-        const val FILE = "isiteki_session"
-        const val KEY_ACCESS = "access_token"
-        const val KEY_REFRESH = "refresh_token"
-        const val KEY_EXPIRES = "expires_at"
-        const val KEY_USER = "user_id"
-        const val KEY_EMAIL = "email"
-        const val KEY_CURSOR = "task_cursor"
-        const val KEY_LAST_SYNC = "last_sync"
-        const val DEFAULT_EXPIRES_S = 3600L
-        const val REFRESH_MARGIN_MS = 60_000L
+    companion object {
+        /**
+         * Olvida el cursor de tareas y la última sincronización, de forma síncrona (`commit`). Lo usa la
+         * restauración de una copia (D-046) en el arranque, antes de crear la cuenta: la próxima pasada
+         * vuelve a bajar todas las tareas.
+         */
+        fun resetSyncCursor(context: Context): Boolean =
+            context.applicationContext.getSharedPreferences(
+                FILE,
+                Context.MODE_PRIVATE,
+            ).edit().remove(KEY_CURSOR).remove(KEY_LAST_SYNC).commit()
+
+        private const val FILE = "isiteki_session"
+        private const val KEY_ACCESS = "access_token"
+        private const val KEY_REFRESH = "refresh_token"
+        private const val KEY_EXPIRES = "expires_at"
+        private const val KEY_USER = "user_id"
+        private const val KEY_EMAIL = "email"
+        private const val KEY_CURSOR = "task_cursor"
+        private const val KEY_LAST_SYNC = "last_sync"
+        private const val DEFAULT_EXPIRES_S = 3600L
+        private const val REFRESH_MARGIN_MS = 60_000L
     }
 }

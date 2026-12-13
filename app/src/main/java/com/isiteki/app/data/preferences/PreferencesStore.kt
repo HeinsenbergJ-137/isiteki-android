@@ -12,6 +12,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.isiteki.app.domain.repository.LocalSettings
 import com.isiteki.app.domain.repository.OnboardingDraftStore
 import com.isiteki.app.domain.repository.SettingsRepository
+import com.isiteki.app.domain.rules.BackupSettings
 import com.isiteki.app.domain.rules.DEFAULT_EVENING_TIME
 import com.isiteki.app.domain.rules.LowMoodDismissal
 import com.isiteki.app.domain.rules.plannedDatesAfter
@@ -135,6 +136,32 @@ class PreferencesStore(private val dataStore: DataStore<Preferences>) :
 
     suspend fun setSimulatedOffsetDays(days: Int) {
         dataStore.edit { it[SIMULATED_OFFSET_DAYS] = days }
+    }
+
+    /** Ajustes que viajan en una copia de los datos (D-046). */
+    suspend fun backupSettings(): BackupSettings = BackupSettings(observe().first(), notificationsEnabled.first())
+
+    /**
+     * Pone los ajustes de una copia (D-046) de una vez. La fecha simulada, el borrador y el enfoque no
+     * viajan: se quedan como estaban.
+     */
+    suspend fun restoreBackupSettings(value: BackupSettings) {
+        val s = value.settings
+        dataStore.edit { prefs ->
+            prefs[HARD_MODE] = s.hardMode
+            prefs[EDIT_HINT_SEEN] = s.editHintSeen
+            s.fullDayCelebratedOn?.let { prefs[FULL_DAY_CELEBRATED_ON] = it.toString() } ?: prefs.remove(FULL_DAY_CELEBRATED_ON)
+            prefs[MORNING_REMINDER] = s.morningReminder
+            prefs[EVENING_REMINDER] = s.eveningReminder
+            prefs[EVENING_TIME] = s.eveningTime.toString()
+            prefs[SOUNDS_ENABLED] = s.soundsEnabled
+            prefs[HABIT_ALARMS_ENABLED] = s.habitAlarmsEnabled
+            prefs[PLANNED_DATES] = s.plannedDates.map { it.toString() }.toSet()
+            prefs[LOW_MOOD_DISMISSED] = s.lowMoodDismissed.map { "${it.profileId}|${it.weekStart}" }.toSet()
+            prefs[HABITS_GRID] = s.habitsGrid
+            prefs[NOTIFICATIONS_ENABLED] = value.notificationsEnabled
+            prefs.remove(ONBOARDING_DRAFT)
+        }
     }
 
     /** Borra todos los ajustes de este archivo. */

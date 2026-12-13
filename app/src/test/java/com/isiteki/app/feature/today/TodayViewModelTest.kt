@@ -14,7 +14,6 @@ import com.isiteki.app.domain.repository.ReviewDraft
 import com.isiteki.app.domain.repository.ReviewResult
 import com.isiteki.app.domain.rules.CelebrationSound
 import com.isiteki.app.domain.rules.HabitDraft
-import com.isiteki.app.domain.rules.HabitDraftError
 import com.isiteki.app.domain.rules.draftOf
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
@@ -40,7 +39,6 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.LocalTime
 import org.junit.After
 import org.junit.Before
 import org.junit.Test

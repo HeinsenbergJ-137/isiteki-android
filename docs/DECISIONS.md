@@ -22,6 +22,46 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 <!-- Las decisiones se añaden debajo de esta línea, la más reciente arriba. -->
 
+### D-048 · Cierre de observaciones antes de publicar
+
+- **Fecha**: 2026-12-13
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada en código (rama `feat/cierre-publicacion`, apilada sobre la Fase 12). Pendiente de la «Prueba en el móvil» única de `docs/PRUEBA_MOVIL_PUBLICACION.md` y del despliegue de Supabase.
+- **Contexto**: Jesús quiere publicar hoy (2026-12-13) y pide cerrar todo lo pendiente salvo crear el proyecto de Supabase, que hace con él.
+- **Decisión**:
+  1. **Una sola «Prueba en el móvil»** para toda la pila sin fusionar (8.1 a 12 y este cierre), sobre la punta. Si pasa, las PR se fusionan en orden.
+  2. **Batería (O-001)**: el onboarding abre la lista general (`ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS`) y sale `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` del manifiesto; `ArchitectureTest` impide que vuelva. Deja de bloquear Play.
+  3. **Avisos y cambio de hora (O-006)**: se resuelve la ocurrencia válida antes de filtrar por instante (hábitos, tareas, mañana y noche). Si el aviso sigue pendiente, también suena en la segunda ocurrencia de la hora repetida.
+  4. **Alarmas tras reiniciar (O-008)**: cada alarma fuerte guarda una copia mínima (id, día, instantes, título y texto) en el almacenamiento protegido del dispositivo, y `LockedBootReceiver` la arma con `LOCKED_BOOT_COMPLETED`. Bloqueado suena en el canal de alarmas sin pantalla completa; la app no abre la base ni el modo hasta el desbloqueo. Se acepta que el título de esas alarmas viva sin cifrar por credenciales.
+  5. **Asistente (O-009)**: las altas del asistente pasan por la RPC `mcp_add_task` (solo `service_role`), que cuenta e inserta bajo el bloqueo por cuenta; `request_id` opcional hace idempotente un reintento (huella de título, fecha, hora y alarma; 7 días; `request_id_mismatch` y `REQUEST_DELETED`). El móvil nunca se rechaza en la nube: su tope sigue en `TaskRules.kt`.
+  6. **Sincronización (O-015)**: «Reiniciar mis datos» sale antes de la cuenta; Ajustes muestra el resultado de cualquier pasada y distingue 429 de 5xx (ambos reintentan de fondo); cancelar la verificación del código no deja sesión abierta; sin «Avisos puntuales», una alarma caduca a los 3 min.
+  7. **Calidad (O-003)**: `ArchitectureTest` falla con imports sin usar.
+- **Alternativas descartadas**: probar cada rama por separado (no cabe en el día); tope de 200 con disparador que rechace filas (atascaría la subida por lotes del móvil); push para la entrega puntual (otra fase).
+- **Consecuencias**: O-001, O-003, O-006, O-008, O-009, O-013, O-014 y O-015 (salvo el punto 9) quedan resueltas en código; O-002, O-011 y O-012 se cierran en la prueba y el despliegue.
+- **Revisado por**: Claude (Opus 5.5) con revisores Haiku por bloque; hallazgos corregidos.
+
+### D-047 · Sincronización de fondo con WorkManager
+
+- **Fecha**: 2026-12-13
+- **Tipo**: Técnica
+- **Estado**: Aceptada en código (rama `feat/cierre-publicacion`). Amplía D-044.
+- **Contexto**: O-013: la alarma inexacta de cada hora con `goAsync()` podía retrasarse en Doze o cortarse.
+- **Decisión**: un trabajo periódico único `isiteki-sync` de 1 h con red, espera exponencial y `UPDATE`, coordinado por `SyncDriver` (`domain/usecase`). Si una pasada en primer plano no termina, se pide `isiteki-sync-soon` (nunca más de una esperando y sin perder un cambio durante una pasada en marcha). La pasada de fondo reprograma los avisos. Se quita en modo prueba y al salir de la cuenta. La alarma antigua se cancela al arrancar. Una fila que la nube no admite deja la pasada en `STUCK`: sigue pendiente y se reintenta en la siguiente pasada normal, sin reintentos rápidos. Dependencia nueva: `androidx.work:work-runtime` 2.12.0.
+- **Alternativas descartadas**: push (otra fase, si hace falta puntualidad con la app cerrada); seguir con AlarmManager.
+- **Consecuencias**: con la app cerrada, lo que crea el asistente llega cuando Android ejecuta el trabajo (ventanas de Doze), no al instante.
+- **Revisado por**: Claude (Opus 5.5) y revisor Haiku (6 hallazgos corregidos).
+
+### D-046 · Copia de todos los datos
+
+- **Fecha**: 2026-12-13
+- **Tipo**: Técnica | Producto
+- **Estado**: Aceptada en código (rama `feat/cierre-publicacion`). Cierra O-014.
+- **Contexto**: pasar un móvil de debug a release obliga a desinstalar, y solo se sincronizan las tareas.
+- **Decisión**: Ajustes > DATOS ofrece `EXPORTAR` y `RESTAURAR`, también desde el paso 1 del onboarding. La copia es un ZIP con la base de Room entera, en un archivo sin WAL, y un manifiesto con el formato, el esquema, la fecha y los ajustes locales; no hay exportación tabla a tabla, así viaja todo y se restaura con las migraciones reales. Restaurar valida la copia (manifiesto, esquema entre 2 y el actual, `integrity_check`, Room con las migraciones y un perfil), la enseña en una línea y espera `SUSTITUIR MIS DATOS`, sin ventana. Confirmar deja la copia y su manifiesto listos y reinicia la app (`RestartActivity`, proceso `:restart`). En el arranque, antes de abrir Room y la cuenta, `PendingRestore` reinicia el cursor de tareas (escritura síncrona), aplica los ajustes y pone la copia en su sitio apartando la base actual, que solo se borra si todo salió bien; cada paso se puede repetir. Con sesión abierta, las tareas de la cuenta mandan sobre las de la copia (`Tus tareas de la cuenta mandan sobre las de la copia.`); los borrados de la nube son definitivos. No viajan la fecha simulada, el enfoque ni la sesión de Supabase. Solo datos reales: en modo prueba no se exporta ni se restaura.
+- **Alternativas descartadas**: JSON tabla a tabla (un serializador por tabla y riesgo de olvidar una); sincronizar todas las tablas (mucho más alcance).
+- **Consecuencias**: `AppContainer` se parte en `CloudContainer` y `ReminderContainer` (ARCHITECTURE §6.3).
+- **Revisado por**: Claude (Opus 5.5) y revisor Haiku (9 hallazgos corregidos, uno alto: el cursor se podía perder al reiniciar).
+
 ### D-045 · Servidor MCP propio para que un asistente organice las tareas
 
 - **Fecha**: 2026-12-12
@@ -260,7 +300,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-09
 - **Tipo**: Producto | Técnica
-- **Estado**: Aceptada (especificación de la Fase 7, etapas 1 y 2; pendiente de la «Prueba en el móvil»)
+- **Estado**: Aceptada (especificación de la Fase 7, etapas 1 y 2; «Prueba en el móvil» aprobada: en `main`)
 - **Contexto**: la Fase 7 añade un temporizador de enfoque: se empieza un hábito y corre una cuenta atrás con sus minutos. Hay que decidir qué tiempo cuenta, dónde se guarda y qué pasa al terminar, sin tocar las horas ni la racha.
 - **Decisión**:
   1. **Reglas puras** en `FocusRules.kt`: `FocusSession(habitId, date, plannedMinutes, startedAtMillis, pausedAtMillis?, pausedTotalMillis, id, revision, liveUpdateDismissed)` con `remaining(now)`, `endsAt(now)` (las pausas lo retrasan), `isFinished(now)` (exacto en `endsAt`), `pause`, `resume`, `extend` (`+5 MIN` cuenta desde ahora si ya se cumplió) y `elapsedMinutes` (para `Llevas 18 min.`).
@@ -284,7 +324,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-09
 - **Tipo**: Producto | Técnica
-- **Estado**: Aceptada (especificación de la Fase 6; pendiente de la «Prueba en el móvil»). Sustituye a D-008.
+- **Estado**: Aceptada (especificación de la Fase 6; «Prueba en el móvil» aprobada: en `main`). Sustituye a D-008.
 - **Contexto**: la especificación de la Fase 6 convierte Mes en el sitio donde se definen los hábitos mes a mes y se ve el mes como en el cuaderno del método. La revisión de Codex de la etapa 1 encontró que aplicar los cambios preparados reescribiendo la fila al arrancar daba minutos distintos según el orden de las escrituras y generaba una segunda edición lógica (D-001).
 - **Decisión**:
   1. **Mes sustituye a D-008** (especificación §5): **filas = días** del 1 al 31 y **columnas = hábitos** con el nombre en vertical, **agrupadas por tipo** (`CUMPLIR SIEMPRE`, `ME GUSTARÍA`, `EVITAR`, `MonthGridRules.kt`); **celda fallada en blanco** (sin X: el hueco honesto del método); **sueño en vertical** a la derecha, alineado fila a fila (sigue valiendo que la noche de D a D+1 se dibuja en D+1). Pestañas **HOY · MES · PERSONAJE**: se descarta la pestaña Tiempo de la especificación antigua; la vida en semanas vive en Mes > VIDA. Mes es el **único sitio** para crear, editar, archivar y reordenar hábitos; Ajustes solo enlaza.
@@ -309,7 +349,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-09
 - **Tipo**: Producto | Técnica
-- **Estado**: Aceptada (especificación de la Fase 5; pendiente de la «Prueba en el móvil»)
+- **Estado**: Aceptada (especificación de la Fase 5; «Prueba en el móvil» aprobada: en `main`)
 - **Contexto**: Hoy tenía demasiado texto y marcar un hábito solo vibraba. La especificación de la Fase 5 pide que Hoy se entienda en 3 segundos y que marcar «suene y se sienta», sin popups y sin premios al azar.
 - **Decisión**:
   1. **Hoy limpio**: cabecera con la fecha (`MIÉ 09 DIC`) y el engranaje; fuera la semana de vida (pasa a Personaje bajo el nombre y, en la Fase 6, a Mes > VIDA), `Esta semana no vuelve.`, el nivel del pie y la pista de la pulsación larga. El cuadrado marca y el nombre abre «Solo hoy» (D-028). Los quitados van al final en `Quitados de hoy (N) ›`.
@@ -328,7 +368,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-09
 - **Tipo**: Técnica | Producto
-- **Estado**: Aceptada (especificación de la Fase 5; pendiente de la «Prueba en el móvil»)
+- **Estado**: Aceptada (especificación de la Fase 5; «Prueba en el móvil» aprobada: en `main`)
 - **Contexto**: los interruptores de avisos de Ajustes se guardaban pero no avisaban. La Fase 5 añade la hora de cada hábito y pide un aviso a esa hora, más los de la mañana y la noche.
 - **Decisión**:
   1. **Reglas puras** en `ReminderRules.kt`: `upcomingReminders` calcula los avisos de las **próximas 36 h** a partir del ahora, la zona y los datos. Cada aviso tiene un id estable (`habit|<id>|<día>`, `morning|<día>`, `evening|<día>`). La hora es local: un cambio de zona mueve el instante, no la hora que ves.
@@ -345,7 +385,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-09
 - **Tipo**: Producto | Técnica
-- **Estado**: Aceptada (especificación de la Fase 5; pendiente de la «Prueba en el móvil»)
+- **Estado**: Aceptada (especificación de la Fase 5; «Prueba en el móvil» aprobada: en `main`)
 - **Contexto**: la prioridad del equipo es definir y programar los hábitos: cada hábito necesita una hora opcional y el día tiene que poder planificarse en 30 s y cambiarse «solo para hoy».
 - **Decisión**:
   1. **Hora por defecto** opcional en el hábito (`habits.start_time`, `HH:mm`, nullable; `Habit.startTime`). No es historia (no cambia horas ni semana): **no** va versionada y vale desde ya.
@@ -364,7 +404,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-09
 - **Tipo**: Producto | Técnica
-- **Estado**: Aceptada (pendiente de la «Prueba en el móvil» de la Fase 4)
+- **Estado**: Aceptada («Prueba en el móvil» de la Fase 4 aprobada: en `main`)
 - **Contexto**: revisión de Codex de la Fase 4 (`docs/audit/codex-fase4-review-2026-12-09.md`), 11 hallazgos. El 4 cambiaba una regla de producto y lo decidió el equipo humano.
 - **Decisión**:
   1. **Sin títulos repetidos** (aprobado por el equipo humano el 2026-12-09): dos hábitos no pueden llamarse igual sin contar mayúsculas, espacios ni la forma Unicode del acento (`titleKey`). La hoja muestra `[Ya tienes un hábito con ese nombre.]` y no deja GUARDAR; EMPEZAR lo revalida (`DUPLICATE_TITLE`). Recupera la regla que tenía D-006 y que D-025 no recogía. Por ahora solo en el onboarding; Hoy y Ajustes la reciben cuando se toquen sus hojas.
@@ -380,7 +420,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-08
 - **Tipo**: Producto
-- **Estado**: Aceptada (especificación de la Fase 4; pendiente de la «Prueba en el móvil»)
+- **Estado**: Aceptada (especificación de la Fase 4; «Prueba en el móvil» aprobada: en `main`)
 - **Contexto**: la app debe hablar como un sistema que te ha elegido para mejorar. Es una inspiración de género, no una copia: nada de azul, ni nombres, frases, logotipos o tipografías de ninguna obra concreta.
 - **Decisión**:
   1. `SystemWindow` (`ui/components/SystemWindow.kt`): fondo `Surface`, borde de 1 dp en `Glow`, esquinas rectas, corchetes de esquina blancos (10 × 2 dp) por fuera del borde y cabecera `[ SISTEMA ]` en mono 11 sp `Secondary` con una etiqueta opcional a la derecha. Aparece una sola vez: se abre desde una línea en su centro (180 ms) y la recorre una franja de brillo blanco al 20 % (250 ms). Sin animación con «Quitar animaciones» de Android.
@@ -396,7 +436,7 @@ Aquí se registran las decisiones técnicas y de producto. La más reciente va a
 
 - **Fecha**: 2026-12-08
 - **Tipo**: Producto
-- **Estado**: Aceptada (especificación de la Fase 4; **sustituye a D-006**; pendiente de la «Prueba en el móvil»)
+- **Estado**: Aceptada (especificación de la Fase 4; **sustituye a D-006**; «Prueba en el móvil» aprobada: en `main`)
 - **Contexto**: el onboarding de 1 pantalla (D-006) no recogía la fecha de nacimiento, el yo futuro, los horarios ni el modo duro. La especificación de la Fase 4 pide configurarlo todo en menos de 3 minutos, con un valor por defecto en cada paso.
 - **Decisión**:
   1. 7 pasos, solo la primera vez: ¿Quién eres? (nombre ≤ 20 y fecha obligatorios; semana de vida y cuadrícula), Tu yo futuro (4 frases ≤ 80 y meta de 100 a 2.000 h, 500 por defecto; se puede saltar), Tus hábitos, Tus horarios (mañana 08:00, noche 21:00, permiso de avisos y aviso de batería en HONOR/Huawei), Modo duro (activado por defecto), Tu compañero (VINCULAR MÁS TARDE) y Revisa y empieza.

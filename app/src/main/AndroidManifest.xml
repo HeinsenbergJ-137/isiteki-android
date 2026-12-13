@@ -11,8 +11,6 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- Vibración de 3 pulsos de la celebración grande (D-034). -->
     <uses-permission android:name="android.permission.VIBRATE" />
-    <!-- «ABRIR AJUSTES» en HONOR/Huawei: pide quitar la optimización de batería de la app. -->
-    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
     <!-- Enfoque (D-032): actualización en vivo de la notificación fijada en Android 16+. -->
     <uses-permission android:name="android.permission.POST_PROMOTED_NOTIFICATIONS" />
     <!-- Alarmas fuertes (D-042): pantalla completa sobre el bloqueo (Android 14+ la pide en Ajustes). -->
@@ -50,6 +48,15 @@
             android:taskAffinity=""
             android:turnScreenOn="true" />
 
+        <!-- Reinicio tras restaurar una copia (D-046): proceso propio y sin interfaz. -->
+        <activity
+            android:name=".RestartActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:process=":restart"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+
         <!-- Alarmas y botones de los avisos: solo de la propia app. -->
         <receiver
             android:name=".reminders.ReminderReceiver"
@@ -70,6 +77,20 @@
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!--
+          Alarmas fuertes antes del primer desbloqueo (O-008): solo lee el almacenamiento protegido del
+          dispositivo. No exportado: LOCKED_BOOT_COMPLETED la envía el sistema y las alarmas son PendingIntent
+          propios, que llegan igual; ninguna otra app puede dispararlo.
+        -->
+        <receiver
+            android:name=".reminders.LockedBootReceiver"
+            android:directBootAware="true"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
     </application>

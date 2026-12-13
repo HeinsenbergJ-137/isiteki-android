@@ -122,9 +122,12 @@ private fun openAppNotificationSettings(context: Context) {
     runCatching { context.startActivity(intent) }.onFailure { openAppDetails(context) }
 }
 
-/** Ajustes de batería de la app; si el fabricante no los abre, los detalles de la app. */
+/**
+ * Lista de optimización de batería del sistema, como Ajustes > Avisos (D-038, O-001). No pide la exención
+ * directa (`REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`, que Play restringe); si no se abre, la ficha de la app.
+ */
 private fun openBatterySettings(context: Context) {
-    val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "package:${context.packageName}".toUri())
+    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
     runCatching { context.startActivity(intent) }.onFailure { openAppDetails(context) }
 }
 

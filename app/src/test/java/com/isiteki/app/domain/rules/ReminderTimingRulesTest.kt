@@ -98,6 +98,17 @@ class ReminderTimingRulesTest {
     }
 
     @Test
+    fun `la hora repetida tiene dos ocurrencias y la siguiente depende del momento`() {
+        val first = Instant.parse("2026-10-25T00:30:00Z")
+        val second = Instant.parse("2026-10-25T01:30:00Z")
+        assertThat(occurrencesOf(fold, LocalTime(2, 30), madrid)).containsExactly(first, second).inOrder()
+        assertThat(occurrencesOf(dec(9), LocalTime(7, 0), madrid)).containsExactly(at(dec(9), 7))
+        assertThat(nextOccurrence(fold, LocalTime(2, 30), madrid, secondQuarterPastTwo)).isEqualTo(second)
+        assertThat(nextOccurrence(fold, LocalTime(2, 30), madrid, Instant.parse("2026-10-25T00:00:00Z"))).isEqualTo(first)
+        assertThat(nextOccurrence(fold, LocalTime(2, 30), madrid, second)).isNull()
+    }
+
+    @Test
     fun `antes de la hora repetida va a la primera ocurrencia y sin cambio de hora a la unica`() {
         val early = Instant.parse("2026-10-24T22:00:00Z")
         assertThat(realAlarmInstant(fold, LocalTime(2, 30), 0, madrid, early)).isEqualTo(Instant.parse("2026-10-25T00:30:00Z"))

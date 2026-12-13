@@ -137,6 +137,93 @@ class AccountViewModelTest {
         assertThat(accountErrorText(AccountResult.INVALID_CODE)).isEqualTo("Código incorrecto o caducado. Pide otro.")
         assertThat(syncProblemText(SyncResult.OTHER_ACCOUNT)).isEqualTo("Este móvil ya está ligado a otra cuenta.")
         assertThat(syncProblemText(SyncResult.OK)).isNull()
+        assertThat(syncProblemText(SyncResult.RATE_LIMITED)).isEqualTo("La nube pide esperar. Se reintenta en un rato.")
+        assertThat(syncProblemText(SyncResult.SERVER_ERROR)).isEqualTo("La nube no responde. Se reintenta solo.")
         assertThat(syncedLine(0, TimeZone.UTC)).isEqualTo("Sincronizado 01/01 00:00")
+    }
+
+    /** Abre el acceso y deja el código listo para `ENTRAR`. */
+    private suspend fun kotlinx.coroutines.test.TestScope.readyToVerify(vm: AccountViewModel) {
+        vm.open()
+        vm.setEmail("jesus@ejemplo.com")
+        vm.sendCode()
+        advanceUntilIdle()
+        vm.setCode("123456")
+    }
+
+    @Test
+    fun `auditoria 19 - cancelar mientras se comprueba el codigo no deja la sesion abierta`() = runTest(dispatcher) {
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        account.verifyGate = gate
+        val vm = viewModel()
+        vm.state.launchIn(backgroundScope)
+        readyToVerify(vm)
+        vm.verify()
+        vm.close()
+        gate.complete(Unit)
+        advanceUntilIdle()
+        // El repositorio no publica la sesión de un intento cancelado.
+        assertThat(account.current()).isNull()
+        assertThat(vm.state.value.email).isNull()
+        assertThat(vm.state.value.step).isNull()
+        assertThat(vm.state.value.busy).isFalse()
+    }
+
+    @Test
+    fun `auditoria 19 - si la sesion ya se guardo al cancelar, se cierra`() = runTest(dispatcher) {
+        // Supabase guarda la sesión y, antes de que el ViewModel lo vea, se cancela.
+        val vm = AccountViewModel(
+            object : com.isiteki.app.domain.repository.AccountRepository by account {
+                override suspend fun verify(email: String, code: String, stillWanted: () -> Boolean): AccountResult {
+                    account.switchTo("u9")
+                    closeFromOutside?.invoke()
+                    return AccountResult.OK
+                }
+            },
+            sync,
+            testMode = false,
+            zone = { TimeZone.UTC },
+        )
+        closeFromOutside = { vm.close() }
+        vm.state.launchIn(backgroundScope)
+        readyToVerify(vm)
+        vm.verify()
+        advanceUntilIdle()
+        assertThat(account.current()).isNull()
+        assertThat(vm.state.value.step).isNull()
+    }
+
+    private var closeFromOutside: (() -> Unit)? = null
+
+    @Test
+    fun `regresion 6 - una salida lenta no borra el acceso que se abre despues`() = runTest(dispatcher) {
+        account.account.value = com.isiteki.app.domain.model.Account("u1", "jesus@ejemplo.com")
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        account.signOutGate = gate
+        val vm = viewModel()
+        vm.state.launchIn(backgroundScope)
+        vm.signOut()
+        vm.signOut()
+        advanceUntilIdle()
+        // La salida sigue esperando a Supabase; entretanto se abre un acceso nuevo.
+        assertThat(account.current()).isNull()
+        vm.open()
+        vm.setEmail("otra@ejemplo.com")
+        gate.complete(Unit)
+        advanceUntilIdle()
+        assertThat(vm.state.value.step).isEqualTo(AccountStep.EMAIL)
+        assertThat(vm.state.value.emailDraft).isEqualTo("otra@ejemplo.com")
+    }
+
+    @Test
+    fun `O-015-15 - una sincronizacion automatica cambia la linea de CUENTA`() = runTest(dispatcher) {
+        // Con sesión y sin perfil: la pasada que lanza el observador (no Ajustes) acaba en NO_PROFILE.
+        account.account.value = com.isiteki.app.domain.model.Account("u1", "jesus@ejemplo.com")
+        val vm = viewModel()
+        vm.state.launchIn(backgroundScope)
+        assertThat(vm.state.value.syncLine).isNull()
+        sync.run()
+        advanceUntilIdle()
+        assertThat(vm.state.value.syncLine).isEqualTo("Termina el inicio antes de sincronizar.")
     }
 }

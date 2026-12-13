@@ -53,6 +53,8 @@ fun OnboardingScreen(
     modifier: Modifier = Modifier,
     /** Solo en debug: abre Ajustes > DEPURACIÓN. */
     onOpenDebug: (() -> Unit)? = null,
+    /** Abre DATOS de Ajustes para restaurar una copia (D-046). */
+    onOpenBackup: (() -> Unit)? = null,
     viewModel: OnboardingViewModel = viewModel(factory = OnboardingFeature.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -90,7 +92,7 @@ fun OnboardingScreen(
 
     Column(modifier.fillMaxSize().alpha(alpha).background(IsitekiColors.Black).imePadding()) {
         TopBar(state.step, onBack = { viewModel.back() }, onOpenDebug = onOpenDebug)
-        StepPager(state, reduceMotion, viewModel, Modifier.weight(1f))
+        StepPager(state, reduceMotion, viewModel, Modifier.weight(1f), onOpenBackup)
         BottomBar(state, onNext = viewModel::next, onSkip = viewModel::skip)
     }
 
@@ -106,7 +108,13 @@ fun OnboardingScreen(
 
 /** El paso actual; al cambiar entra deslizándose en la dirección del avance. */
 @Composable
-private fun StepPager(state: OnboardingUiState, reduceMotion: Boolean, viewModel: OnboardingViewModel, modifier: Modifier) {
+private fun StepPager(
+    state: OnboardingUiState,
+    reduceMotion: Boolean,
+    viewModel: OnboardingViewModel,
+    modifier: Modifier,
+    onOpenBackup: (() -> Unit)?,
+) {
     AnimatedContent(
         targetState = state.step,
         modifier = modifier,
@@ -129,7 +137,7 @@ private fun StepPager(state: OnboardingUiState, reduceMotion: Boolean, viewModel
             verticalArrangement = Arrangement.spacedBy(Spacing.l),
         ) {
             when (step) {
-                OnboardingStep.IDENTITY -> IdentityStep(state, viewModel)
+                OnboardingStep.IDENTITY -> IdentityStep(state, viewModel, onOpenBackup)
                 OnboardingStep.FUTURE_SELF -> FutureSelfStep(state, viewModel)
                 OnboardingStep.HABITS -> HabitsStep(state, viewModel)
                 OnboardingStep.SCHEDULE -> ScheduleStep(state, viewModel)

@@ -6,10 +6,12 @@ import com.isiteki.app.data.repository.RoomTaskSyncLocal
 import com.isiteki.app.domain.model.RemoteTask
 import com.isiteki.app.domain.repository.SetupResult
 import com.isiteki.app.domain.repository.TaskResult
+import com.isiteki.app.domain.rules.SYNC_PAGE_SIZE
 import com.isiteki.app.testing.FakeAccount
 import com.isiteki.app.testing.FakeCloud
 import com.isiteki.app.testing.FakeDatabase
 import com.isiteki.app.testing.FakeDateProvider
+import com.isiteki.app.testing.ProcessDeath
 import com.isiteki.app.testing.dec
 import com.isiteki.app.testing.onboardingInput
 import kotlinx.coroutines.flow.first
@@ -43,6 +45,9 @@ class SyncTasksTest {
         }
 
         suspend fun tasks() = repos.task.observeTasks().first()
+
+        /** Lo que haría un proceso nuevo: otro `SyncTasks` sobre la misma base y la misma cuenta guardada. */
+        fun restartedSync() = SyncTasks(account, RoomTaskSyncLocal(db.profileDao, db.taskDao, db.tx, dates), cloud.store, dates) { 0L }
 
         fun tick(ms: Long = 1_000) {
             dates.millis += ms
@@ -114,7 +119,8 @@ class SyncTasksTest {
                 sync = it.sync.copy(syncStatus = SyncStatus.PENDING, updatedAt = 99_999),
             )
         }
-        assertThat(other.sync.run()).isEqualTo(SyncResult.FAILED)
+        // RLS la rechaza (403): la fila se queda atascada, sin reintentos rápidos.
+        assertThat(other.sync.run()).isEqualTo(SyncResult.STUCK)
         assertThat(cloud.all("u1").single { it.id == "t-asistente" }.title).isEqualTo("Preparar la reunión")
     }
 
@@ -216,14 +222,21 @@ class SyncTasksTest {
         a.repos.task.add("Normal", null, null)
         cloud.refused += bad.id
         cloud.write("u1", remote("t-nube", "Desde el asistente"))
-        assertThat(a.sync.run()).isEqualTo(SyncResult.FAILED)
+        // Atascada, no fallida: no dispara reintentos rápidos ni da la pasada por buena.
+        assertThat(a.sync.run()).isEqualTo(SyncResult.STUCK)
+        assertThat(a.account.lastSync.value).isNull()
+        assertThat(a.account.cursor).isEqualTo(cloud.all("u1").maxOf { it.revision!! })
         assertThat(cloud.all("u1").map { it.title }).containsExactly("Normal", "Desde el asistente")
         assertThat(a.tasks().map { it.title }).contains("Desde el asistente")
         assertThat(a.db.tasks.value.getValue(bad.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        // Sigue atascada en la siguiente pasada, y lo que llega de la nube sigue bajando.
+        cloud.write("u1", remote("t-nube-2", "Otra del asistente"))
+        assertThat(a.sync.run()).isEqualTo(SyncResult.STUCK)
+        assertThat(a.tasks().map { it.title }).contains("Otra del asistente")
         // Un fallo de la nube (5xx) no se reintenta fila a fila ni pierde nada: se corta y sube después.
         cloud.refused.clear()
         cloud.failNextBatches = 1
-        assertThat(a.sync.run()).isEqualTo(SyncResult.FAILED)
+        assertThat(a.sync.run()).isEqualTo(SyncResult.SERVER_ERROR)
         assertThat(cloud.all("u1").map { it.title }).doesNotContain("No cabe")
         assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
         assertThat(cloud.all("u1").map { it.title }).contains("No cabe")
@@ -267,6 +280,72 @@ class SyncTasksTest {
         assertThat(a.account.lastSync.value).isEqualTo(before)
     }
 
+    @Test
+    fun `una pasada cortada entre Room y el cursor repite la pagina sin duplicar ni perder filas`() = runTest {
+        val a = Phone().setUp()
+        // 501 filas: una página entera (SYNC_PAGE_SIZE) y una más.
+        repeat(SYNC_PAGE_SIZE + 1) { cloud.write("u1", remote("t-$it", "Tarea $it")) }
+        // El proceso muere justo después de aplicar la primera página y antes de guardar su cursor.
+        a.account.crashCursorWrites = 1
+        assertThat(runCatching { a.sync.run() }.exceptionOrNull()).isInstanceOf(ProcessDeath::class.java)
+        assertThat(a.tasks()).hasSize(SYNC_PAGE_SIZE)
+        assertThat(a.account.cursor).isEqualTo(0)
+        // Proceso nuevo: otro `SyncTasks` sobre la misma base y la misma cuenta guardada.
+        assertThat(a.restartedSync().run()).isEqualTo(SyncResult.OK)
+        val tasks = a.tasks()
+        assertThat(tasks).hasSize(SYNC_PAGE_SIZE + 1)
+        assertThat(tasks.map { it.id }.toSet()).hasSize(SYNC_PAGE_SIZE + 1)
+        assertThat(a.account.cursor).isEqualTo(cloud.all("u1").maxOf { it.revision!! })
+        assertThat(a.db.tasks.value.values.map { it.sync.syncStatus }.toSet()).containsExactly(SyncStatus.SYNCED)
+    }
+
+    @Test
+    fun `tras reiniciar el proceso la sincronizacion sigue desde el cursor guardado`() = runTest {
+        val a = Phone().setUp()
+        repeat(SYNC_PAGE_SIZE + 1) { cloud.write("u1", remote("t-$it", "Tarea $it")) }
+        // Muere al guardar el cursor de la segunda página: la primera ya quedó guardada.
+        a.account.crashCursorWrites = 0
+        var pulls = 0
+        cloud.beforePull = { if (++pulls == 2) a.account.crashCursorWrites = 1 }
+        assertThat(runCatching { a.sync.run() }.exceptionOrNull()).isInstanceOf(ProcessDeath::class.java)
+        cloud.beforePull = {}
+        val saved = a.account.cursor
+        assertThat(saved).isEqualTo(cloud.all("u1").sortedBy { it.revision }[SYNC_PAGE_SIZE - 1].revision)
+        // Llega otra tarea mientras tanto (el asistente): el proceso nuevo baja solo lo que falta.
+        cloud.write("u1", remote("t-asistente", "Desde el asistente"))
+        var since = -1L
+        cloud.beforePull = { if (since < 0) since = a.account.cursor }
+        assertThat(a.restartedSync().run()).isEqualTo(SyncResult.OK)
+        assertThat(since).isEqualTo(saved)
+        assertThat(a.tasks()).hasSize(SYNC_PAGE_SIZE + 2)
+    }
+
+    @Test
+    fun `con el cursor ya avanzado una rechazada se concilia tras reiniciar el proceso`() = runTest {
+        val a = Phone().setUp()
+        val b = Phone().setUp()
+        repeat(80) { cloud.write("u1", remote("t-$it", "Tarea $it")) }
+        val task = (a.repos.task.add("Pagar el gas", null, null) as TaskResult.Ok).task
+        a.sync.run()
+        b.sync.run()
+        assertThat(a.account.cursor).isAtLeast(80)
+        b.tick(5_000)
+        b.repos.task.update(task.id, "Pagar el gas (B)", null, null)
+        b.sync.run()
+        // A edita con el reloj por detrás: la nube lo rechaza y la red cae antes de bajar la ganadora.
+        a.tick(1_000)
+        a.repos.task.update(task.id, "Pagar el gas (A)", null, null)
+        cloud.fetchOffline = true
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OFFLINE)
+        cloud.fetchOffline = false
+        // Proceso nuevo: la rechazada sigue pendiente en la base y se concilia aunque el cursor ya la pasó.
+        assertThat(a.db.tasks.value.getValue(task.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        assertThat(a.restartedSync().run()).isEqualTo(SyncResult.OK)
+        assertThat(a.tasks().single { it.id == task.id }.title).isEqualTo("Pagar el gas (B)")
+        assertThat(a.db.tasks.value.getValue(task.id).sync.syncStatus).isEqualTo(SyncStatus.SYNCED)
+        assertThat(cloud.all("u1").single { it.id == task.id }.title).isEqualTo("Pagar el gas (B)")
+    }
+
     private fun remote(id: String, title: String) = RemoteTask(
         id = id,
         title = title,
@@ -280,4 +359,22 @@ class SyncTasksTest {
         createdAtMillis = 5,
         updatedAtMillis = 5,
     )
+
+    @Test
+    fun `O-015-15 - un 429 y un 5xx se distinguen y cualquier pasada deja su resultado`() = runTest {
+        val a = Phone().setUp()
+        assertThat(a.sync.observeLastResult().value).isNull()
+        a.repos.task.add("Pagar luz", null, null)
+        cloud.failNextBatches = 1
+        cloud.failCode = 429
+        assertThat(a.sync.run()).isEqualTo(SyncResult.RATE_LIMITED)
+        assertThat(a.sync.observeLastResult().value).isEqualTo(SyncResult.RATE_LIMITED)
+        cloud.failNextBatches = 1
+        cloud.failCode = 503
+        assertThat(a.sync.run()).isEqualTo(SyncResult.SERVER_ERROR)
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(a.sync.observeLastResult().value).isEqualTo(SyncResult.OK)
+        assertThat(syncFailureOf(502)).isEqualTo(SyncResult.SERVER_ERROR)
+        assertThat(syncFailureOf(0)).isEqualTo(SyncResult.FAILED)
+    }
 }

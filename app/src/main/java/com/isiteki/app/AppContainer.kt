@@ -13,14 +13,7 @@ import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.preferences.PreferencesStore
 import com.isiteki.app.data.preferences.isitekiDataStore
 import com.isiteki.app.data.preferences.isitekiTestDataStore
-import com.isiteki.app.data.reminders.AlarmReminderScheduler
-import com.isiteki.app.data.reminders.PowerBatteryOptimization
 import com.isiteki.app.data.reminders.ReminderNotifier
-import com.isiteki.app.data.remote.SupabaseAccount
-import com.isiteki.app.data.remote.SupabaseAssistantLink
-import com.isiteki.app.data.remote.SupabaseConfig
-import com.isiteki.app.data.remote.SupabaseTaskStore
-import com.isiteki.app.data.remote.SyncAlarm
 import com.isiteki.app.data.repository.MilestoneLedger
 import com.isiteki.app.data.repository.RoomDayNoteRepository
 import com.isiteki.app.data.repository.RoomDayPlanRepository
@@ -33,12 +26,13 @@ import com.isiteki.app.data.repository.RoomMonthPlanRepository
 import com.isiteki.app.data.repository.RoomMorningReviewRepository
 import com.isiteki.app.data.repository.RoomProfileRepository
 import com.isiteki.app.data.repository.RoomTaskRepository
-import com.isiteki.app.data.repository.RoomTaskSyncLocal
 import com.isiteki.app.data.sound.SoundPoolPlayer
+import com.isiteki.app.data.sync.BackgroundSync
 import com.isiteki.app.data.time.SystemDateProvider
 import com.isiteki.app.debugtools.createDebugTools
 import com.isiteki.app.domain.repository.AccountRepository
 import com.isiteki.app.domain.repository.AssistantLinkRepository
+import com.isiteki.app.domain.repository.BackupRepository
 import com.isiteki.app.domain.repository.BatteryOptimization
 import com.isiteki.app.domain.repository.DayNoteRepository
 import com.isiteki.app.domain.repository.DayPlanRepository
@@ -62,12 +56,10 @@ import com.isiteki.app.domain.usecase.FocusSync
 import com.isiteki.app.domain.usecase.ReminderActions
 import com.isiteki.app.domain.usecase.RescheduleReminders
 import com.isiteki.app.domain.usecase.StartFocus
+import com.isiteki.app.domain.usecase.SyncDriver
 import com.isiteki.app.domain.usecase.SyncTasks
 import com.isiteki.app.domain.usecase.TaskDoneCue
-import com.isiteki.app.reminders.AlarmActivity
 import com.isiteki.app.reminders.FocusReceiver
-import com.isiteki.app.reminders.ReminderReceiver
-import kotlin.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -134,7 +126,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     /** Herramientas de DEPURACIÓN: solo en la compilación debug, `null` en release. */
     val debugTools: DebugTools? by lazy { createDebugTools(this, appContext) }
-    private val tx: TransactionRunner by lazy { RoomTransactionRunner(database) }
+    internal val tx: TransactionRunner by lazy { RoomTransactionRunner(database) }
 
     val profileRepository: ProfileRepository by lazy {
         RoomProfileRepository(
@@ -247,32 +239,15 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     /** Modo prueba activo (D-019): las features lo consultan sin importar `data`. */
     val isTestMode: Boolean get() = mode == DataMode.TEST
 
-    /** Cuenta de Supabase (D-044): la misma sesión para los dos modos; solo sincronizan los datos reales. */
-    val accountRepository: AccountRepository by lazy {
-        SupabaseAccount(appContext, SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY), dateProvider)
-    }
+    // ---- Nube y copia (D-044 a D-046): CloudContainer ----
 
-    /**
-     * Sincronización de tareas (D-044). Solo trabaja mientras este contenedor es el del modo activo y
-     * es el de los datos reales: al pasar al modo prueba (D-019), una pasada en vuelo deja de escribir.
-     */
-    val syncTasks: SyncTasks by lazy {
-        SyncTasks(
-            accountRepository,
-            RoomTaskSyncLocal(database.profileDao(), database.taskDao(), tx, dateProvider),
-            SupabaseTaskStore(SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY)),
-            dateProvider,
-            activeEpoch = { if (mode == DataMode.REAL) (appContext as? IsitekiApp)?.epochOf(this) else null },
-        )
-    }
-
-    /** Enlace secreto del asistente (D-045). */
-    val assistantLink: AssistantLinkRepository by lazy {
-        SupabaseAssistantLink(SupabaseConfig(BuildConfig.SUPABASE_URL, BuildConfig.SUPABASE_KEY), accountRepository)
-    }
-
-    /** Sincronización de fondo cada hora mientras hay sesión (D-044). */
-    val syncAlarm: SyncAlarm by lazy { SyncAlarm(appContext, ReminderReceiver::class.java) }
+    private val cloud by lazy { CloudContainer(this, appContext) }
+    val accountRepository: AccountRepository get() = cloud.account
+    val syncTasks: SyncTasks get() = cloud.syncTasks
+    val assistantLink: AssistantLinkRepository get() = cloud.assistantLink
+    val backgroundSync: BackgroundSync get() = cloud.backgroundSync
+    val syncDriver: SyncDriver get() = cloud.syncDriver
+    val backupRepository: BackupRepository get() = cloud.backup
 
     /** Hitos de la celebración grande (D-034). */
     val milestoneRepository: MilestoneRepository by lazy { RoomMilestoneRepository(database.milestoneDao(), milestoneLedger, tx) }
@@ -285,37 +260,14 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     val taskDoneCue: TaskDoneCue by lazy { TaskDoneCue(settingsRepository, soundPlayer) }
 
-    // ---- Avisos (D-029) ----
+    // ---- Avisos (D-029): ReminderContainer ----
 
-    /** Alarmas de AlarmManager: comunes a los dos modos (los ids programados se guardan aparte). */
-    val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(appContext, ReminderReceiver::class.java, mode.name) }
-
-    val reminderNotifier: ReminderNotifier by lazy {
-        ReminderNotifier(appContext, ReminderReceiver::class.java, AlarmActivity::class.java, mode.name)
-    }
-
-    /** Optimización de batería del sistema, para la línea de Ajustes > Avisos (D-038). */
-    val batteryOptimization: BatteryOptimization by lazy { PowerBatteryOptimization(appContext) }
-
-    /** Calcula y programa los avisos con los datos y la fecha (simulada o no) de este modo. */
-    val rescheduleReminders: RescheduleReminders by lazy {
-        RescheduleReminders(
-            journalRepository,
-            dayPlanRepository,
-            taskRepository,
-            settingsRepository,
-            dateProvider,
-            reminderScheduler,
-            zone = { TimeZone.currentSystemDefault() },
-            offsetDays = { dateProvider.simulatedOffsetDays },
-            realNow = { Instant.fromEpochMilliseconds(dateProvider.realNowMillis()) },
-            mode = mode.name,
-        )
-    }
-
-    val reminderActions: ReminderActions by lazy {
-        ReminderActions(dayPlanRepository, habitLogRepository, taskRepository, rescheduleReminders) { TimeZone.currentSystemDefault() }
-    }
+    private val reminders by lazy { ReminderContainer(this, appContext) }
+    val reminderScheduler: ReminderScheduler get() = reminders.scheduler
+    val reminderNotifier: ReminderNotifier get() = reminders.notifier
+    val batteryOptimization: BatteryOptimization get() = reminders.battery
+    val rescheduleReminders: RescheduleReminders get() = reminders.reschedule
+    val reminderActions: ReminderActions get() = reminders.actions
 }
 
 /** Contenedor de la app desde una fábrica de ViewModels (`initializer { container() }`). */
