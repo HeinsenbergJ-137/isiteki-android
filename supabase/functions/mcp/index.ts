@@ -7,7 +7,23 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { McpServer } from "npm:@modelcontextprotocol/sdk@1.25.3/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "npm:@modelcontextprotocol/sdk@1.25.3/server/webStandardStreamableHttp.js";
 import { z } from "npm:zod@^4.1.13";
-import { localDate, normalizeTitle, OPEN_MAX, sortTasks, statusOf, type Task, validate, view } from "./rules.ts";
+import {
+  isRequestKey,
+  localDate,
+  normalizeTitle,
+  OPEN_MAX,
+  REQUEST_DELETED,
+  REQUEST_KEY_ERROR,
+  REQUEST_MISMATCH,
+  type Replay,
+  replayOf,
+  requestFingerprint,
+  sortTasks,
+  statusOf,
+  type Task,
+  validate,
+  view,
+} from "./rules.ts";
 
 const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
   auth: { persistSession: false, autoRefreshToken: false },
@@ -33,6 +49,14 @@ function text(value: unknown) {
 
 function fail(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true };
+}
+
+/** La respuesta a un alta repetida; `null` si no lo es y hay que crearla. */
+function replayed(replay: Replay, day: string) {
+  if (replay.kind === "none") return null;
+  if (replay.kind === "mismatch") return fail(REQUEST_MISMATCH);
+  if (replay.kind === "deleted") return fail(REQUEST_DELETED);
+  return text({ already_created: view(replay.task, day) });
 }
 
 async function openTasks(ctx: Ctx): Promise<Task[]> {
@@ -132,34 +156,53 @@ function buildServer(ctx: Ctx): McpServer {
         due_date: z.string().nullable().optional(),
         due_time: z.string().nullable().optional(),
         alarm: z.boolean().optional(),
+        request_id: z.string().optional().describe(
+          "Identificador único que eliges para esta alta (1 a 100 letras, números, '-', '_', '.' o ':'). " +
+            "Si repites la llamada porque no llegó la respuesta, usa el mismo: no se creará otra tarea.",
+        ),
       },
     },
-    async ({ title, due_date, due_time, alarm }) => {
+    async ({ title, due_date, due_time, alarm, request_id }) => {
       const day = today();
       const clean = normalizeTitle(title);
       const date = due_date ?? null;
       const time = due_time ?? null;
+      if (request_id !== undefined && !isRequestKey(request_id)) return fail(REQUEST_KEY_ERROR);
+      const fingerprint = request_id === undefined ? null : requestFingerprint(clean, date, time, Boolean(alarm));
+      // Un reintento se reconoce antes de validar: pasada la medianoche, su fecha ya no sería válida.
+      if (request_id !== undefined) {
+        const { data, error } = await admin.rpc("mcp_task_request", { p_user: ctx.userId, p_request_key: request_id });
+        if (error) throw new Error(error.message);
+        const replay = replayed(replayOf(data, fingerprint!), day);
+        if (replay) return replay;
+      }
       const errors = validate(clean, date, time, day);
       if (errors.length) return fail(errors.join(" "));
-      if ((await openTasks(ctx)).length >= OPEN_MAX) return fail(`Hay ${OPEN_MAX} tareas abiertas: cierra alguna antes.`);
+      // Contar e insertar van juntos en la base, con el bloqueo de la cuenta (O-009).
       const now = Date.now();
-      const row = {
-        id: crypto.randomUUID(),
-        user_id: ctx.userId,
-        title: clean!,
-        created_on: day,
-        due_date: date,
-        due_time: time,
-        completed_on: null,
-        completed_at: null,
-        alarm: Boolean(alarm) && time !== null,
-        is_deleted: false,
-        created_at: now,
-        updated_at: now,
-      };
-      const { data, error } = await admin.from("tasks").insert(row).select(COLUMNS).single();
+      const { data, error } = await admin.rpc("mcp_add_task", {
+        p_user: ctx.userId,
+        p_id: crypto.randomUUID(),
+        p_title: clean!,
+        p_created_on: day,
+        p_due_date: date,
+        p_due_time: time,
+        p_alarm: Boolean(alarm) && time !== null,
+        p_now: now,
+        p_request_key: request_id ?? null,
+        p_fingerprint: fingerprint,
+        p_open_max: OPEN_MAX,
+      });
       if (error) throw new Error(error.message);
-      return text({ created: view(data as Task, day) });
+      const result = data as { status: "created" | "replayed" | "mismatch" | "full"; task: Task | null };
+      if (result.status === "full") return fail(`Hay ${OPEN_MAX} tareas abiertas: cierra alguna antes.`);
+      if (result.status === "mismatch") return fail(REQUEST_MISMATCH);
+      if (!result.task) throw new Error("La base no devolvió la tarea.");
+      // Otra llamada con la misma clave ganó la carrera: es el mismo reintento.
+      if (result.status === "replayed") {
+        return replayed(replayOf({ fingerprint: fingerprint!, task: result.task }, fingerprint!), day)!;
+      }
+      return text({ created: view(result.task, day) });
     },
   );
 

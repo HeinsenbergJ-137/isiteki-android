@@ -19,7 +19,6 @@ import com.isiteki.app.domain.rules.monthAreaMinutes
 import com.isiteki.app.domain.rules.monthHeat
 import com.isiteki.app.domain.rules.monthNextStep
 import com.isiteki.app.domain.rules.monthQuickSummary
-import com.isiteki.app.domain.rules.monthReferenceDate
 import com.isiteki.app.domain.rules.monthVsPrevious
 import com.isiteki.app.domain.rules.monthWeeks
 import com.isiteki.app.domain.rules.pointsText
