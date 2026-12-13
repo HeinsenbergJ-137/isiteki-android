@@ -56,9 +56,16 @@ class LockedBootAlarms(context: Context, private val receiver: Class<*>) {
             }
     }
 
+    /** Quita las armadas al arrancar y todas las copias («Reiniciar mis datos»). */
+    fun clearAll() {
+        cancelAll()
+        store.clear()
+    }
+
     /**
      * Muestra [alarm] con el móvil bloqueado: canal de alarmas, en bucle y como mucho
-     * [LOCKED_ALARM_TIMEOUT]. Sin botones ni pantalla completa: `HECHO` y `+10 MIN` escriben en la base.
+     * [LOCKED_ALARM_TIMEOUT]. Sin botones ni pantalla completa: marcar o aplazar escribe en la base,
+     * que no se puede abrir hasta desbloquear.
      */
     fun showLocked(alarm: BootAlarm) {
         ReminderNotifier(appContext, receiver).ensureChannels()
