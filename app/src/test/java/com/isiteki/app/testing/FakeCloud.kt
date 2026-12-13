@@ -91,6 +91,9 @@ class FakeCloud {
     }
 }
 
+/** El proceso muere a mitad de una pasada (lo que la app no ve: ni `Stop` ni cancelación). */
+class ProcessDeath : RuntimeException("Proceso terminado")
+
 /** Cuenta en memoria: el token de acceso es el id de usuario (lo que la nube falsa usa como dueño). */
 class FakeAccount(user: String? = "u1", override val isConfigured: Boolean = true) : AccountRepository {
     val account = MutableStateFlow(user?.let { Account(it, "$it@isiteki.test") })
@@ -135,7 +138,14 @@ class FakeAccount(user: String? = "u1", override val isConfigured: Boolean = tru
 
     override suspend fun syncCursor(): Long = cursor
 
+    /** Cuántas escrituras del cursor más mueren (el proceso cae entre la escritura en Room y la del cursor). */
+    var crashCursorWrites = 0
+
     override suspend fun setSyncCursor(revision: Long, atMillis: Long?) {
+        if (crashCursorWrites > 0) {
+            crashCursorWrites--
+            throw ProcessDeath()
+        }
         cursor = revision
         if (atMillis != null) lastSync.value = atMillis
     }
