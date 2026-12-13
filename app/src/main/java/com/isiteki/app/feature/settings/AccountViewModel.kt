@@ -262,6 +262,7 @@ internal fun syncProblemText(result: SyncResult): String? = when (result) {
     SyncResult.OTHER_ACCOUNT -> "Este móvil ya está ligado a otra cuenta."
     SyncResult.OFFLINE -> "Sin conexión. Se sincroniza al volver."
     SyncResult.FAILED -> "No se pudo sincronizar. Se reintenta solo."
+    SyncResult.STUCK -> "Una tarea no se pudo subir. Se reintenta en la próxima."
 }
 
 /** Texto de una llamada a la nube que no salió. */

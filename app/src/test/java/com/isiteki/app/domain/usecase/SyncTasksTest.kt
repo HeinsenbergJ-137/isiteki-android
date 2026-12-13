@@ -119,7 +119,8 @@ class SyncTasksTest {
                 sync = it.sync.copy(syncStatus = SyncStatus.PENDING, updatedAt = 99_999),
             )
         }
-        assertThat(other.sync.run()).isEqualTo(SyncResult.FAILED)
+        // RLS la rechaza (403): la fila se queda atascada, sin reintentos rápidos.
+        assertThat(other.sync.run()).isEqualTo(SyncResult.STUCK)
         assertThat(cloud.all("u1").single { it.id == "t-asistente" }.title).isEqualTo("Preparar la reunión")
     }
 
@@ -221,10 +222,17 @@ class SyncTasksTest {
         a.repos.task.add("Normal", null, null)
         cloud.refused += bad.id
         cloud.write("u1", remote("t-nube", "Desde el asistente"))
-        assertThat(a.sync.run()).isEqualTo(SyncResult.FAILED)
+        // Atascada, no fallida: no dispara reintentos rápidos ni da la pasada por buena.
+        assertThat(a.sync.run()).isEqualTo(SyncResult.STUCK)
+        assertThat(a.account.lastSync.value).isNull()
+        assertThat(a.account.cursor).isEqualTo(cloud.all("u1").maxOf { it.revision!! })
         assertThat(cloud.all("u1").map { it.title }).containsExactly("Normal", "Desde el asistente")
         assertThat(a.tasks().map { it.title }).contains("Desde el asistente")
         assertThat(a.db.tasks.value.getValue(bad.id).sync.syncStatus).isEqualTo(SyncStatus.PENDING)
+        // Sigue atascada en la siguiente pasada, y lo que llega de la nube sigue bajando.
+        cloud.write("u1", remote("t-nube-2", "Otra del asistente"))
+        assertThat(a.sync.run()).isEqualTo(SyncResult.STUCK)
+        assertThat(a.tasks().map { it.title }).contains("Otra del asistente")
         // Un fallo de la nube (5xx) no se reintenta fila a fila ni pierde nada: se corta y sube después.
         cloud.refused.clear()
         cloud.failNextBatches = 1

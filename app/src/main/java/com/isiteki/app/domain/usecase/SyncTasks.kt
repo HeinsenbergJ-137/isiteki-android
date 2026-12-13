@@ -14,8 +14,14 @@ import com.isiteki.app.domain.time.DateProvider
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
-/** Cómo terminó una sincronización. */
-enum class SyncResult { OK, NOT_SIGNED_IN, NO_PROFILE, OTHER_ACCOUNT, OFFLINE, FAILED, DISABLED }
+/**
+ * Cómo terminó una sincronización. [STUCK]: todo subió y bajó salvo filas que la nube no admite
+ * (4xx de datos); siguen pendientes, pero no es un fallo de la pasada y no se reintenta enseguida.
+ */
+enum class SyncResult { OK, STUCK, NOT_SIGNED_IN, NO_PROFILE, OTHER_ACCOUNT, OFFLINE, FAILED, DISABLED }
+
+/** Cómo terminó la subida de una pasada. */
+private enum class PushOutcome { DONE, STUCK, INCOMPLETE }
 
 /**
  * Sincroniza las tareas con la nube (D-044): sube lo pendiente, baja lo que cambió desde el último
@@ -73,18 +79,26 @@ class SyncTasks(
         val pushed = push(p)
         val cursor = pull(p)
         // Alguna tarea no se pudo subir (sigue pendiente): el resto sí, y se dice. La hora de
-        // «Sincronizado» solo se guarda cuando todo subió y bajó.
-        if (!pushed) return SyncResult.FAILED
+        // «Sincronizado» solo se guarda cuando todo subió y bajó. Una fila que la nube no admite
+        // (STUCK) no es un fallo de la pasada: se reintenta en la siguiente, sin reintentos rápidos.
+        when (pushed) {
+            PushOutcome.INCOMPLETE -> return SyncResult.FAILED
+            PushOutcome.STUCK -> return SyncResult.STUCK
+            PushOutcome.DONE -> Unit
+        }
         guard(p)
         account.setSyncCursor(cursor, dates.nowMillis())
         return SyncResult.OK
     }
 
-    /** Sube lo pendiente. `false` si alguna fila se quedó sin subir. */
-    private suspend fun push(p: Pass): Boolean {
+    /**
+     * Sube lo pendiente. [PushOutcome.STUCK] si solo quedaron filas que la nube no admite;
+     * [PushOutcome.INCOMPLETE] si una rechazada no volvió al pedirla (se reintenta).
+     */
+    private suspend fun push(p: Pass): PushOutcome {
         guard(p)
         val pending = local.pending()
-        if (pending.isEmpty()) return true
+        if (pending.isEmpty()) return PushOutcome.DONE
         guard(p)
         val failed = mutableSetOf<String>()
         val accepted = when (val r = remote.push(p.token, pending)) {
@@ -126,9 +140,9 @@ class SyncTasks(
             guard(p)
             local.resolveRejected(rejected, rows)
             // Una rechazada que la nube no devolvió sigue pendiente: la pasada no se da por completa.
-            failed += rejected.map { it.id } - rows.map { it.id }.toSet()
+            if ((rejected.map { it.id } - rows.map { it.id }.toSet()).isNotEmpty()) return PushOutcome.INCOMPLETE
         }
-        return failed.isEmpty()
+        return if (failed.isEmpty()) PushOutcome.DONE else PushOutcome.STUCK
     }
 
     /**
