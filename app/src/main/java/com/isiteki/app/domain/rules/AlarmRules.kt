@@ -17,6 +17,14 @@ const val ALARM_RING_MINUTES = 3
  */
 const val ALARM_HARD_STOP_MINUTES = 5
 
+/**
+ * Minutos tras los que caduca la notificación sonora de una alarma (D-042, O-015.17). Con «Avisos
+ * puntuales», el silenciado llega a los `ALARM_RING_MINUTES` y la caducidad es solo un tope de
+ * seguridad ([ALARM_HARD_STOP_MINUTES]); sin ellos, el silenciado es inexacto y puede llegar tarde,
+ * así que la notificación caduca a los `ALARM_RING_MINUTES`: nunca suena más de 3 min.
+ */
+fun alarmTimeoutMinutes(canScheduleExact: Boolean): Int = if (canScheduleExact) ALARM_HARD_STOP_MINUTES else ALARM_RING_MINUTES
+
 /** Rótulo de la pantalla de alarma. */
 const val ALARM_LABEL = "// ALARMA"
 

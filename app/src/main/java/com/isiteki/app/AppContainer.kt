@@ -297,7 +297,9 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
     val reminderScheduler: ReminderScheduler by lazy { AlarmReminderScheduler(appContext, ReminderReceiver::class.java, mode.name) }
 
     val reminderNotifier: ReminderNotifier by lazy {
-        ReminderNotifier(appContext, ReminderReceiver::class.java, AlarmActivity::class.java, mode.name)
+        ReminderNotifier(appContext, ReminderReceiver::class.java, AlarmActivity::class.java, mode.name) {
+            reminderScheduler.canScheduleExact()
+        }
     }
 
     /** Optimización de batería del sistema, para la línea de Ajustes > Avisos (D-038). */

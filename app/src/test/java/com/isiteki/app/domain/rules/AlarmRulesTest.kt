@@ -91,4 +91,10 @@ class AlarmRulesTest {
         assertThat(liveShownReminders(shown, madrid, logged)).isEmpty()
         assertThat(ALARM_HARD_STOP_MINUTES).isGreaterThan(ALARM_RING_MINUTES)
     }
+
+    @Test
+    fun `O-015-17 - sin avisos puntuales la alarma caduca a los 3 min y con ellos el tope es de seguridad`() {
+        assertThat(alarmTimeoutMinutes(canScheduleExact = false)).isEqualTo(ALARM_RING_MINUTES)
+        assertThat(alarmTimeoutMinutes(canScheduleExact = true)).isEqualTo(ALARM_HARD_STOP_MINUTES)
+    }
 }
