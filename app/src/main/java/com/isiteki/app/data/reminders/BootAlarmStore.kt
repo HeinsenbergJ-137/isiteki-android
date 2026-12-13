@@ -22,6 +22,8 @@ class BootAlarmStore(context: Context) {
 
     fun remove(id: String) = prefs.edit { remove(id) }
 
+    fun clear() = prefs.edit { clear() }
+
     /** Deja solo las de [ids] (las alarmas que siguen programadas). */
     fun retain(ids: Set<String>) = prefs.edit { prefs.all.keys.filter { it !in ids }.forEach { key -> remove(key) } }
 

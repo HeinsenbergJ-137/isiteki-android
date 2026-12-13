@@ -5,6 +5,7 @@ import com.isiteki.app.AppContainer
 import com.isiteki.app.data.local.IsitekiDatabase
 import com.isiteki.app.data.local.RoomTransactionRunner
 import com.isiteki.app.data.mode.DataMode
+import com.isiteki.app.data.reminders.LockedBootAlarms
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Milestone
 import com.isiteki.app.domain.model.MilestoneType
@@ -18,6 +19,7 @@ import com.isiteki.app.domain.rules.Reminder
 import com.isiteki.app.domain.rules.computeProgress
 import com.isiteki.app.domain.rules.ringsAsAlarm
 import com.isiteki.app.domain.time.DateProvider
+import com.isiteki.app.reminders.LockedBootReceiver
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -28,14 +30,14 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 
 /** En debug, las herramientas de DEPURACIÓN existen (D-019). */
-fun createDebugTools(container: AppContainer, context: Context): DebugTools? = DebugToolsImpl(container)
+fun createDebugTools(container: AppContainer, context: Context): DebugTools? = DebugToolsImpl(container, context.applicationContext)
 
 /**
  * Modo prueba, fecha simulada, escenarios y reinicio de los datos reales. Todo lo que escribe
  * comprueba antes la base activa: los escenarios y la fecha simulada solo con la de prueba, el
  * reinicio solo con la real. Si no, lanza un error.
  */
-private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
+private class DebugToolsImpl(private val container: AppContainer, private val context: Context) : DebugTools {
 
     override val isTestMode: Boolean get() = container.mode == DataMode.TEST
 
@@ -70,6 +72,7 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
             account = container.accountRepository,
             clearTables = { withContext(Dispatchers.IO) { container.database.clearAllTables() } },
             clearPreferences = { container.preferences.clear() },
+            clearBootAlarms = { LockedBootAlarms(context, LockedBootReceiver::class.java).clearAll() },
         )
     }
 
@@ -155,8 +158,11 @@ internal suspend fun resetRealDataSteps(
     account: AccountRepository,
     clearTables: suspend () -> Unit,
     clearPreferences: suspend () -> Unit,
+    clearBootAlarms: () -> Unit,
 ) {
     account.signOut()
     clearTables()
     clearPreferences()
+    // Las copias de las alarmas fuertes para el arranque bloqueado (O-008) también son datos reales.
+    clearBootAlarms()
 }

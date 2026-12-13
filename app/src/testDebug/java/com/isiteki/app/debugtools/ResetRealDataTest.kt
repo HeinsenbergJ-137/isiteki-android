@@ -16,10 +16,11 @@ class ResetRealDataTest {
             account = account,
             clearTables = { steps += "tablas:${account.current()?.userId}" },
             clearPreferences = { steps += "ajustes" },
+            clearBootAlarms = { steps += "alarmas de arranque" },
         )
         assertThat(account.current()).isNull()
         assertThat(account.cursor).isEqualTo(0)
         // La base se borra ya sin sesión: el observador no puede ligar el perfil vacío a la cuenta.
-        assertThat(steps).containsExactly("tablas:null", "ajustes").inOrder()
+        assertThat(steps).containsExactly("tablas:null", "ajustes", "alarmas de arranque").inOrder()
     }
 }
