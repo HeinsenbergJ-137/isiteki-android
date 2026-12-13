@@ -5,7 +5,7 @@ Una sola prueba sobre la punta de la pila (`feat/cierre-publicacion`), en lugar 
 ## 0. Antes de instalar (5 min, con el HONOR conectado)
 
 - [ ] Copia de la base real: `adb exec-out run-as com.isiteki.app tar c databases files shared_prefs > isiteki-backups/2026-12-13-publicacion.tar`.
-- [ ] `.\gradlew.bat connectedDebugAndroidTest "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"`: `MigrationTest` (incluidos 8→9, 9→10 y 10→11), `RoomContractTest`, `TaskSyncRoomTest` (501 filas) y `BackupFilesTest` (5 casos) en verde. Después, borrar `databases/migration-test.db*` y desinstalar `com.isiteki.app.test`.
+- [ ] `.\gradlew.bat connectedDebugAndroidTest "-Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true"`: `MigrationTest` (incluidos 8→9, 9→10 y 10→11), `RoomContractTest`, `TaskSyncRoomTest` (501 filas), `BackupFilesTest` (5 casos) y `SupabaseAccountCancelTest` en verde. Después, borrar `databases/migration-test.db*` y desinstalar `com.isiteki.app.test`.
 - [ ] `.\gradlew.bat installDebug` y abrir: tus hábitos y registros siguen ahí (migración a la v11).
 
 ## 1. Fase 8.1: batería (O-001, O-002)
@@ -35,7 +35,7 @@ Una sola prueba sobre la punta de la pila (`feat/cierre-publicacion`), en lugar 
 ## 5. Fase 10: alarmas fuertes
 
 - [ ] Tarea con `ALARMA` dentro de 2 min, con el móvil en silencio y la pantalla apagada: suena a pantalla completa y se corta como mucho a los 3 min.
-- [ ] Reinicia el móvil con una alarma programada para 5 min después y **no lo desbloquees**: suena en la pantalla de bloqueo unos 3 min, sin pantalla completa (O-008). Repite desbloqueando antes: suena la alarma normal, a pantalla completa.
+- [ ] Reinicia el móvil con una alarma programada para 5 min después y **no lo desbloquees**: suena en la pantalla de bloqueo unos 3 min, sin pantalla completa (O-008). Repite desbloqueando antes: suena la alarma normal, a pantalla completa. Durante el arranque bloqueado, `adb logcat` sin `SQLiteCantOpenDatabase` ni cierres de la app (WorkManager espera al desbloqueo).
 - [ ] Quita «Avisos puntuales» en el sistema: una alarma no suena más de 3 min (O-015.17).
 
 ## 6. Datos: exportar y restaurar (O-014), antes de pasar a release
