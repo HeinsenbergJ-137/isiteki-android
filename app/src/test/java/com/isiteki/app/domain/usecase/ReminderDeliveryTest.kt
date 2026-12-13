@@ -133,4 +133,20 @@ class ReminderDeliveryTest {
         dates.millis = first.toEpochMilliseconds()
         assertThat(reminders.findDelivery("habit|$leer|2026-10-25", fold, first, "TEST")?.at).isEqualTo(first)
     }
+
+    @Test
+    fun `O-006 - a las 00-35Z, con la primera 02-30 en la gracia, se programa la segunda`() = runTest {
+        // Revisión: la ventana empieza 10 min antes; la primera 02:30 (00:30Z) cae ahí y no debe tapar la segunda.
+        val fold = LocalDate(2026, 10, 25)
+        val dates = FakeDateProvider(fold)
+        val (leer, repos) = seed(dates, LocalTime(2, 30))
+        val second = Instant.parse("2026-10-25T01:30:00Z")
+        dates.millis = Instant.parse("2026-10-25T00:35:00Z").toEpochMilliseconds()
+        val reminders = reschedule(repos, dates, fold)
+        val id = "habit|$leer|2026-10-25"
+        assertThat(reminders().map { it.id }).contains(id)
+        assertThat(scheduler.alarms[id]).isEqualTo(second)
+        dates.millis = second.toEpochMilliseconds()
+        assertThat(reminders.findDelivery(id, fold, second, "TEST")?.at).isEqualTo(second)
+    }
 }

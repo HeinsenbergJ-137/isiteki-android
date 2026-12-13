@@ -12,6 +12,7 @@ import com.isiteki.app.domain.rules.ReminderInput
 import com.isiteki.app.domain.rules.ReminderSettings
 import com.isiteki.app.domain.rules.isCurrentDelivery
 import com.isiteki.app.domain.rules.isTaskReminderDay
+import com.isiteki.app.domain.rules.nextOccurrence
 import com.isiteki.app.domain.rules.occurrencesOf
 import com.isiteki.app.domain.rules.realAlarmInstant
 import com.isiteki.app.domain.rules.remindersBetween
@@ -85,9 +86,10 @@ class RescheduleReminders(
         val offset = offsetDays()
         val realNow = realNow?.invoke() ?: shiftDays(now, -offset, zone)
         val live = window(now, input)
-        val upcoming = live.filter { it.at > now }.mapNotNull { r ->
-            realAlarmInstant(r.date, r.time, offset, zone, realNow)?.let { r to it }
-        }
+        // La ventana empieza [GRACE] antes de ahora: en la hora repetida (O-006), un aviso cuya primera
+        // ocurrencia cae en esos minutos aún tiene la segunda por delante, y esa es la que se programa.
+        val upcoming = live.mapNotNull { r -> if (r.at > now) r else nextOccurrence(r.date, r.time, zone, now)?.let { r.copy(at = it) } }
+            .mapNotNull { r -> realAlarmInstant(r.date, r.time, offset, zone, realNow)?.let { r to it } }
         val keep = live.map { it.id }.toSet()
         (scheduler.scheduledIds() - keep).forEach(scheduler::cancel)
         upcoming.forEach { (reminder, at) -> scheduler.schedule(reminder, at) }
