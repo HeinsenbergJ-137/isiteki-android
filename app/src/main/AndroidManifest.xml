@@ -71,6 +71,19 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <!--
+          Alarmas fuertes antes del primer desbloqueo (O-008): solo lee el almacenamiento protegido del
+          dispositivo. Exportado por LOCKED_BOOT_COMPLETED; lo que muestra sale siempre de su almacén.
+        -->
+        <receiver
+            android:name=".reminders.LockedBootReceiver"
+            android:directBootAware="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

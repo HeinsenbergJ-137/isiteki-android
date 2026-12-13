@@ -8,7 +8,9 @@ import android.os.Build
 import android.os.SystemClock
 import androidx.core.content.edit
 import com.isiteki.app.domain.repository.ReminderScheduler
+import com.isiteki.app.domain.rules.BootAlarm
 import com.isiteki.app.domain.rules.Reminder
+import com.isiteki.app.domain.rules.ringsAsAlarm
 import kotlin.time.Duration
 import kotlin.time.Instant
 
@@ -26,12 +28,16 @@ class AlarmReminderScheduler(context: Context, private val receiver: Class<*>, p
     private val alarms: AlarmManager = requireNotNull(appContext.getSystemService(AlarmManager::class.java))
     private val prefs = appContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
+    /** Copias de las alarmas fuertes para volver a armarlas antes del primer desbloqueo (O-008). */
+    private val bootAlarms = BootAlarmStore(appContext)
+
     override fun canScheduleExact(): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
 
     override suspend fun scheduledIds(): Set<String> = prefs.getStringSet(KEY_IDS, null).orEmpty().toSet()
 
     override suspend fun saveScheduledIds(ids: Set<String>) {
         prefs.edit { putStringSet(KEY_IDS, ids) }
+        bootAlarms.retain(ids)
     }
 
     override fun schedule(reminder: Reminder, at: Instant) {
@@ -46,6 +52,11 @@ class AlarmReminderScheduler(context: Context, private val receiver: Class<*>, p
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+        if (ringsAsAlarm(reminder)) {
+            bootAlarms.put(BootAlarm(reminder.id, reminder.date, reminder.at, at, mode, reminder.title, reminder.text.orEmpty()))
+        } else {
+            bootAlarms.remove(reminder.id)
+        }
         if (reminder.alarm && setAlarmClock(at.toEpochMilliseconds(), pending)) return
         setAlarm(at.toEpochMilliseconds(), pending)
     }
@@ -100,6 +111,7 @@ class AlarmReminderScheduler(context: Context, private val receiver: Class<*>, p
     }
 
     override fun cancel(id: String) {
+        bootAlarms.remove(id)
         val intent = ReminderIntents.broadcast(appContext, receiver, ReminderIntents.ACTION_FIRE, id)
         val flags = PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
         PendingIntent.getBroadcast(appContext, ReminderIntents.requestCode(id), intent, flags)?.let {

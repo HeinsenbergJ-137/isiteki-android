@@ -3,6 +3,7 @@ package com.isiteki.app
 import android.app.Activity
 import android.app.Application
 import android.content.Intent
+import androidx.core.os.UserManagerCompat
 import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.data.mode.DataModeStore
 import com.isiteki.app.data.sync.BackgroundSync
@@ -17,14 +18,24 @@ class IsitekiApp : Application() {
      */
     private val containers = mutableMapOf<DataMode, AppContainer>()
 
-    lateinit var container: AppContainer
-        private set
+    private lateinit var active: AppContainer
+
+    /**
+     * Contenedor del modo activo. Se crea la primera vez que se pide: el proceso puede arrancar antes
+     * del primer desbloqueo (alarmas fuertes, O-008), cuando el modo de datos y la base aún no se pueden
+     * leer; ningún componente de ese momento lo pide.
+     */
+    val container: AppContainer
+        get() {
+            ensureSelected()
+            return active
+        }
 
     /** Sube cada vez que se elige un modo: real → prueba → real son dos épocas distintas del mismo contenedor. */
     @Volatile private var epoch = 0L
 
     /** La época actual si [candidate] es el contenedor del modo activo (D-019); si no, `null`. */
-    fun epochOf(candidate: AppContainer): Long? = if (::container.isInitialized && container === candidate) epoch else null
+    fun epochOf(candidate: AppContainer): Long? = if (::active.isInitialized && active === candidate) epoch else null
 
     /** Vigilancia de los avisos (D-029) del contenedor activo; la del otro modo se cancela al cambiar. */
     private var reminders: Job? = null
@@ -35,9 +46,16 @@ class IsitekiApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Bloqueado tras reiniciar (O-008): solo corre `LockedBootReceiver`; el resto espera al desbloqueo.
+        if (!UserManagerCompat.isUserUnlocked(this)) return
         // La alarma horaria de sincronización de la Fase 11 se sustituyó por WorkManager (O-013).
         BackgroundSync.cancelLegacyAlarm(this, ReminderReceiver::class.java)
-        select(DataModeStore.read(this))
+        ensureSelected()
+    }
+
+    @Synchronized
+    private fun ensureSelected() {
+        if (!::active.isInitialized) select(DataModeStore.read(this))
     }
 
     /**
@@ -65,16 +83,17 @@ class IsitekiApp : Application() {
      * Activa el contenedor de [mode] y sus avisos: los del otro modo dejan de vigilarse y la primera
      * reprogramación cancela sus alarmas (los ids programados son comunes a los dos modos, D-019).
      */
+    @Synchronized
     private fun select(mode: DataMode) {
         epoch++
-        container = containers.getOrPut(mode) {
+        active = containers.getOrPut(mode) {
             AppContainer(this, mode).also { created -> Features.forEach { it.onAppStart(created) } }
         }
         reminders?.cancel()
-        reminders = container.startReminders()
+        reminders = active.startReminders()
         milestones?.cancel()
-        milestones = container.startMilestones()
+        milestones = active.startMilestones()
         sync?.cancel()
-        sync = container.startSync()
+        sync = active.startSync()
     }
 }
