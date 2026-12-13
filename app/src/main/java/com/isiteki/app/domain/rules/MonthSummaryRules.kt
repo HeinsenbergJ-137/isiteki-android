@@ -4,7 +4,6 @@ import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Cadence
 import com.isiteki.app.domain.model.DayPlan
 import com.isiteki.app.domain.model.HabitLog
-import com.isiteki.app.domain.model.HabitType
 import com.isiteki.app.domain.model.HabitWithSchedules
 import com.isiteki.app.domain.model.MonthPlan
 import com.isiteki.app.domain.model.MorningReview

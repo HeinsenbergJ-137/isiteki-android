@@ -23,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import com.isiteki.app.domain.model.FutureSelf
 import com.isiteki.app.domain.rules.formatThousands
 import com.isiteki.app.ui.components.AreaGlyph
-import com.isiteki.app.ui.components.HabitTypeGlyph
 import com.isiteki.app.ui.components.SquareSwitch
 import com.isiteki.app.ui.theme.BorderWidth
 import com.isiteki.app.ui.theme.IsitekiColors

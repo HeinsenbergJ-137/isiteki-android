@@ -19,10 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import com.isiteki.app.domain.rules.AlertStyle
 import com.isiteki.app.domain.rules.alertStyleOf
-import com.isiteki.app.ui.components.DoneBox
 import com.isiteki.app.ui.components.PrimaryButton
 import com.isiteki.app.ui.components.SectionLabel
 import com.isiteki.app.ui.components.SelectChip
