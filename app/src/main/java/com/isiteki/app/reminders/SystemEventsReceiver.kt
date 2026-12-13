@@ -18,15 +18,17 @@ import kotlinx.coroutines.launch
 class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in ACTIONS) return
-        // Desbloqueado: las alarmas armadas antes del desbloqueo (O-008) dejan paso a las normales.
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) LockedBootAlarms(context, LockedBootReceiver::class.java).cancelAll()
         val container = (context.applicationContext as IsitekiApp).container
         // Hora o zona nuevas: «hoy» se relee antes de calcular.
         container.dateProvider.refresh()
         val pending = goAsync()
         container.appScope.launch {
             try {
-                container.rescheduleReminders()
+                rescheduleThenRetireLocked(
+                    reschedule = { container.rescheduleReminders() },
+                    retireLocked = { LockedBootAlarms(context, LockedBootReceiver::class.java).cancelAll() },
+                    booted = intent.action == Intent.ACTION_BOOT_COMPLETED,
+                )
                 // Tras reiniciar o cambiar la hora: la notificación y la alarma del enfoque (D-032).
                 container.focusSync.republish()
             } catch (e: CancellationException) {
@@ -50,4 +52,13 @@ class SystemEventsReceiver : BroadcastReceiver() {
             "android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED",
         )
     }
+}
+
+/**
+ * Reprograma los avisos y, tras un arranque ([booted]), quita las alarmas armadas antes del desbloqueo
+ * (O-008) solo si las normales se programaron: si [reschedule] falla, lanza y las de arranque siguen armadas.
+ */
+internal suspend fun rescheduleThenRetireLocked(reschedule: suspend () -> Unit, retireLocked: () -> Unit, booted: Boolean) {
+    reschedule()
+    if (booted) retireLocked()
 }
