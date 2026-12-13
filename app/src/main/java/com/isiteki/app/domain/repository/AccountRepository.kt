@@ -37,8 +37,11 @@ interface AccountRepository {
     /** Pide a Supabase que mande el código de acceso a [email] (crea la cuenta si no existe). */
     suspend fun sendCode(email: String): AccountResult
 
-    /** Entra con el [code] que llegó a [email]. */
-    suspend fun verify(email: String, code: String): AccountResult
+    /**
+     * Entra con el [code] que llegó a [email]. [stillWanted] se comprueba justo antes de publicar la
+     * sesión: si el acceso se canceló entretanto, no se guarda nada y la respuesta es `FAILED`.
+     */
+    suspend fun verify(email: String, code: String, stillWanted: () -> Boolean = { true }): AccountResult
 
     /** Sale: borra la sesión del móvil y el cursor de sincronización. Los datos locales se quedan. */
     suspend fun signOut()

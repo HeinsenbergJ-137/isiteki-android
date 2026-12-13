@@ -11,14 +11,19 @@ import com.isiteki.app.domain.repository.TaskSyncLocal
 import com.isiteki.app.domain.rules.SYNC_PAGE_SIZE
 import com.isiteki.app.domain.rules.nextCursor
 import com.isiteki.app.domain.time.DateProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 /**
  * Cómo terminó una sincronización. [STUCK]: todo subió y bajó salvo filas que la nube no admite
  * (4xx de datos); siguen pendientes, pero no es un fallo de la pasada y no se reintenta enseguida.
+ * [RATE_LIMITED]: la nube pidió esperar (429); [SERVER_ERROR]: falló la nube (5xx).
  */
-enum class SyncResult { OK, STUCK, NOT_SIGNED_IN, NO_PROFILE, OTHER_ACCOUNT, OFFLINE, FAILED, DISABLED }
+enum class SyncResult { OK, STUCK, NOT_SIGNED_IN, NO_PROFILE, OTHER_ACCOUNT, OFFLINE, RATE_LIMITED, SERVER_ERROR, FAILED, DISABLED }
 
 /** Cómo terminó la subida de una pasada. */
 private enum class PushOutcome { DONE, STUCK, INCOMPLETE }
@@ -44,7 +49,27 @@ class SyncTasks(
     /** Lo que corta una pasada a medias. */
     private class Stop(val result: SyncResult) : Exception()
 
+    private val last = MutableStateFlow<SyncResult?>(null)
+
+    /**
+     * Cómo acabó la última pasada, la lance quien la lance (Ajustes, el observador, la de fondo o al
+     * abrir la app): la línea de Ajustes lo muestra (O-015.15). `null` antes de la primera.
+     */
+    fun observeLastResult(): StateFlow<SyncResult?> = last.asStateFlow()
+
     suspend fun run(): SyncResult = mutex.withLock {
+        val result = try {
+            runLocked()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            SyncResult.FAILED
+        }
+        last.value = result
+        result
+    }
+
+    private suspend fun runLocked(): SyncResult {
         val epoch = activeEpoch()
         if (epoch == null || !account.isConfigured) return SyncResult.DISABLED
         // Un 401 antes de la caducidad calculada: se renueva el token una vez y se reintenta.
@@ -61,7 +86,7 @@ class SyncTasks(
                 account.tokenRejected()
             }
         }
-        SyncResult.NOT_SIGNED_IN
+        return SyncResult.NOT_SIGNED_IN
     }
 
     /** La sesión y la época del modo con las que empezó una pasada. */
@@ -177,6 +202,14 @@ class SyncTasks(
     private fun failure(r: Remote<*>): SyncResult = when (r) {
         Remote.Offline -> SyncResult.OFFLINE
         Remote.Unauthorized -> SyncResult.NOT_SIGNED_IN
-        else -> SyncResult.FAILED
+        is Remote.Failed -> syncFailureOf(r.code)
+        is Remote.Ok -> SyncResult.FAILED
     }
+}
+
+/** Resultado de una respuesta fallida de la nube por su código HTTP (O-015.15). */
+fun syncFailureOf(httpCode: Int): SyncResult = when (httpCode) {
+    429 -> SyncResult.RATE_LIMITED
+    in 500..599 -> SyncResult.SERVER_ERROR
+    else -> SyncResult.FAILED
 }

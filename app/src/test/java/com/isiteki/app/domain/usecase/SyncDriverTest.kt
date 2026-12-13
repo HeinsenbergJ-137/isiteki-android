@@ -65,13 +65,14 @@ class SyncDriverTest {
 
     @Test
     fun `sin red o con la nube fallando se pide una pasada de fondo`() = runTest {
-        for (result in listOf(SyncResult.OFFLINE, SyncResult.FAILED)) {
+        val retried = listOf(SyncResult.OFFLINE, SyncResult.RATE_LIMITED, SyncResult.SERVER_ERROR, SyncResult.FAILED)
+        for (result in retried) {
             next = { result }
             assertThat(driver.syncNow()).isEqualTo(result)
         }
         next = { error("Respuesta ilegible") }
         assertThat(driver.syncNow()).isEqualTo(SyncResult.FAILED)
-        assertThat(scheduler.calls).containsExactly("soon", "soon", "soon")
+        assertThat(scheduler.calls).containsExactly("soon", "soon", "soon", "soon", "soon")
     }
 
     @Test
@@ -93,7 +94,8 @@ class SyncDriverTest {
 
     @Test
     fun `la pasada de fondo se reintenta hasta el tope sin red o con la nube fallando`() = runTest {
-        for (result in listOf(SyncResult.OFFLINE, SyncResult.FAILED)) {
+        val retried = listOf(SyncResult.OFFLINE, SyncResult.RATE_LIMITED, SyncResult.SERVER_ERROR, SyncResult.FAILED)
+        for (result in retried) {
             next = { result }
             assertThat(driver.backgroundPass(attempt = 0)).isTrue()
             assertThat(driver.backgroundPass(attempt = SYNC_MAX_RETRIES - 1)).isTrue()
