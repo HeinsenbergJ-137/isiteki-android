@@ -12,7 +12,12 @@ import {
   localDate,
   normalizeTitle,
   OPEN_MAX,
+  REQUEST_DELETED,
   REQUEST_KEY_ERROR,
+  REQUEST_MISMATCH,
+  type Replay,
+  replayOf,
+  requestFingerprint,
   sortTasks,
   statusOf,
   type Task,
@@ -44,6 +49,14 @@ function text(value: unknown) {
 
 function fail(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true };
+}
+
+/** La respuesta a un alta repetida; `null` si no lo es y hay que crearla. */
+function replayed(replay: Replay, day: string) {
+  if (replay.kind === "none") return null;
+  if (replay.kind === "mismatch") return fail(REQUEST_MISMATCH);
+  if (replay.kind === "deleted") return fail(REQUEST_DELETED);
+  return text({ already_created: view(replay.task, day) });
 }
 
 async function openTasks(ctx: Ctx): Promise<Task[]> {
@@ -154,8 +167,16 @@ function buildServer(ctx: Ctx): McpServer {
       const clean = normalizeTitle(title);
       const date = due_date ?? null;
       const time = due_time ?? null;
+      if (request_id !== undefined && !isRequestKey(request_id)) return fail(REQUEST_KEY_ERROR);
+      const fingerprint = request_id === undefined ? null : requestFingerprint(clean, date, time, Boolean(alarm));
+      // Un reintento se reconoce antes de validar: pasada la medianoche, su fecha ya no sería válida.
+      if (request_id !== undefined) {
+        const { data, error } = await admin.rpc("mcp_task_request", { p_user: ctx.userId, p_request_key: request_id });
+        if (error) throw new Error(error.message);
+        const replay = replayed(replayOf(data, fingerprint!), day);
+        if (replay) return replay;
+      }
       const errors = validate(clean, date, time, day);
-      if (request_id !== undefined && !isRequestKey(request_id)) errors.push(REQUEST_KEY_ERROR);
       if (errors.length) return fail(errors.join(" "));
       // Contar e insertar van juntos en la base, con el bloqueo de la cuenta (O-009).
       const now = Date.now();
@@ -169,13 +190,19 @@ function buildServer(ctx: Ctx): McpServer {
         p_alarm: Boolean(alarm) && time !== null,
         p_now: now,
         p_request_key: request_id ?? null,
+        p_fingerprint: fingerprint,
         p_open_max: OPEN_MAX,
       });
       if (error) throw new Error(error.message);
-      const result = data as { status: "created" | "replayed" | "full"; task: Task | null };
+      const result = data as { status: "created" | "replayed" | "mismatch" | "full"; task: Task | null };
       if (result.status === "full") return fail(`Hay ${OPEN_MAX} tareas abiertas: cierra alguna antes.`);
-      if (result.status === "replayed") return text({ already_created: view(result.task!, day) });
-      return text({ created: view(result.task!, day) });
+      if (result.status === "mismatch") return fail(REQUEST_MISMATCH);
+      if (!result.task) throw new Error("La base no devolvió la tarea.");
+      // Otra llamada con la misma clave ganó la carrera: es el mismo reintento.
+      if (result.status === "replayed") {
+        return replayed(replayOf({ fingerprint: fingerprint!, task: result.task }, fingerprint!), day)!;
+      }
+      return text({ created: view(result.task, day) });
     },
   );
 

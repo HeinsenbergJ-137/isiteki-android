@@ -130,3 +130,31 @@ export function sortTasks(tasks: Task[], doneToday = false): Task[] {
     return agenda(a, b);
   });
 }
+
+/**
+ * Huella de lo que pide un alta (título ya normalizado, fecha, hora y alarma), guardada con su clave:
+ * la misma clave con otra petición no es un reintento.
+ */
+export function requestFingerprint(title: string | null, dueDate: string | null, dueTime: string | null, alarm: boolean): string {
+  return JSON.stringify([title, dueDate, dueTime, alarm && dueTime !== null]);
+}
+
+export type Replay =
+  | { kind: "none" }
+  | { kind: "mismatch" }
+  | { kind: "deleted"; task: Task }
+  | { kind: "replayed"; task: Task };
+
+/**
+ * Qué hacer con un alta cuya clave ya se usó ([stored], de `mcp_task_request`, o `null`). Se decide
+ * antes de validar: un reintento pasada la medianoche no falla por fecha. Sin tarea guardada, se crea.
+ */
+export function replayOf(stored: { fingerprint: string; task: Task | null } | null, fingerprint: string): Replay {
+  if (!stored) return { kind: "none" };
+  if (stored.fingerprint !== fingerprint) return { kind: "mismatch" };
+  if (!stored.task) return { kind: "none" };
+  return stored.task.is_deleted ? { kind: "deleted", task: stored.task } : { kind: "replayed", task: stored.task };
+}
+
+export const REQUEST_MISMATCH = "request_id_mismatch: esa clave ya se usó con otra tarea. Usa una clave nueva.";
+export const REQUEST_DELETED = "Esa alta ya se hizo y la tarea se borró después. Si la quieres otra vez, créala con una clave nueva.";

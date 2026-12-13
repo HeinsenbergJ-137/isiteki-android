@@ -1,6 +1,6 @@
 // Tests de las reglas del servidor MCP (D-045). Uso: `deno test supabase/functions/mcp/rules_test.ts`.
 import { assertEquals } from "jsr:@std/assert@1";
-import { isRequestKey, localDate, normalizeTitle, sortTasks, statusOf, type Task, validate, view } from "./rules.ts";
+import { isRequestKey, localDate, normalizeTitle, replayOf, requestFingerprint, sortTasks, statusOf, type Task, validate, view } from "./rules.ts";
 
 function task(values: Partial<Task>): Task {
   return {
@@ -98,4 +98,29 @@ Deno.test("la clave de idempotencia es corta y sin espacios", () => {
   assertEquals(isRequestKey("a".repeat(101)), false);
   assertEquals(isRequestKey(""), false);
   assertEquals(isRequestKey("con espacio"), false);
+});
+
+Deno.test("la huella de un alta cambia con el título, la fecha, la hora o la alarma", () => {
+  const base = requestFingerprint("Banco", "2026-12-14", "09:30", true);
+  assertEquals(base, requestFingerprint("Banco", "2026-12-14", "09:30", true));
+  for (const other of [
+    requestFingerprint("Banco 2", "2026-12-14", "09:30", true),
+    requestFingerprint("Banco", "2026-12-15", "09:30", true),
+    requestFingerprint("Banco", "2026-12-14", "10:00", true),
+    requestFingerprint("Banco", "2026-12-14", "09:30", false),
+  ]) assertEquals(other === base, false);
+  // Sin hora no hay alarma: pedirla o no es la misma alta.
+  assertEquals(requestFingerprint("Banco", null, null, true), requestFingerprint("Banco", null, null, false));
+});
+
+Deno.test("una clave repetida se reconoce, se rechaza con otra petición y avisa si se borró", () => {
+  const fp = requestFingerprint("Banco", "2026-12-12", null, false);
+  // Un reintento pasada la medianoche: la fecha ya pasó, pero es la misma alta.
+  const live = task({ id: "a", title: "Banco", due_date: "2026-12-12" });
+  assertEquals(replayOf(null, fp), { kind: "none" });
+  assertEquals(replayOf({ fingerprint: fp, task: live }, fp), { kind: "replayed", task: live });
+  assertEquals(replayOf({ fingerprint: "otra", task: live }, fp), { kind: "mismatch" });
+  const gone = task({ id: "a", is_deleted: true });
+  assertEquals(replayOf({ fingerprint: fp, task: gone }, fp), { kind: "deleted", task: gone });
+  assertEquals(replayOf({ fingerprint: fp, task: null }, fp), { kind: "none" });
 });

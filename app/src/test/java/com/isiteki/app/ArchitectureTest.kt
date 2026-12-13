@@ -103,9 +103,12 @@ class ArchitectureTest {
     @Test
     fun `ningun import sin usar`() {
         val sourceSets = File("src").listFiles { f -> f.isDirectory }.orEmpty()
-        val hits = sourceSets
+        assertWithMessage("Debe haber source sets en src/ (el test corre desde el módulo app)")
+            .that(sourceSets.map { it.name }).containsAtLeast("main", "test")
+        val files = sourceSets.asSequence().flatMap { it.walkTopDown().filter { f -> f.extension == "kt" } }.toList()
+        assertWithMessage("Debe haber archivos .kt en src/main").that(files.filter { "main" in it.path }).isNotEmpty()
+        val hits = files
             .asSequence()
-            .flatMap { it.walkTopDown().filter { f -> f.extension == "kt" } }
             .flatMap { file -> unusedImports(file).map { "${file.path}: $it" } }
             .toList()
         assertWithMessage("Imports sin usar: bórralos").that(hits).isEmpty()

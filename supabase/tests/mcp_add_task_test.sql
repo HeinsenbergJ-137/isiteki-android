@@ -2,6 +2,8 @@
 -- una clave repetida devuelve la misma tarea, otra cuenta no ve la clave ni la tarea, un usuario no
 -- puede llamar a la función, y las escrituras del móvil (upsert) nunca se rechazan por el tope.
 -- Se ejecuta dentro de una transacción que se deshace.
+-- También: la misma clave con otra huella es `mismatch`, el reintento de una tarea borrada la devuelve
+-- borrada, y las claves caducadas se limpian en todas las cuentas.
 -- Uso: pegar en el editor SQL del proyecto (o psql) y comprobar que termina con "ALTAS OK".
 begin;
 
@@ -27,22 +29,36 @@ declare
 begin
   -- La 200 entra, con clave.
   r := public.mcp_add_task('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-00000000c200',
-                           'La 200', date '2026-12-13', date '2026-12-14', time '09:30', true, 1000, 'alta-1');
+                           'La 200', date '2026-12-13', date '2026-12-14', time '09:30', true, 1000, 'alta-1', 'fp-1');
   if r->>'status' <> 'created' then raise exception 'La 200 no entró: %', r; end if;
   if (r->'task'->>'alarm')::boolean is not true then raise exception 'Se perdió la alarma'; end if;
 
   -- El reintento con la misma clave devuelve la misma tarea aunque ya haya 200.
   again := public.mcp_add_task('00000000-0000-4000-8000-0000000000a1', '00000000-0000-4000-8000-00000000c999',
-                               'La 200', date '2026-12-13', date '2026-12-14', time '09:30', true, 2000, 'alta-1');
+                               'La 200', date '2026-12-13', date '2026-12-14', time '09:30', true, 2000, 'alta-1', 'fp-1');
   if again->>'status' <> 'replayed' then raise exception 'El reintento no se reconoció: %', again; end if;
   if again->'task'->>'id' <> '00000000-0000-4000-8000-00000000c200' then raise exception 'El reintento dio otra tarea'; end if;
+
+  -- La misma clave con otra petición no es un reintento.
+  again := public.mcp_add_task('00000000-0000-4000-8000-0000000000a1', gen_random_uuid(),
+                               'Otra cosa', date '2026-12-13', null, null, false, 2000, 'alta-1', 'fp-otra');
+  if again->>'status' <> 'mismatch' or again->'task' <> 'null'::jsonb then raise exception 'Clave con otra huella: %', again; end if;
+
+  -- La consulta previa del servidor da la huella y la tarea.
+  again := public.mcp_task_request('00000000-0000-4000-8000-0000000000a1', 'alta-1');
+  if again->>'fingerprint' <> 'fp-1' or again->'task'->>'id' <> '00000000-0000-4000-8000-00000000c200' then
+    raise exception 'mcp_task_request: %', again;
+  end if;
+  if public.mcp_task_request('00000000-0000-4000-8000-0000000000a1', 'no-existe') is not null then
+    raise exception 'Una clave inventada da algo';
+  end if;
 
   -- La 201, sin clave o con otra, no entra.
   r := public.mcp_add_task('00000000-0000-4000-8000-0000000000a1', gen_random_uuid(),
                            'La 201', date '2026-12-13', null, null, false, 3000);
   if r->>'status' <> 'full' then raise exception 'Se pasó el tope sin clave: %', r; end if;
   r := public.mcp_add_task('00000000-0000-4000-8000-0000000000a1', gen_random_uuid(),
-                           'La 201', date '2026-12-13', null, null, false, 3000, 'alta-2');
+                           'La 201', date '2026-12-13', null, null, false, 3000, 'alta-2', 'fp-2');
   if r->>'status' <> 'full' then raise exception 'Se pasó el tope con clave: %', r; end if;
   if exists (select 1 from public.mcp_task_requests where request_key = 'alta-2') then
     raise exception 'Un alta rechazada guardó su clave';
@@ -54,9 +70,31 @@ begin
 
   -- La misma clave en otra cuenta es otra alta; una alarma sin hora se guarda sin alarma.
   r := public.mcp_add_task('00000000-0000-4000-8000-0000000000b2', '00000000-0000-4000-8000-00000000d001',
-                           'De B', date '2026-12-13', null, null, true, 1000, 'alta-1');
+                           'De B', date '2026-12-13', null, null, true, 1000, 'alta-1', 'fp-b');
   if r->>'status' <> 'created' then raise exception 'B no pudo usar la misma clave: %', r; end if;
   if (r->'task'->>'alarm')::boolean then raise exception 'Alarma sin hora'; end if;
+
+  -- Una tarea creada con clave y borrada después: el reintento la devuelve marcada como borrada.
+  update public.tasks set is_deleted = true, updated_at = 9000 where id = '00000000-0000-4000-8000-00000000d001';
+  r := public.mcp_add_task('00000000-0000-4000-8000-0000000000b2', gen_random_uuid(),
+                           'De B', date '2026-12-13', null, null, true, 9500, 'alta-1', 'fp-b');
+  if r->>'status' <> 'replayed' or (r->'task'->>'is_deleted')::boolean is not true then
+    raise exception 'Reintento de una borrada: %', r;
+  end if;
+
+  -- Claves caducadas: se limpian las de cualquier cuenta, y la caducada de esta alta no choca.
+  insert into public.mcp_task_requests (user_id, request_key, task_id, fingerprint, created_at) values
+    ('00000000-0000-4000-8000-0000000000b2', 'vieja-b', gen_random_uuid(), 'x', now() - interval '8 days'),
+    ('00000000-0000-4000-8000-0000000000b2', 'vieja-propia', gen_random_uuid(), 'x', now() - interval '8 days');
+  if public.mcp_task_request('00000000-0000-4000-8000-0000000000b2', 'vieja-propia') is not null then
+    raise exception 'Una clave caducada sigue valiendo';
+  end if;
+  r := public.mcp_add_task('00000000-0000-4000-8000-0000000000b2', gen_random_uuid(),
+                           'Otra de B', date '2026-12-13', null, null, false, 9600, 'vieja-propia', 'fp-nueva');
+  if r->>'status' <> 'created' then raise exception 'La clave caducada chocó: %', r; end if;
+  if exists (select 1 from public.mcp_task_requests where request_key = 'vieja-b') then
+    raise exception 'No se limpian las claves caducadas';
+  end if;
 end $$;
 
 -- Un usuario no llama a la función ni ve las claves.
