@@ -2,10 +2,10 @@ package com.isiteki.app.data.backup
 
 import android.content.Context
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.core.net.toUri
 import com.isiteki.app.data.local.IsitekiDatabase
 import com.isiteki.app.data.preferences.PreferencesStore
-import com.isiteki.app.domain.repository.AccountRepository
 import com.isiteki.app.domain.repository.BackupRepository
 import com.isiteki.app.domain.repository.ExportResult
 import com.isiteki.app.domain.repository.InspectResult
@@ -14,7 +14,6 @@ import com.isiteki.app.domain.rules.BackupManifest
 import com.isiteki.app.domain.rules.BackupProblem
 import com.isiteki.app.domain.rules.backupSettings
 import com.isiteki.app.domain.rules.encodeBackupManifest
-import com.isiteki.app.domain.rules.restoredSettings
 import com.isiteki.app.domain.time.DateProvider
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -33,7 +32,6 @@ class FileBackupRepository(
     context: Context,
     private val database: IsitekiDatabase,
     private val preferences: PreferencesStore,
-    private val account: AccountRepository,
     private val dates: DateProvider,
     private val appVersion: String,
 ) : BackupRepository {
@@ -53,9 +51,7 @@ class FileBackupRepository(
         withContext(Dispatchers.IO) {
             runCatching {
                 requireReal()
-                if (count(database.openHelper.readableDatabase, "SELECT COUNT(*) FROM profiles WHERE is_deleted = 0") == 0) {
-                    return@runCatching ExportResult.Nothing
-                }
+                if (count(database.openHelper.readableDatabase, PROFILES) == 0) return@runCatching ExportResult.Nothing
                 work.mkdirs()
                 val snapshot = File(work, "export.db")
                 snapshotDatabase(database, snapshot)
@@ -65,13 +61,26 @@ class FileBackupRepository(
                 out.use { writeBackupZip(it, encodeBackupManifest(manifest), snapshot) }
                 PendingRestore.deleteWithSideFiles(snapshot)
                 ExportResult.Ok
-            }.getOrDefault(ExportResult.Failed).also { if (it != ExportResult.Ok) deleteDocument(target) }
+            }.getOrDefault(ExportResult.Failed).also { if (it == ExportResult.Failed) deleteIfEmpty(target) }
         }
     }
 
-    /** Sin copia, no se deja un archivo vacío en la carpeta que eligió el usuario. */
-    private fun deleteDocument(target: String) {
-        runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, target.toUri()) }
+    /**
+     * Si la copia falló, no se deja un archivo vacío en la carpeta del usuario; uno con contenido (que
+     * pudo elegir para sobrescribir) no se toca.
+     */
+    private fun deleteIfEmpty(target: String) {
+        val uri = target.toUri()
+        val size = runCatching {
+            appContext.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { c ->
+                if (c.moveToFirst() && !c.isNull(0)) c.getLong(0) else null
+            }
+        }.getOrNull()
+        if (size == 0L) runCatching { DocumentsContract.deleteDocument(appContext.contentResolver, uri) }
+    }
+
+    override suspend fun hasData(): Boolean = withContext(Dispatchers.IO) {
+        runCatching { count(database.openHelper.readableDatabase, PROFILES) > 0 }.getOrDefault(false)
     }
 
     override suspend fun inspect(source: String): InspectResult = lock.withLock {
@@ -99,17 +108,19 @@ class FileBackupRepository(
             staged = null
             if (!from.isFile) return@withContext false
             PendingRestore.deleteWithSideFiles(to)
-            // Renombrar es el punto sin vuelta: desde aquí, el próximo arranque coloca la copia.
-            if (!from.renameTo(to)) return@withContext false
-            preferences.restoreBackupSettings(restoredSettings(manifest.settings))
-            // Las tareas de la copia pueden ser más viejas que el cursor: se vuelve a bajar todo (D-044).
-            account.setSyncCursor(0)
-            true
+            // Primero el manifiesto (con los ajustes); renombrar es el punto sin vuelta. El cursor, los
+            // ajustes y la base se colocan en el arranque, antes de abrir Room (PendingRestore).
+            PendingRestore.writeManifest(appContext, encodeBackupManifest(manifest))
+            from.renameTo(to)
         }
     }
 
     override suspend fun discardRestore() = lock.withLock {
         staged = null
         withContext(Dispatchers.IO) { PendingRestore.discardStaged(appContext) }
+    }
+
+    private companion object {
+        const val PROFILES = "SELECT COUNT(*) FROM profiles WHERE is_deleted = 0"
     }
 }

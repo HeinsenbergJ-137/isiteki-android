@@ -25,7 +25,10 @@ class BackupViewModelTest {
         var exportResult: ExportResult = ExportResult.Ok
         var inspectResult: InspectResult = InspectResult.Ok(BackupSummary(dec(12), "Ana", 1234, 8))
         var confirmResult = true
+        var data = true
         val calls = mutableListOf<String>()
+
+        override suspend fun hasData(): Boolean = data
 
         override suspend fun export(target: String): ExportResult = exportResult.also { calls += "export:$target" }
 
@@ -46,12 +49,16 @@ class BackupViewModelTest {
     @After
     fun tearDown() = Dispatchers.resetMain()
 
-    private fun viewModel(testMode: Boolean = false) = BackupViewModel(backup, FakeDateProvider(dec(13)), testMode)
+    private fun viewModel(testMode: Boolean = false, signedIn: Boolean = false) =
+        BackupViewModel(backup, FakeDateProvider(dec(13)), testMode, signedIn = { signedIn })
 
     @Test
     fun `exportar dice si se guardo y propone el nombre con la fecha`() {
         val vm = viewModel()
-        assertThat(vm.exportName()).isEqualTo("isiteki-2026-12-13.zip")
+        vm.requestExport()
+        assertThat(vm.state.value.exportRequest).isEqualTo("isiteki-2026-12-13.zip")
+        vm.onExportLaunched()
+        assertThat(vm.state.value.exportRequest).isNull()
         vm.export("content://copia")
         assertThat(vm.state.value.line).isEqualTo(BACKUP_SAVED)
         backup.exportResult = ExportResult.Nothing
@@ -60,6 +67,36 @@ class BackupViewModelTest {
         backup.exportResult = ExportResult.Failed
         vm.export("content://copia")
         assertThat(vm.state.value.line).isEqualTo(BACKUP_FAILED)
+    }
+
+    @Test
+    fun `sin datos no se abre el selector ni se crea ningun archivo`() {
+        backup.data = false
+        val vm = viewModel()
+        vm.requestExport()
+        assertThat(vm.state.value.exportRequest).isNull()
+        assertThat(vm.state.value.line).isEqualTo(BACKUP_NOTHING)
+        assertThat(backup.calls).isEmpty()
+    }
+
+    @Test
+    fun `con sesion la linea dice que las tareas de la cuenta mandan`() {
+        val vm = viewModel(signedIn = true)
+        vm.inspect("content://copia")
+        assertThat(vm.state.value.pending).endsWith("Sustituye todos tus datos. $BACKUP_CLOUD_TASKS")
+        assertThat(viewModel().also { it.inspect("x") }.state.value.pending).doesNotContain(BACKUP_CLOUD_TASKS)
+    }
+
+    @Test
+    fun `tras confirmar todo queda apagado hasta el reinicio`() {
+        val vm = viewModel()
+        vm.inspect("content://copia")
+        vm.confirm()
+        assertThat(vm.state.value.busy).isTrue()
+        assertThat(vm.state.value.line).isEqualTo(BACKUP_RESTORING)
+        vm.inspect("content://otra")
+        vm.requestExport()
+        assertThat(backup.calls).containsExactly("inspect:content://copia", "confirm").inOrder()
     }
 
     @Test

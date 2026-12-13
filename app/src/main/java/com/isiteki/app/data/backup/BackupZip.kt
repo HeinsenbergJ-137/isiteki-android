@@ -3,6 +3,7 @@ package com.isiteki.app.data.backup
 import com.isiteki.app.domain.rules.BACKUP_DATABASE_ENTRY
 import com.isiteki.app.domain.rules.BACKUP_MANIFEST_ENTRY
 import com.isiteki.app.domain.rules.BACKUP_MAX_DATABASE_BYTES
+import com.isiteki.app.domain.rules.BACKUP_MAX_ENTRIES
 import com.isiteki.app.domain.rules.BACKUP_MAX_MANIFEST_BYTES
 import java.io.File
 import java.io.IOException
@@ -48,14 +49,17 @@ fun readBackupZip(
     databaseTarget: File,
     maxManifest: Long = BACKUP_MAX_MANIFEST_BYTES,
     maxDatabase: Long = BACKUP_MAX_DATABASE_BYTES,
+    maxEntries: Int = BACKUP_MAX_ENTRIES,
 ): ZipRead {
     databaseTarget.delete()
     var manifest: String? = null
     var database = false
+    var entries = 0
     try {
         ZipInputStream(input.buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
+                if (++entries > maxEntries) return ZipRead.Corrupt.also { databaseTarget.delete() }
                 when (entry.name) {
                     BACKUP_MANIFEST_ENTRY -> manifest = zip.readCapped(maxManifest)?.toString(Charsets.UTF_8) ?: return ZipRead.Corrupt
                     BACKUP_DATABASE_ENTRY -> {

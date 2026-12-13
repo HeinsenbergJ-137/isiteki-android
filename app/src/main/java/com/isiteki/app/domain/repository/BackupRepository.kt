@@ -26,6 +26,9 @@ sealed interface InspectResult {
 }
 
 interface BackupRepository {
+    /** Si hay datos reales que guardar (un perfil): sin ellos, ni se abre el selector. */
+    suspend fun hasData(): Boolean
+
     /** Guarda todos los datos reales (base y ajustes locales) en el archivo [target]. */
     suspend fun export(target: String): ExportResult
 
@@ -36,8 +39,8 @@ interface BackupRepository {
     suspend fun inspect(source: String): InspectResult
 
     /**
-     * Restaura la copia preparada: aplica sus ajustes y deja la base lista para sustituir a la actual
-     * en el próximo arranque del proceso. `false` si no había ninguna preparada.
+     * Deja la copia preparada lista para sustituir a la actual (con sus ajustes) en el próximo arranque
+     * del proceso, que hay que provocar justo después. `false` si no había ninguna preparada.
      */
     suspend fun confirmRestore(): Boolean
 

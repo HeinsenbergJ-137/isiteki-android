@@ -49,7 +49,9 @@ object SettingsFeature : Feature {
     val BackupFactory: ViewModelProvider.Factory = viewModelFactory {
         initializer {
             val c = container()
-            BackupViewModel(c.backupRepository, c.dateProvider, testMode = c.isTestMode)
+            BackupViewModel(c.backupRepository, c.dateProvider, testMode = c.isTestMode, signedIn = {
+                c.accountRepository.current() != null
+            })
         }
     }
 

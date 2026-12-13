@@ -181,16 +181,27 @@ class SupabaseAccount(
         return Account(user, prefs.getString(KEY_EMAIL, null).orEmpty())
     }
 
-    private companion object {
-        const val FILE = "isiteki_session"
-        const val KEY_ACCESS = "access_token"
-        const val KEY_REFRESH = "refresh_token"
-        const val KEY_EXPIRES = "expires_at"
-        const val KEY_USER = "user_id"
-        const val KEY_EMAIL = "email"
-        const val KEY_CURSOR = "task_cursor"
-        const val KEY_LAST_SYNC = "last_sync"
-        const val DEFAULT_EXPIRES_S = 3600L
-        const val REFRESH_MARGIN_MS = 60_000L
+    companion object {
+        /**
+         * Olvida el cursor de tareas y la última sincronización, de forma síncrona (`commit`). Lo usa la
+         * restauración de una copia (D-046) en el arranque, antes de crear la cuenta: la próxima pasada
+         * vuelve a bajar todas las tareas.
+         */
+        fun resetSyncCursor(context: Context): Boolean =
+            context.applicationContext.getSharedPreferences(
+                FILE,
+                Context.MODE_PRIVATE,
+            ).edit().remove(KEY_CURSOR).remove(KEY_LAST_SYNC).commit()
+
+        private const val FILE = "isiteki_session"
+        private const val KEY_ACCESS = "access_token"
+        private const val KEY_REFRESH = "refresh_token"
+        private const val KEY_EXPIRES = "expires_at"
+        private const val KEY_USER = "user_id"
+        private const val KEY_EMAIL = "email"
+        private const val KEY_CURSOR = "task_cursor"
+        private const val KEY_LAST_SYNC = "last_sync"
+        private const val DEFAULT_EXPIRES_S = 3600L
+        private const val REFRESH_MARGIN_MS = 60_000L
     }
 }

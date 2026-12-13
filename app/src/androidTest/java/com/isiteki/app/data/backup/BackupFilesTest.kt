@@ -29,7 +29,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class BackupFilesTest {
     private val context = InstrumentationRegistry.getInstrumentation().targetContext
-    private val names = listOf(SOURCE, STAGED, TARGET)
+    private val names = listOf(SOURCE, STAGED, TARGET, ASIDE)
 
     @After
     fun cleanUp() = names.forEach { context.deleteDatabase(it) }
@@ -68,7 +68,7 @@ class BackupFilesTest {
             profileDao().insert(profile("Otra"))
             close()
         }
-        assertThat(PendingRestore.applyIfReady(context, readyName = STAGED, realName = TARGET)).isTrue()
+        assertThat(PendingRestore.applyIfReady(context, readyName = STAGED, realName = TARGET, asideName = ASIDE)).isTrue()
         val restored = IsitekiDatabase.build(context, TARGET)
         assertThat(restored.profileDao().get()?.name).isEqualTo("Ana")
         restored.close()
@@ -103,9 +103,26 @@ class BackupFilesTest {
         assertThat(context.getDatabasePath(STAGED).exists()).isFalse()
     }
 
+    @Test
+    fun si_la_copia_no_se_puede_colocar_la_base_actual_sigue_entera() = runBlocking {
+        source().close()
+        IsitekiDatabase.build(context, TARGET).apply {
+            profileDao().insert(profile("Actual"))
+            close()
+        }
+        val aside = context.getDatabasePath(ASIDE)
+        // Sin copia lista no hay nada que colocar: nada se borra y todo vuelve a su sitio.
+        assertThat(PendingRestore.swap(context.getDatabasePath(STAGED), context.getDatabasePath(TARGET), aside)).isFalse()
+        val db = IsitekiDatabase.build(context, TARGET)
+        assertThat(db.profileDao().get()?.name).isEqualTo("Actual")
+        db.close()
+        assertThat(aside.exists()).isFalse()
+    }
+
     private companion object {
         const val SOURCE = "backup-test-source.db"
         const val STAGED = "backup-test-staged.db"
         const val TARGET = "backup-test-target.db"
+        const val ASIDE = "backup-test-aside.db"
     }
 }

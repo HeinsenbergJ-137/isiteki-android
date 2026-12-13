@@ -25,6 +25,9 @@ const val BACKUP_DATABASE_ENTRY = "isiteki.db"
 const val BACKUP_MAX_MANIFEST_BYTES = 64 * 1024L
 const val BACKUP_MAX_DATABASE_BYTES = 256 * 1024 * 1024L
 
+/** Entradas que se leen como mucho: una copia tiene dos; más de este tope es un archivo manipulado. */
+const val BACKUP_MAX_ENTRIES = 16
+
 /** Tipo MIME con el que se guarda la copia (un ZIP). */
 const val BACKUP_MIME = "application/zip"
 

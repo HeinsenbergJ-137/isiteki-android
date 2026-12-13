@@ -82,4 +82,12 @@ class BackupZipTest {
         assertThat(readBackupZip(ByteArrayInputStream(bytes), target())).isInstanceOf(ZipRead.Ok::class.java)
         assertThat(File(tmp.root.parentFile, "fuera.db").exists()).isFalse()
     }
+
+    @Test
+    fun `demasiadas entradas es un archivo manipulado`() {
+        val many = (1..20).map { "relleno-$it" to ByteArray(1) }.toTypedArray()
+        val bytes = zip(BACKUP_MANIFEST_ENTRY to "app=isiteki".toByteArray(), BACKUP_DATABASE_ENTRY to dbBytes, *many)
+        assertThat(readBackupZip(ByteArrayInputStream(bytes), target())).isEqualTo(ZipRead.Corrupt)
+        assertThat(target().exists()).isFalse()
+    }
 }

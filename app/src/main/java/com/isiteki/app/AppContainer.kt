@@ -284,7 +284,7 @@ class AppContainer(context: Context, val mode: DataMode = DataMode.REAL) {
 
     /** Copia de todos los datos reales (D-046): exportar y restaurar. */
     val backupRepository: BackupRepository by lazy {
-        FileBackupRepository(appContext, database, preferences, accountRepository, dateProvider, BuildConfig.VERSION_NAME)
+        FileBackupRepository(appContext, database, preferences, dateProvider, BuildConfig.VERSION_NAME)
     }
 
     /** Hitos de la celebración grande (D-034). */

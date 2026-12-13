@@ -22,6 +22,13 @@ internal fun BackupSection(onRestart: () -> Unit, viewModel: BackupViewModel = v
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(BACKUP_MIME)) { uri ->
         uri?.let { viewModel.export(it.toString()) }
     }
+    // Con datos, el VM pide abrir el selector de exportar una vez.
+    LaunchedEffect(state.exportRequest) {
+        state.exportRequest?.let { name ->
+            viewModel.onExportLaunched()
+            exporter.launch(name)
+        }
+    }
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { viewModel.inspect(it.toString()) }
     }
@@ -33,7 +40,7 @@ internal fun BackupSection(onRestart: () -> Unit, viewModel: BackupViewModel = v
         }
         val pending = state.pending
         if (pending == null) {
-            ValueRow("Exportar copia", "EXPORTAR ›", enabled = !state.busy) { exporter.launch(viewModel.exportName()) }
+            ValueRow("Exportar copia", "EXPORTAR ›", enabled = !state.busy, onClick = viewModel::requestExport)
             ValueRow("Restaurar copia", "RESTAURAR ›", enabled = !state.busy) {
                 importer.launch(arrayOf(BACKUP_MIME, "application/octet-stream"))
             }
@@ -42,6 +49,7 @@ internal fun BackupSection(onRestart: () -> Unit, viewModel: BackupViewModel = v
             ValueRow("Restaurar", "SUSTITUIR MIS DATOS ›", enabled = !state.busy, onClick = viewModel::confirm)
             ValueRow("Cancelar", "CANCELAR ›", enabled = !state.busy, onClick = viewModel::cancel)
         }
-        state.line?.let { InfoLine("[$it]") }
+        // Ocupado: las filas se ven apagadas y esta línea dice qué pasa.
+        (state.busyLine ?: state.line)?.let { InfoLine("[$it]") }
     }
 }
