@@ -236,7 +236,7 @@ class SyncTasksTest {
         // Un fallo de la nube (5xx) no se reintenta fila a fila ni pierde nada: se corta y sube después.
         cloud.refused.clear()
         cloud.failNextBatches = 1
-        assertThat(a.sync.run()).isEqualTo(SyncResult.FAILED)
+        assertThat(a.sync.run()).isEqualTo(SyncResult.SERVER_ERROR)
         assertThat(cloud.all("u1").map { it.title }).doesNotContain("No cabe")
         assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
         assertThat(cloud.all("u1").map { it.title }).contains("No cabe")
@@ -359,4 +359,22 @@ class SyncTasksTest {
         createdAtMillis = 5,
         updatedAtMillis = 5,
     )
+
+    @Test
+    fun `O-015-15 - un 429 y un 5xx se distinguen y cualquier pasada deja su resultado`() = runTest {
+        val a = Phone().setUp()
+        assertThat(a.sync.observeLastResult().value).isNull()
+        a.repos.task.add("Pagar luz", null, null)
+        cloud.failNextBatches = 1
+        cloud.failCode = 429
+        assertThat(a.sync.run()).isEqualTo(SyncResult.RATE_LIMITED)
+        assertThat(a.sync.observeLastResult().value).isEqualTo(SyncResult.RATE_LIMITED)
+        cloud.failNextBatches = 1
+        cloud.failCode = 503
+        assertThat(a.sync.run()).isEqualTo(SyncResult.SERVER_ERROR)
+        assertThat(a.sync.run()).isEqualTo(SyncResult.OK)
+        assertThat(a.sync.observeLastResult().value).isEqualTo(SyncResult.OK)
+        assertThat(syncFailureOf(502)).isEqualTo(SyncResult.SERVER_ERROR)
+        assertThat(syncFailureOf(0)).isEqualTo(SyncResult.FAILED)
+    }
 }

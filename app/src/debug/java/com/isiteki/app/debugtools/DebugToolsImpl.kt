@@ -8,6 +8,7 @@ import com.isiteki.app.data.mode.DataMode
 import com.isiteki.app.domain.model.Area
 import com.isiteki.app.domain.model.Milestone
 import com.isiteki.app.domain.model.MilestoneType
+import com.isiteki.app.domain.repository.AccountRepository
 import com.isiteki.app.domain.repository.DebugTools
 import com.isiteki.app.domain.repository.ScenarioInfo
 import com.isiteki.app.domain.rules.ALARM_RING_MINUTES
@@ -65,8 +66,11 @@ private class DebugToolsImpl(private val container: AppContainer) : DebugTools {
         check(container.mode == DataMode.REAL && container.database.openHelper.databaseName == IsitekiDatabase.NAME) {
             "Reiniciar mis datos solo funciona con el modo prueba apagado"
         }
-        withContext(Dispatchers.IO) { container.database.clearAllTables() }
-        container.preferences.clear()
+        resetRealDataSteps(
+            account = container.accountRepository,
+            clearTables = { withContext(Dispatchers.IO) { container.database.clearAllTables() } },
+            clearPreferences = { container.preferences.clear() },
+        )
     }
 
     override suspend fun upcomingReminders(): List<Reminder> = container.rescheduleReminders.upcoming()
@@ -140,4 +144,19 @@ private fun sampleMilestone(type: MilestoneType, progress: ProgressSnapshot, tod
     MilestoneType.AREA_LEVEL -> Milestone(type, progress.areas.getValue(Area.BODY).level.coerceAtLeast(2), Area.BODY, today)
     MilestoneType.STREAK -> Milestone(type, 30, null, today)
     MilestoneType.MASTERY -> Milestone(type, MASTERY_HOURS, Area.MIND, today)
+}
+
+/**
+ * Pasos de «Reiniciar mis datos» (O-015.14): primero sale de la cuenta, lo que borra la sesión y el
+ * cursor de sincronización. Si no, el perfil nuevo se ligaría a la cuenta anterior con el cursor ya
+ * avanzado y no bajaría sus tareas. Las tareas de la nube se quedan: se pueden recuperar al entrar.
+ */
+internal suspend fun resetRealDataSteps(
+    account: AccountRepository,
+    clearTables: suspend () -> Unit,
+    clearPreferences: suspend () -> Unit,
+) {
+    account.signOut()
+    clearTables()
+    clearPreferences()
 }

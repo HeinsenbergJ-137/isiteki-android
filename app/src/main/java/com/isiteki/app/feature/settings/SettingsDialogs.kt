@@ -177,7 +177,7 @@ internal fun ResetDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
         containerColor = IsitekiColors.Surface,
         text = {
             Text(
-                "¿Borrar todos tus datos y volver a configurar?",
+                "¿Borrar todos tus datos, salir de la cuenta y volver a configurar?",
                 style = MaterialTheme.typography.bodyLarge,
                 color = IsitekiColors.White,
             )

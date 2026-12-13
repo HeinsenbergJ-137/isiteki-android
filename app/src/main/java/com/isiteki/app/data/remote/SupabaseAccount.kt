@@ -57,13 +57,21 @@ class SupabaseAccount(
         }
     }
 
-    override suspend fun verify(email: String, code: String): AccountResult {
+    override suspend fun verify(email: String, code: String, stillWanted: () -> Boolean): AccountResult {
         if (!isConfigured) return AccountResult.NOT_CONFIGURED
         val body = JSONObject().put("type", "email").put("email", email).put("token", code).toString()
         val reply = http.request("POST", "/auth/v1/verify", body)
         return when {
             // Entrar es una sesión nueva: lo que estuviera en vuelo con la anterior deja de valer.
-            reply.ok -> if (saveSession(reply.body, expected = null)) AccountResult.OK else AccountResult.FAILED
+            reply.ok -> when (saveSession(reply.body, expected = null, stillWanted)) {
+                Saved.YES -> AccountResult.OK
+                Saved.CANCELLED -> {
+                    // Acceso cancelado: la sesión recién abierta en Supabase se cierra sin haberse guardado.
+                    accessTokenOf(reply.body)?.let { http.request("POST", "/auth/v1/logout?scope=local", "{}", it) }
+                    AccountResult.FAILED
+                }
+                Saved.NO -> AccountResult.FAILED
+            }
             reply.code == 0 -> AccountResult.OFFLINE
             reply.code in 400..422 -> AccountResult.INVALID_CODE
             else -> AccountResult.FAILED
@@ -99,7 +107,10 @@ class SupabaseAccount(
         val reply = http.request("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh).toString())
         when {
             // Si se salió o se entró con otra cuenta mientras renovaba, saveSession no guarda nada.
-            reply.ok -> if (saveSession(reply.body, expected = started)) synchronized(lock) { prefs.getString(KEY_ACCESS, null) } else null
+            reply.ok -> {
+                val saved = saveSession(reply.body, expected = started) == Saved.YES
+                if (saved) synchronized(lock) { prefs.getString(KEY_ACCESS, null) } else null
+            }
             // El refresco ya no vale (sesión cerrada en otro sitio): hay que volver a entrar.
             reply.code in 400..401 -> synchronized(lock) {
                 if (generation.get() == started) {
@@ -151,14 +162,16 @@ class SupabaseAccount(
      * Guarda la sesión de [json] junto con la cuenta, de una vez. Con [expected] (un refresco), solo si
      * la generación sigue siendo esa; sin él (entrar), abre una generación nueva.
      */
-    private fun saveSession(json: String, expected: Long?): Boolean = runCatching {
+    private fun saveSession(json: String, expected: Long?, stillWanted: () -> Boolean = { true }): Saved = runCatching {
         val o = JSONObject(json)
         val user = o.getJSONObject("user")
         val expiresIn = o.optLong("expires_in", DEFAULT_EXPIRES_S)
         val userId = user.getString("id")
         val email = user.optString("email")
         synchronized(lock) {
-            if (expected != null && generation.get() != expected) return false
+            if (expected != null && generation.get() != expected) return Saved.NO
+            // Comprobado bajo el cerrojo: o se publica entera o no se publica nada (auditoría de la pila, 19).
+            if (!stillWanted()) return Saved.CANCELLED
             if (expected == null) generation.incrementAndGet()
             // Otra cuenta en este móvil: el cursor de la anterior no sirve.
             val previous = prefs.getString(KEY_USER, null)
@@ -172,8 +185,12 @@ class SupabaseAccount(
             }
             account.value = Account(userId, email)
         }
-        true
-    }.getOrDefault(false)
+        Saved.YES
+    }.getOrDefault(Saved.NO)
+
+    private enum class Saved { YES, NO, CANCELLED }
+
+    private fun accessTokenOf(json: String): String? = runCatching { JSONObject(json).getString("access_token") }.getOrNull()
 
     private fun readAccount(): Account? {
         val user = prefs.getString(KEY_USER, null) ?: return null

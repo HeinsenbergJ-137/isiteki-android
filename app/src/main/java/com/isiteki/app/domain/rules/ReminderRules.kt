@@ -93,13 +93,19 @@ fun eveningReminderId(date: LocalDate): String = "evening|$date"
 fun upcomingReminders(now: Instant, zone: TimeZone, input: ReminderInput): List<Reminder> =
     remindersBetween(now, now + REMINDER_WINDOW_HOURS.hours, zone, input)
 
-/** Avisos con instante en (`from`, `to`], ordenados por instante. */
+/**
+ * Avisos con instante en (`from`, `to`], ordenados por instante. En la hora repetida del cambio de hora
+ * (O-006), cada aviso toma antes su primera ocurrencia posterior a [from] ([nextOccurrence]): una tarea o
+ * un hábito de las 02:30 creado entre las primeras y las segundas 02:30 avisa en las segundas. Si sigue
+ * pendiente, las segundas 02:30 vuelven a avisar: las dos son la misma hora del reloj.
+ */
 fun remindersBetween(from: Instant, to: Instant, zone: TimeZone, input: ReminderInput): List<Reminder> {
     val first = from.toLocalDateTime(zone).date
     val last = to.toLocalDateTime(zone).date
     return generateSequence(first) { it.plus(1, DateTimeUnit.DAY) }
         .takeWhile { it <= last }
         .flatMap { remindersOn(it, zone, input) }
+        .map { it.copy(at = nextOccurrence(it.date, it.time, zone, from) ?: it.at) }
         .filter { it.at > from && it.at <= to }
         .sortedWith(compareBy({ it.at }, { it.id }))
         .toList()

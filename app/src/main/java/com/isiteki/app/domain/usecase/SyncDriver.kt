@@ -89,9 +89,11 @@ const val SYNC_MAX_RETRIES = 5
 
 /**
  * Si una pasada que terminó en [result] se reintenta (con espera exponencial) en su intento [attempt].
- * Sin red o con la nube fallando, sí, hasta [SYNC_MAX_RETRIES]. Sin sesión, sin perfil, con otra
+ * Sin red o con la nube fallando (también 429 y 5xx), sí, hasta [SYNC_MAX_RETRIES]. Sin sesión, sin perfil, con otra
  * cuenta, en el modo prueba o con filas que la nube no admite ([SyncResult.STUCK]), reintentar
  * enseguida no cambia nada: lo pendiente se vuelve a subir en la siguiente pasada normal.
  */
 fun shouldRetrySync(result: SyncResult, attempt: Int): Boolean =
-    (result == SyncResult.OFFLINE || result == SyncResult.FAILED) && attempt < SYNC_MAX_RETRIES
+    result in RETRIED && attempt < SYNC_MAX_RETRIES
+
+private val RETRIED = setOf(SyncResult.OFFLINE, SyncResult.RATE_LIMITED, SyncResult.SERVER_ERROR, SyncResult.FAILED)

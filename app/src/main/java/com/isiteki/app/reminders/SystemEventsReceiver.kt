@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.util.Log
 import com.isiteki.app.IsitekiApp
+import com.isiteki.app.data.reminders.LockedBootAlarms
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -17,6 +18,8 @@ import kotlinx.coroutines.launch
 class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action !in ACTIONS) return
+        // Desbloqueado: las alarmas armadas antes del desbloqueo (O-008) dejan paso a las normales.
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) LockedBootAlarms(context, LockedBootReceiver::class.java).cancelAll()
         val container = (context.applicationContext as IsitekiApp).container
         // Hora o zona nuevas: «hoy» se relee antes de calcular.
         container.dateProvider.refresh()

@@ -26,6 +26,9 @@ class FakeCloud {
     /** Cuántos lotes de [push] más falla la nube con un error de servidor (el lote entero). */
     var failNextBatches = 0
 
+    /** Código HTTP de esos fallos: 500 por defecto; 429 si la nube pide esperar. */
+    var failCode = 500
+
     /** Si `fetch` falla por red (la caída entre subir y bajar las rechazadas). */
     var fetchOffline = false
 
@@ -68,7 +71,7 @@ class FakeCloud {
             }
             if (failNextBatches > 0) {
                 failNextBatches--
-                return Remote.Failed("HTTP 500", 500)
+                return Remote.Failed("HTTP $failCode", failCode)
             }
             // Como PostgREST: una fila que no cabe tumba el lote entero.
             if (rows.any { it.id in refused }) return Remote.Failed("HTTP 400", 400)
@@ -106,7 +109,20 @@ class FakeAccount(user: String? = "u1", override val isConfigured: Boolean = tru
 
     override suspend fun sendCode(email: String) = AccountResult.CODE_SENT
 
-    override suspend fun verify(email: String, code: String) = AccountResult.OK
+    /** Se espera antes de canjear el código (simula la red); `null` contesta en el acto. */
+    var verifyGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Se espera dentro de `signOut`, después de vaciar la sesión (la llamada a Supabase); `null`, en el acto. */
+    var signOutGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Con [verifyGate], entra como [email] igual que Supabase: publica solo si sigue queriéndose. */
+    override suspend fun verify(email: String, code: String, stillWanted: () -> Boolean): AccountResult {
+        val gate = verifyGate ?: return AccountResult.OK
+        gate.await()
+        if (!stillWanted()) return AccountResult.FAILED
+        switchTo(email.substringBefore('@'))
+        return AccountResult.OK
+    }
 
     var generation = 0L
     var rejectedTokens = 0
@@ -115,6 +131,7 @@ class FakeAccount(user: String? = "u1", override val isConfigured: Boolean = tru
         generation++
         account.value = null
         cursor = 0
+        signOutGate?.await()
     }
 
     /** Entra con otra cuenta, como `verify`: nueva generación. */

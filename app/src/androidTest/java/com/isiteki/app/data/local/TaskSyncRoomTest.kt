@@ -204,7 +204,7 @@ class TaskSyncRoomTest {
 
         override suspend fun sendCode(email: String) = AccountResult.CODE_SENT
 
-        override suspend fun verify(email: String, code: String) = AccountResult.OK
+        override suspend fun verify(email: String, code: String, stillWanted: () -> Boolean) = AccountResult.OK
 
         override suspend fun signOut() = Unit
 
