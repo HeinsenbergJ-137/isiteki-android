@@ -23,8 +23,8 @@ internal data class HttpReply(val code: Int, val body: String) {
  * HTTP mínimo hacia Supabase con `HttpURLConnection` (sin dependencias): Auth (`/auth/v1`) y
  * PostgREST (`/rest/v1`). Siempre en `Dispatchers.IO`.
  */
-internal class SupabaseHttp(private val config: SupabaseConfig) {
-    suspend fun request(
+internal open class SupabaseHttp(private val config: SupabaseConfig) {
+    open suspend fun request(
         method: String,
         path: String,
         body: String? = null,

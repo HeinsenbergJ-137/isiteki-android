@@ -20,13 +20,16 @@ import org.json.JSONObject
  * `POST /auth/v1/verify` lo canjea por una sesión, que se renueva con el token de refresco. La sesión
  * vive en preferencias privadas del móvil (fuera de las copias, D-013) y solo con los datos reales.
  */
-class SupabaseAccount(
+class SupabaseAccount internal constructor(
     context: Context,
     private val config: SupabaseConfig,
     private val dates: DateProvider,
+    private val http: SupabaseHttp,
+    prefsFile: String,
 ) : AccountRepository {
-    private val http = SupabaseHttp(config)
-    private val prefs = context.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+    constructor(context: Context, config: SupabaseConfig, dates: DateProvider) : this(context, config, dates, SupabaseHttp(config), FILE)
+
+    private val prefs = context.applicationContext.getSharedPreferences(prefsFile, Context.MODE_PRIVATE)
     private val account = MutableStateFlow(readAccount())
     private val lastSync = MutableStateFlow(prefs.getLong(KEY_LAST_SYNC, 0L).takeIf { it > 0 })
     private val refreshing = Mutex()
